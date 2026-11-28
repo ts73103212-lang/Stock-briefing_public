@@ -67,7 +67,15 @@ def test_finalize_orders_attachments_and_handles_missing():
     assert atts[0]["content"] == f"sha256:{'b' * 64}:/r/us_NVDA.png" and atts[0]["inline"] is True
     assert final.count('cid:att0') == 2 and 'cid:att1' in final
     assert "チャート取得不可" in final
+    assert final.startswith("📈") is False and "チャート画像 2枚（2銘柄分）" in final
     assert noimg == "xyzw"
+
+
+def test_banner_goes_inside_wrapper_div():
+    manifest = {"jp_1": {"file": "a.png", "path": "/r/a.png", "sha256": "a" * 64}}
+    final, _, noimg = mc.finalize('<div style="x"><p>t</p>{{chart:jp_1}}</div>', manifest)
+    assert final.startswith('<div style="x"><div') and "チャート画像 1枚（1銘柄分）" in final
+    assert "チャート画像" not in noimg
 
 
 def _png(path, color):

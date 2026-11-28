@@ -341,8 +341,20 @@ def finalize(html: str, manifest: dict, out_dir: Path | None = None,
         return IMG.format(n=n, key=key) if head else STACKED.format(k=k)
 
     final = PLACEHOLDER.sub(sub, html)
+    if atts:  # 画像が入ったかを本文の冒頭でひと目で分かるようにする
+        final = insert_banner(final, BANNER.format(n=len(atts), k=len(where)))
     noimg = PLACEHOLDER.sub("", html)
     return final, atts, noimg
+
+
+BANNER = ('<div style="font-size:12px;color:#5E6470;margin:0 0 8px 0;">'
+          '📈 チャート画像 {n}枚（{k}銘柄分）を本文中に掲載</div>')
+
+
+def insert_banner(html: str, banner: str) -> str:
+    """先頭の外枠 <div ...> の直後に1行差し込む（外枠が無ければ先頭に置く）。"""
+    m = re.match(r"\s*<div\b[^>]*>", html)
+    return html[:m.end()] + banner + html[m.end():] if m else banner + html
 
 
 def main() -> None:
