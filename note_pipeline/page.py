@@ -46,6 +46,7 @@ def image_names(day: dict, mode: str) -> dict[str, dict]:
         out[str(a["id"])] = {
             "header": f"{prefix}header.jpg",
             "figs": [f"{prefix}fig{n}.jpg" for n in range(1, len(a.get("figures", [])) + 1)],
+            "manga": [f"{prefix}manga{k}.jpg" for k in range(1, len((a.get("manga") or {}).get("src", [])) + 1)],
         }
     return out
 
@@ -79,6 +80,19 @@ def add_section_dividers(body: str) -> str:
     for part in parts[1:]:
         out += ("<hr>\n" if out.strip() else "") + part
     return out
+
+
+def _manga_block(a: dict, names: dict) -> str:
+    """記事の冒頭マンガ（lead の1行＋画像）。本文コピーでは page.js が figure を除くので lead だけが残る。"""
+    m = a.get("manga") or {}
+    files = names.get("manga") or []
+    if not m or not files:
+        return ""
+    alts = m.get("alt") or []
+    imgs = "\n".join(
+        f'<figure class="manga"><img src="img/{f}" alt="{_e(alts[i] if i < len(alts) else "漫画")}" loading="lazy"></figure>'
+        for i, f in enumerate(files))
+    return f"<p>{_e(m['lead'])}</p>\n{imgs}\n"
 
 
 def _article_block(a: dict, names: dict, heading_tag: str = "h2", uid: str | None = None) -> str:
@@ -120,7 +134,7 @@ def _article_block(a: dict, names: dict, heading_tag: str = "h2", uid: str | Non
     <span class="status" id="st{aid}" role="status"></span>
   </div>
   <article id="body{aid}">
-{body_with_figures(a, names)}
+{_manga_block(a, names)}{body_with_figures(a, names)}
   </article>
   <section class="panel">
     <{heading_tag} class="ph">X投稿文（noteのURLを末尾に足してください）</{heading_tag}>

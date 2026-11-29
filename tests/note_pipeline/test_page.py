@@ -94,3 +94,39 @@ def test_section_dividers_before_each_h2():
 def test_no_leading_divider_when_body_starts_with_h2():
     a = {"id": "1", "body_html": "<h2>1. A</h2><p>a</p>", "figures": []}
     assert "<hr>" not in page.body_with_figures(a, {"figs": []})
+
+
+# --- 冒頭マンガ（設計書 2026-11-29 §7.4） ---
+def _with_manga(src_dir=None):
+    day = load("daily_sample.json")
+    srcs = [str(Path(src_dir or "/x") / f"manga{k}.jpg") for k in (1, 2, 3)]
+    day["articles"][0]["manga"] = {"lead": "まずは6コマで要点をどうぞ🐾", "src": srcs,
+                                   "alt": ["漫画 1〜2コマ目", "漫画 3〜4コマ目", "漫画 5〜6コマ目"]}
+    return day
+
+
+def test_daily_manga_names():
+    day = _with_manga()
+    n = names(day, "daily")
+    assert n["1"]["manga"] == [f"2026-11-04/a1_manga{k}.jpg" for k in (1, 2, 3)]
+    assert n["2"]["manga"] == []
+
+
+def test_paid_manga_names():
+    day = load("paid_sample.json")
+    day["articles"][0]["manga"] = {"lead": "まずは8コマで", "src": ["/x/manga1.jpg"], "alt": ["漫画 1〜2コマ目"]}
+    assert names(day, "paid")[day["articles"][0]["id"]]["manga"] == ["manga1.jpg"]
+
+
+def test_manga_at_top_of_article():
+    day = _with_manga()
+    html = page.render(day, "daily", names(day, "daily"))
+    body = html.split('id="body', 1)[1]
+    assert body.index("まずは6コマで要点をどうぞ🐾") < body.index('class="manga"') < body.index("<h2")
+    assert 'src="img/2026-11-04/a1_manga1.jpg"' in html and 'alt="漫画 3〜4コマ目"' in html
+
+
+def test_article_without_manga_unchanged():
+    day = load("daily_sample.json")
+    html = page.render(day, "daily", names(day, "daily"))
+    assert 'class="manga"' not in html

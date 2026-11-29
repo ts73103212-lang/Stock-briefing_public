@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import sys
 from datetime import date
 from pathlib import Path
@@ -50,6 +51,8 @@ def build(day: dict, out: Path, mode: str, prev_page: Path | None = None) -> lis
                              img_dir / n["header"], callouts=h.get("callouts"))
         for k, spec in enumerate(a.get("figures", []), 1):
             charts.render(spec, img_dir / n["figs"][k - 1], number=k)
+        for src, name in zip((a.get("manga") or {}).get("src", []), n.get("manga", [])):
+            shutil.copyfile(src, img_dir / name)   # 冒頭マンガ（設計書 2026-11-29 §7.4）
         problems += _check_article(a)
     prev_html = prev_page.read_text(encoding="utf-8") if prev_page else ""
     today = date.fromisoformat(day["date"])

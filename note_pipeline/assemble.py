@@ -7,6 +7,7 @@ WORK/drafts/a{id}.json    証券アナリストの記事（page.py の記事 dic
 WORK/figs/a{id}.json      視覚化スペシャリストの図 spec の配列
 WORK/figs/a{id}_header.json 見出し画像の提案 {concept, prompt, callouts}（任意）
 WORK/review/verdict.json  PM の最終判定 {"a1": "approve" | "drop"}（任意）
+WORK/manga/a{id}/out/manga.json と manga{k}.jpg  冒頭マンガ（任意。画像が全部そろったときだけ載せる）
 """
 from __future__ import annotations
 
@@ -23,6 +24,19 @@ def _load(path: Path, default=None):
     if not path.exists():
         return default
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _manga(work: Path, aid: str) -> dict | None:
+    """WORK/manga/a{id}/out/ の漫画。manga.json が無い・画像が1枚でも欠けていれば None（設計書 2026-11-29 §7.4）。"""
+    out = work / "manga" / f"a{aid}" / "out"
+    meta = _load(out / "manga.json")
+    if not meta or not meta.get("lead") or not meta.get("images"):
+        return None
+    src = [(out / n).resolve() for n in meta["images"]]
+    if not all(p.exists() for p in src):
+        return None
+    return {"lead": meta["lead"], "src": [str(p) for p in src],
+            "alt": [f"漫画 {2 * k - 1}〜{2 * k}コマ目" for k in range(1, len(src) + 1)]}
 
 
 def assemble(work: Path) -> dict:
@@ -54,6 +68,11 @@ def assemble(work: Path) -> dict:
             draft["header_proposal"] = {k: proposal[k] for k in ("concept", "prompt") if k in proposal}
             if proposal.get("callouts"):
                 draft.setdefault("header", {})["callouts"] = proposal["callouts"]
+        manga = _manga(work, aid)
+        if manga:
+            draft["manga"] = manga
+        elif (work / "manga" / f"a{aid}" / "out" / "manga.json").exists():
+            notes.append(f"{label}の漫画は画像がそろわず見送り")
         articles.append(draft)
     day["articles"] = articles
     day["candidates"] = plan.get("candidates", [])

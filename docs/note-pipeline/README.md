@@ -66,6 +66,10 @@ python3 -m venv .venv && .venv/bin/python -m pip install -r requirements-note.tx
 ```
 
 - `kind`: `theme`（見出し画像ネイビー）/ `stock`（グリーン、`codes` 必須）/ `paid`（ゴールド）
+- `manga`（任意）: 記事冒頭のマンガ `{"lead": "まずは6コマで要点をどうぞ🐾", "src": ["<絶対パス>/manga1.jpg", …], "alt": ["漫画 1〜2コマ目", …]}`。
+  `assemble` が `WORK/manga/a{id}/out/manga.json` と画像から作る（画像が1枚でも欠けていれば付けない）。
+  ページでは本文の先頭に `lead` の1行と画像（日次 `<日付>/a{id}_manga{k}.jpg`、有料 `manga{k}.jpg`）を置く。
+  設計書: `docs/superpowers/specs/2026-11-29-note-manga-design.md`
 - `body_html`: `<h2>` `<h3>` `<p>` `<b>` `<ul>` `<blockquote>` 程度。`<!--fig:N-->` が［図N：タイトル］と画像に置き換わる。有料記事は `<!--paywall-->` が有料エリア境界。
 - 有料モードは `price`（例 "300円（案）"）と `meta`（字数・無料/有料の範囲の説明）を追加。
 

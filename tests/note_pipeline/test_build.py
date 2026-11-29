@@ -117,3 +117,19 @@ def test_digest_embedded_and_carried(tmp_path):
     dig = history.parse_meta((out / "index.html").read_text(encoding="utf-8"), history.DIGEST_META)
     assert dig["2026-11-03"][0]["title"] == "前日"
     assert [d["title"] for d in dig["2026-11-04"]] == ["ダミータイトル1-案1", "ダミータイトル2-案1", "ダミータイトル3-案1"]
+
+
+def test_build_copies_manga_images(tmp_path):
+    src = tmp_path / "m"
+    src.mkdir()
+    for k in (1, 2, 3):
+        Image.new("RGB", (40, 46), "white").save(src / f"manga{k}.jpg")
+    day = _daily_with_proposals()
+    day["articles"][0]["manga"] = {"lead": "まずは6コマで要点をどうぞ🐾",
+                                   "src": [str(src / f"manga{k}.jpg") for k in (1, 2, 3)],
+                                   "alt": ["漫画 1〜2コマ目", "漫画 3〜4コマ目", "漫画 5〜6コマ目"]}
+    build.build(day, tmp_path / "out", "daily")
+    m = json.loads((tmp_path / "out/img_manifest.json").read_text())
+    for k in (1, 2, 3):
+        assert f"img/2026-11-04/a1_manga{k}.jpg" in m["publish"]
+        assert f"img/2026-11-04/a1_manga{k}.jpg" in m["referenced"]

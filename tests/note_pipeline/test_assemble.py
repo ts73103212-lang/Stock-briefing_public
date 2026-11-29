@@ -87,3 +87,43 @@ def test_header_proposal_merged(tmp_path):
     assert a1["header_proposal"]["prompt"] == "a corgi ..."
     assert a1["header"]["callouts"] == ["−3,643円"]
     assert "header_proposal" not in day["articles"][1]
+
+
+# --- 冒頭マンガ（設計書 2026-11-29 §7.4） ---
+def _manga(w, aid="1", images=3, missing=None):
+    out = w / "manga" / f"a{aid}" / "out"
+    out.mkdir(parents=True)
+    names = [f"manga{k}.jpg" for k in range(1, images + 1)]
+    for k, n in enumerate(names, 1):
+        if k != missing:
+            Image.new("RGB", (40, 46), "white").save(out / n)
+    (out / "manga.json").write_text(json.dumps({"lead": "まずは6コマで要点をどうぞ🐾", "images": names,
+                                                "panels": images * 2}, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def _art(day, aid):
+    return next(a for a in day["articles"] if a["id"] == aid)
+
+
+def test_manga_attached_when_all_images_exist(tmp_path):
+    w = _work(tmp_path)
+    out = _manga(w)
+    a1 = _art(assemble.assemble(w), "1")
+    assert a1["manga"]["lead"] == "まずは6コマで要点をどうぞ🐾"
+    assert a1["manga"]["src"] == [str((out / f"manga{k}.jpg").resolve()) for k in (1, 2, 3)]
+    assert a1["manga"]["alt"] == ["漫画 1〜2コマ目", "漫画 3〜4コマ目", "漫画 5〜6コマ目"]
+    assert "manga" not in _art(assemble.assemble(w), "2")
+
+
+def test_manga_skipped_when_an_image_is_missing(tmp_path):
+    w = _work(tmp_path)
+    _manga(w, missing=2)
+    day = assemble.assemble(w)
+    assert "manga" not in _art(day, "1")
+    assert any("漫画" in n and "見送り" in n for n in day["notes"])
+
+
+def test_no_manga_dir_means_no_manga(tmp_path):
+    day = assemble.assemble(_work(tmp_path))
+    assert all("manga" not in a for a in day["articles"])
