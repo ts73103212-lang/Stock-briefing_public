@@ -7,15 +7,15 @@
 
 ## 構成（この順）
 - ⓪ 序文: 今日（週末は次週）の想定シナリオ。デイトレ・スイングの方針を断定形で、認識すべき重要事項を箇条書き
-- ① 結論: 今日の"買い"銘柄トップ10選（週末は20選）。スマホで読みやすいよう、**4列の表＋銘柄ごとの「ひとこと」行**にする（チャート判定は②に書くので①には入れない）
+- ① 結論: 今日の"買い"銘柄トップ10選（週末は20選）。スマホで読みやすいよう、**4列の表＋銘柄ごとの「提案理由」行**にする（チャート判定は②に書くので①には入れない）
   - 列: `#`｜`銘柄`（1行目「コード 銘柄名」太字、2行目にセクターを小さく灰色で）｜`終値（前日比）`｜`推奨度`（★）
-  - 各銘柄の行の直下に、4列をまたぐ「ひとこと」行（30字以内で1行。根拠の核心だけ。詳しい理由は②へ）
+  - 各銘柄の行の直下に、4列をまたぐ「提案理由」行（**50字以内**。スマホで2〜3行に収まる長さ。メルマガの根拠・材料・チャートの要点を詰めて書く。詳しい理由は②へ）
   - 書き方（この形をそのまま使う。列幅の指定を変えない）:
 ```html
 <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:13px;width:100%;table-layout:fixed;word-break:break-all;">
 <tr style="background-color:#eeeeee;font-weight:bold;"><td style="width:8%;">#</td><td style="width:46%;">銘柄</td><td style="width:26%;">終値（前日比）</td><td style="width:20%;">推奨度</td></tr>
 <tr><td style="text-align:center;font-weight:bold;">1</td><td><b>285A キオクシアHD</b><br><span style="font-size:11px;color:#666666;">半導体（NAND）</span></td><td>¥8,450<br><span style="color:#00aa00;font-weight:bold;">+8.86%</span></td><td style="font-size:12px;">★★★★★</td></tr>
-<tr><td colspan="4" style="font-size:12px;color:#333333;background-color:#fafafa;border-top:none;">米MU+7.6%が未反映、出来高1.58倍で反発初動</td></tr>
+<tr><td colspan="4" style="font-size:12px;color:#333333;background-color:#fafafa;border-top:none;">米MU+7.6%が週明けに未反映。11/27は出来高1.58倍で+8.86%の反発初動、子会社配当受領も材料</td></tr>
 </table>
 ```
   - 銘柄名が長いときは略してよい（例: 三菱UFJフィナンシャル・グループ → 三菱UFJ FG）
@@ -48,7 +48,7 @@
 - 背景は白。色は文字と罫線だけ。装飾は最小限、読みやすさ優先
 - 全体: `<div style="font-family:'Meiryo UI',Meiryo,sans-serif;font-size:14px;line-height:1.7;max-width:680px;color:#111111;">`
 - セクション見出し: `<div style="border-left:4px solid #1e3a5f;padding-left:10px;font-size:16px;font-weight:bold;margin-top:20px;color:#1e3a5f;">■ 見出し</div>`、続けて `<hr style="border:none;border-top:1px solid #cccccc;margin:6px 0;">`
-- 表: `<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:13px;width:100%;table-layout:fixed;word-break:break-all;">`、見出し行は `background-color:#eeeeee;font-weight:bold;`。**列は4列まで**にし、長い文は表の外か「ひとこと」行に出す
+- 表: `<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:13px;width:100%;table-layout:fixed;word-break:break-all;">`、見出し行は `background-color:#eeeeee;font-weight:bold;`。**列は4列まで**にし、長い文は表の外か、4列をまたぐ行（①の「提案理由」行の形）に出す
   - `table-layout:fixed` が無い表は、iPhone の Gmail アプリで画面より横に広がり、その後ろのチャート画像が表示されなくなる（2026-11-29 に確認）。送信前の処理でも自動で付けるが、最初から付けて書く
 - 画像（`<img>`）を自分で書かない。チャートは `{{chart:...}}` だけを書き、送信前の処理で画像に置き換える
 - プラスの数値は `color:#00aa00`、マイナスは `color:#cc0000`（太字）
@@ -59,6 +59,6 @@
 - 青字・赤字強調の反映漏れがないか
 - Web検索の裏付け・矛盾の注記があるか
 - ⑥に settings.md の銘柄がすべてあるか（空欄の銘柄は除く）
-- ①が4列＋「ひとこと」行の形で、全銘柄に終値（前日比）と推奨度があり、ひとことが30字以内か。②の全銘柄に判定と2〜3行のチャート分析があるか。`{{chart:jp_<コード>}}` は上位5銘柄（週末は上位10）だけにあり、それ以外には無いか
+- ①が4列＋「提案理由」行の形で、全銘柄に終値（前日比）と推奨度があり、提案理由が50字以内か。②の全銘柄に判定と2〜3行のチャート分析があるか。`{{chart:jp_<コード>}}` は上位5銘柄（週末は上位10）だけにあり、それ以外には無いか
 - ③-2 に米国株が3〜4銘柄あり、各銘柄に `{{chart:us_<ティッカー>}}` と連動の数値があるか
 - 本文の終値・前日比・判定・相関が `signals.json` と一致しているか
