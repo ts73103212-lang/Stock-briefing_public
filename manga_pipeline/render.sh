@@ -3,7 +3,9 @@
 #
 # GitHub Actions（manga_render.yml）の中で、コマごとに `codex exec` を呼んで絵を描かせる。
 # jobs.json は `python -m manga_pipeline.request` の出力（[{n, prompt, refs, out}]）。
-# 出力: <outdir>/p{n}.png（1024x1024）と <outdir>/status.json
+# 出力: <outdir>/p{n}.png と <outdir>/status.json
+#   大きさは job の aspect で決まる: square 1024x1024（既定）、wide 1920x1080（16:9）、sheet 1536x1024（3:2）。
+#   どれも中央を縦横比に合わせて切り抜いてから大きさをそろえる（引き伸ばさない）。
 #   {"date","run_id","finished_at","auth":"ok|expired","panels":{"1":"ok|failed",...}}
 #   （"persist_failed" は、後段のワークフローの書き戻しステップが上書きする）
 #
@@ -37,7 +39,9 @@ job_field() {  # job_field <index> <field>  -> 値（refs は1行に1つ）
   "$PY" - "$JOBS" "$1" "$2" <<'PY'
 import json, sys
 job = json.load(open(sys.argv[1]))[int(sys.argv[2])]
-v = job[sys.argv[3]]
+v = job.get(sys.argv[3], "square" if sys.argv[3] == "aspect" else None)
+if v is None:
+    raise KeyError(sys.argv[3])
 print("\n".join(v) if isinstance(v, list) else v)
 PY
 }
@@ -45,6 +49,7 @@ PY
 for ((i = 0; i < count; i++)); do
   n=$(job_field "$i" n)
   out_name=$(job_field "$i" out)
+  aspect=$(job_field "$i" aspect)
   if [ "$auth" != ok ]; then
     echo "$n failed" >> "$RESULTS"
     continue
@@ -94,16 +99,21 @@ for ((i = 0; i < count; i++)); do
     continue
   fi
 
-  # 1024x1024 にそろえる（正方形でなければ中央を切り抜く）
-  if "$PY" - "$newest" "$OUT/$out_name" <<'PY'
+  # aspect の大きさにそろえる（縦横比が違えば中央を切り抜く）
+  if "$PY" - "$newest" "$OUT/$out_name" "$aspect" <<'PY'
 import sys
 from PIL import Image
+W, H = {"square": (1024, 1024), "wide": (1920, 1080), "sheet": (1536, 1024)}[sys.argv[3]]
 with Image.open(sys.argv[1]) as im:
     im = im.convert("RGB")
     w, h = im.size
-    s = min(w, h)
-    im = im.crop(((w - s) // 2, (h - s) // 2, (w - s) // 2 + s, (h - s) // 2 + s))
-    im.resize((1024, 1024), Image.LANCZOS).save(sys.argv[2], "PNG")
+    if w * H > h * W:          # 横に長すぎる → 左右を切る
+        cw, ch = round(h * W / H), h
+    else:                      # 縦に長すぎる → 上下を切る
+        cw, ch = w, round(w * H / W)
+    left, top = (w - cw) // 2, (h - ch) // 2
+    im = im.crop((left, top, left + cw, top + ch))
+    im.resize((W, H), Image.LANCZOS).save(sys.argv[2], "PNG")
 PY
   then
     echo "$n ok" >> "$RESULTS"

@@ -34,7 +34,7 @@ exit 1
 """
 
 
-def _run(tmp_path, stub, n_panels=2):
+def _run(tmp_path, stub, n_panels=2, aspect=None):
     bindir = tmp_path / "bin"
     bindir.mkdir()
     codex = bindir / "codex"
@@ -45,6 +45,9 @@ def _run(tmp_path, stub, n_panels=2):
     ref = REPO / "assets/manga/corgi_sensei_sheet.png"
     jobs = [{"n": i, "prompt": f"scene {i}", "refs": [str(ref)], "out": f"p{i}.png"}
             for i in range(1, n_panels + 1)]
+    if aspect:
+        for j in jobs:
+            j["aspect"] = aspect
     jf = tmp_path / "jobs.json"
     jf.write_text(json.dumps(jobs))
     out = tmp_path / "out"
@@ -89,3 +92,47 @@ def test_render_sh_has_no_xtrace():
     text = RENDER.read_text()
     assert "set -euo pipefail" in text
     assert "set -x" not in text
+
+
+STUB_TALL = STUB_OK.replace("(1536,1024)", "(1024,1536)")
+
+
+def _img_size(path):
+    from PIL import Image
+    with Image.open(path) as im:
+        return im.size
+
+
+def test_render_wide_crops_to_16_9(tmp_path):
+    r, st, out, _ = _run(tmp_path, STUB_OK, n_panels=1, aspect="wide")
+    assert r.returncode == 0, r.stderr
+    assert _img_size(out / "p1.png") == (1920, 1080)
+
+
+def test_render_wide_from_square_source(tmp_path):
+    r, st, out, _ = _run(tmp_path, STUB_FAIL_ON_2, n_panels=1, aspect="wide")
+    assert r.returncode == 0, r.stderr
+    assert _img_size(out / "p1.png") == (1920, 1080)
+
+
+def test_render_wide_crops_center_not_stretch(tmp_path):
+    """縦長の元画像（上下が赤、中央が白）→ 中央の白い帯だけが残る。"""
+    stub = STUB_OK.replace(
+        "Image.new('RGB',(1536,1024),'white').save('$d/ig_1.png')",
+        "im=Image.new('RGB',(1024,1536),'red'); im.paste('white',(0,400,1024,1136)); im.save('$d/ig_1.png')")
+    r, st, out, _ = _run(tmp_path, stub, n_panels=1, aspect="wide")
+    from PIL import Image
+    with Image.open(out / "p1.png") as im:
+        assert im.size == (1920, 1080)
+        assert im.getpixel((960, 5)) == (255, 255, 255) and im.getpixel((960, 1074)) == (255, 255, 255)
+
+
+def test_render_sheet_keeps_3_2(tmp_path):
+    r, st, out, _ = _run(tmp_path, STUB_TALL, n_panels=1, aspect="sheet")
+    assert r.returncode == 0, r.stderr
+    assert _img_size(out / "p1.png") == (1536, 1024)
+
+
+def test_render_without_aspect_is_square(tmp_path):
+    r, st, out, _ = _run(tmp_path, STUB_OK, n_panels=1)
+    assert _img_size(out / "p1.png") == (1024, 1024)
