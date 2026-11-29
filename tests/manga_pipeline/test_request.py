@@ -81,3 +81,50 @@ def test_cli_writes_jobs(tmp_path):
                     "--repo", str(REPO), "--out", str(out)], check=True, cwd=REPO)
     jobs = json.loads(out.read_text(encoding="utf-8"))
     assert jobs[0]["out"] == "p1.png"
+
+
+# --- track / aspect / kuro（note 漫画・設定画。設計書 2026-11-29 §7.2） ---
+from manga_pipeline.request import out_subdir  # noqa: E402
+
+
+def test_track_and_aspect_defaults():
+    req = load_request(json.dumps(OK))
+    assert out_subdir(req) == "manga/2026-11-24"
+    assert build_jobs(req, REPO)[0]["aspect"] == "square"
+
+
+def test_note_wide_subdir_and_common():
+    req = load_request(_req(lambda r: r.update(track="note", aspect="wide")))
+    assert out_subdir(req) == "manga/note/2026-11-24"
+    jobs = build_jobs(req, REPO)
+    assert jobs[0]["aspect"] == "wide"
+    common = (REPO / "docs/manga/prompt-common-wide.md").read_text(encoding="utf-8").strip()
+    assert jobs[0]["prompt"].startswith(common)
+
+
+def test_sheet_allows_empty_refs():
+    def m(r):
+        r.update(track="sheet", aspect="sheet")
+        r["panels"][0]["refs"] = []
+    req = load_request(_req(m))
+    assert out_subdir(req) == "manga/sheet/2026-11-24"
+    jobs = build_jobs(req, REPO)
+    assert jobs[0]["refs"] == [] and jobs[0]["aspect"] == "sheet"
+    common = (REPO / "docs/manga/prompt-sheet.md").read_text(encoding="utf-8").strip()
+    assert jobs[0]["prompt"].startswith(common)
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda r: r.update(track="x"),
+    lambda r: r.update(aspect="x"),
+    lambda r: r.update(track="note", aspect="sheet"),
+    lambda r: r.update(track="sheet", aspect="wide"),
+    lambda r: (r.update(track="note", aspect="wide"), r["panels"][0].update(refs=[])),
+], ids=["track_bad", "aspect_bad", "note_sheet", "sheet_wide", "note_refs_empty"])
+def test_track_aspect_rejects(mutate):
+    with pytest.raises(ValueError):
+        load_request(_req(mutate))
+
+
+def test_kuro_ref_known():
+    assert REF_FILES["kuro"] == "assets/manga/kuro_sheet.png"

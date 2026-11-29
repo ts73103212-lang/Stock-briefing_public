@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       request:
-        description: 'render 依頼 JSON {"date":"YYYY-MM-DD","run_id":"r1","panels":[{"n":1,"prompt":"...","refs":["corgi"]}]}'
+        description: 'render 依頼 JSON {"date":"YYYY-MM-DD","run_id":"r1","track":"morning|note|sheet","aspect":"square|wide|sheet","panels":[{"n":1,"prompt":"...","refs":["corgi"]}]}'
         required: true
         type: string
       persist_check:
@@ -55,9 +55,11 @@ jobs:
           python -m manga_pipeline.request --request-file "$RUNNER_TEMP/request.json" --repo . --out "$RUNNER_TEMP/jobs.json"
           python - >> "$GITHUB_OUTPUT" <<'PY'
           import json, os
-          r = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "request.json")))
+          from manga_pipeline.request import load_request, out_subdir
+          r = load_request(open(os.path.join(os.environ["RUNNER_TEMP"], "request.json")).read())
           print(f"date={r['date']}")
           print(f"run_id={r['run_id']}")
+          print(f"subdir={out_subdir(r)}")
           PY
 
       - name: Restore Codex login
@@ -107,13 +109,15 @@ jobs:
             exit 1
           fi
 
-      # charts と同じ方式（docs/briefing-charts.md）。前回の内容を取り込み、manga/<date>/ を追加・上書きし、
-      # 直近7日分だけを残して、1コミットに squash して force push する。
+      # charts と同じ方式（docs/briefing-charts.md）。前回の内容を取り込み、置き場所（朝マンガ manga/<date>/、
+      # note manga/note/<date>/、設定画 manga/sheet/<date>/）を追加・上書きし、用途ごとに直近7日分だけを残して、
+      # 1コミットに squash して force push する。
       - name: Publish panels to branch "manga"
         if: always() && steps.req.outputs.date != ''
         env:
           MANGA_DATE: ${{ steps.req.outputs.date }}
           MANGA_RUN_ID: ${{ steps.req.outputs.run_id }}
+          MANGA_SUBDIR: ${{ steps.req.outputs.subdir }}
           AUTH_RESTORED: ${{ steps.auth.outputs.restored }}
         run: |
           python manga_pipeline/status_fix.py "$RUNNER_TEMP/panels/status.json" \
@@ -123,10 +127,10 @@ jobs:
           if git fetch -q origin manga 2>/dev/null; then
             git archive FETCH_HEAD | tar -x -C "$PUB"
           fi
-          mkdir -p "$PUB/manga/$MANGA_DATE"
-          cp "$RUNNER_TEMP"/panels/p*.png "$PUB/manga/$MANGA_DATE/" 2>/dev/null || true
-          cp "$RUNNER_TEMP/panels/status.json" "$PUB/manga/$MANGA_DATE/status.json"
-          ls -1 "$PUB/manga" | sort | head -n -7 | while read -r old; do rm -rf "$PUB/manga/$old"; done
+          mkdir -p "$PUB/$MANGA_SUBDIR"
+          cp "$RUNNER_TEMP"/panels/p*.png "$PUB/$MANGA_SUBDIR/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/panels/status.json" "$PUB/$MANGA_SUBDIR/status.json"
+          python -m manga_pipeline.publish_prune "$PUB"
           rm -rf "$PUB/.git"
           cd "$PUB"
           git init -q -b manga
@@ -135,4 +139,4 @@ jobs:
           git add -A
           git commit -q -m "manga $MANGA_DATE $MANGA_RUN_ID $(TZ='Asia/Tokyo' date '+%Y-%m-%d %H:%M JST')"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" manga:manga
-          cat "manga/$MANGA_DATE/status.json"
+          cat "$MANGA_SUBDIR/status.json"

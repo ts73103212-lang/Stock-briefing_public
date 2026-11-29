@@ -13,8 +13,14 @@ REF_FILES: dict[str, str] = {
     "corgi": "assets/manga/corgi_sensei_sheet.png",
     "mirai": "assets/manga/mirai_sheet.png",
     "gonda": "assets/manga/gonda_sheet.png",
+    "kuro": "assets/manga/kuro_sheet.png",
 }
 COMMON_FILE = "docs/manga/prompt-common.md"
+# track: どの用途の絵か（置き場所を分ける）。aspect: 絵の縦横比と共通文（設計書 2026-11-29 §7.2）
+TRACKS = {"morning", "note", "sheet"}
+ASPECTS = {"square", "wide", "sheet"}
+COMMON_FILES = {"square": COMMON_FILE, "wide": "docs/manga/prompt-common-wide.md",
+                "sheet": "docs/manga/prompt-sheet.md"}
 MAX_PROMPT = 1500
 RUN_IDS = {"r1", "r2", "r3"}  # 初回＋描き直し最大2回
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -32,6 +38,14 @@ def load_request(text: str) -> dict:
         raise ValueError("date must be YYYY-MM-DD")
     if req.get("run_id") not in RUN_IDS:
         raise ValueError(f"run_id must be one of {sorted(RUN_IDS)}")
+    track = req.setdefault("track", "morning")
+    aspect = req.setdefault("aspect", "square")
+    if track not in TRACKS:
+        raise ValueError(f"track must be one of {sorted(TRACKS)}")
+    if aspect not in ASPECTS:
+        raise ValueError(f"aspect must be one of {sorted(ASPECTS)}")
+    if (track == "sheet") != (aspect == "sheet"):
+        raise ValueError("aspect 'sheet' is used with track 'sheet' only (and vice versa)")
     panels = req.get("panels")
     if not isinstance(panels, list) or not 1 <= len(panels) <= 8:
         raise ValueError("panels must have 1..8 items")
@@ -47,15 +61,23 @@ def load_request(text: str) -> dict:
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT:
             raise ValueError(f"panel {n}: prompt must be 1..{MAX_PROMPT} chars")
         refs = p.get("refs")
-        if not isinstance(refs, list) or not refs or any(r not in REF_FILES for r in refs):
+        if (not isinstance(refs, list) or (not refs and track != "sheet")
+                or any(r not in REF_FILES for r in refs)):
             raise ValueError(f"panel {n}: refs must be a non-empty subset of {sorted(REF_FILES)}")
     return req
+
+
+def out_subdir(req: dict) -> str:
+    """ブランチ manga の中の置き場所。朝マンガ manga/<date>、note manga/note/<date>、設定画 manga/sheet/<date>。"""
+    track = req.get("track", "morning")
+    return f"manga/{req['date']}" if track == "morning" else f"manga/{track}/{req['date']}"
 
 
 def build_jobs(req: dict, repo: Path) -> list[dict]:
     """コマごとに共通文＋場面文のプロンプトと、参考画像の絶対パスを返す。"""
     repo = Path(repo).resolve()
-    common = (repo / COMMON_FILE).read_text(encoding="utf-8").strip()
+    aspect = req.get("aspect", "square")
+    common = (repo / COMMON_FILES[aspect]).read_text(encoding="utf-8").strip()
     jobs = []
     for p in sorted(req["panels"], key=lambda p: p["n"]):
         refs = []
@@ -65,7 +87,7 @@ def build_jobs(req: dict, repo: Path) -> list[dict]:
                 raise FileNotFoundError(path)
             refs.append(str(path))
         jobs.append({"n": p["n"], "prompt": f"{common} {p['prompt'].strip()}",
-                     "refs": refs, "out": f"p{p['n']}.png"})
+                     "refs": refs, "out": f"p{p['n']}.png", "aspect": aspect})
     return jobs
 
 
