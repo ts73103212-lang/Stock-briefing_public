@@ -48,3 +48,13 @@ def test_kuro_guarded_until_sheet_exists():
     """設定画（kuro_sheet.png）が置かれる前に main に入っても、クロを使わないようにしておく（レビュー指摘3）。"""
     for rel in ("docs/manga/evening-task-prompt.md", ".claude/agents/note-manga.md"):
         assert "kuro_sheet.png` が無ければ" in _t(rel), rel
+
+
+def test_daily_long_article_has_no_manga():
+    t = _t("docs/note-pipeline/daily-task-prompt.md")
+    phase9 = t.split("## フェーズ9")[1]
+    assert "冒頭マンガは付けない" in phase9
+
+
+def test_manga_phase_pins_track_and_aspect():
+    assert "--track note --aspect wide" in _t("docs/manga/note-manga-phase.md")

@@ -68,6 +68,7 @@ def assemble(work: Path) -> dict:
             draft["header_proposal"] = {k: proposal[k] for k in ("concept", "prompt") if k in proposal}
             if proposal.get("callouts"):
                 draft.setdefault("header", {})["callouts"] = proposal["callouts"]
+        draft.pop("manga", None)  # plan の "manga": 6 などが下書きに残っていても使わない（漫画は out/ から組む）
         manga = _manga(work, aid)
         if manga:
             draft["manga"] = manga

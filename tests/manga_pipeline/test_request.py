@@ -128,3 +128,18 @@ def test_track_aspect_rejects(mutate):
 
 def test_kuro_ref_known():
     assert REF_FILES["kuro"] == "assets/manga/kuro_sheet.png"
+
+
+def test_cli_rejects_track_or_aspect_other_than_expected(tmp_path):
+    # note の依頼で track を書き忘れると朝マンガの置き場所に入ってしまう → CLI で note/wide を必須にできる
+    import json as _json
+    from manga_pipeline import request as _rq
+    r = tmp_path / "r.json"
+    r.write_text(_json.dumps({"date": "2026-11-30", "run_id": "r1",
+                              "panels": [{"n": 1, "prompt": "x", "refs": ["corgi"]}]}), encoding="utf-8")
+    import pytest as _pt
+    with _pt.raises(SystemExit) as e:
+        _rq.main(["--request-file", str(r), "--repo", ".", "--out", str(tmp_path / "j.json"),
+                  "--track", "note", "--aspect", "wide"])
+    assert "track" in str(e.value.code)  # argparse の使い方エラー（code 2）ではなく、track の不一致で止まる
+    assert not (tmp_path / "j.json").exists()

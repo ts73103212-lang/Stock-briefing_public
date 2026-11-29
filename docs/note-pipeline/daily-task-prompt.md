@@ -146,6 +146,7 @@ PM は呼ばない（自由記述があるときだけ呼ぶ）。`picks.json` �
 - 作業ディレクトリ `WORK2=$WORK/paid`（`mkdir -p $WORK2/{inputs,research,deep,drafts,figs,review,out,quant}`）。`$WORK/inputs/*` と `$WORK/research/*.md` をコピーして使い回す（`digest.json` は不要）。
 - ネタ決定の代わりに `note-pm`（モード: 自由記述、長文）を起動し、`long` の候補（または自由記述）から `$WORK2/plan.json`（記事1本、`kind: "paid"`、`price`、`meta`、`facts_needed` を担当に割り振り）を作る。候補の `angle`・`facts_needed`・選ばれた `highlights`・`extra`、自由記述の `memo` を尊重する。平日の候補の見どころは3〜5点なので、7,000字に足りない分は PM が `facts_needed` に見どころ探しを足す（執筆側で見どころを足す）。
 - 深掘り（並列）→ 執筆（週末モード）→ 図5〜6枚と統計チェック（並行、`$WORK2/review/quant.md`）→ レビュー（差戻し1回まで。時間がなければ「差戻し不可」）→ 納品。
+- **冒頭マンガは付けない**（`weekly-paid-prompt.md` の `"manga": 8` とフェーズ4.5 は省く。19:30 の締切と、同じ日の note 漫画・朝マンガの描画と重なるため）。
 - 納品は `--mode paid` でビルドし、Artifact で**新規に** publish（`url` なし、`icon` は "article"）。
 - PushNotification: `🐾 長文記事ができました：<タイトル> <URL>`（失敗時は `🐾 長文記事は失敗：<理由>`）。通常記事の通知（フェーズ8）とは別に送る。
 

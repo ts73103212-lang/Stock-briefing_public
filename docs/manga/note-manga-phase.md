@@ -19,7 +19,7 @@
 - `note-manga`（記事id、コマ数）を起動する → `$WORK/manga/a{id}/script.json`・`request.json`・`map.md`。
 - 検証する（エラーなら note-manga に1回だけ直させる。日次でまたエラーなら漫画なし）:
   ```bash
-  .venv/bin/python -m manga_pipeline.request --request-file $WORK/manga/a{id}/request.json --repo . --out $WORK/manga/a{id}/jobs.json
+  .venv/bin/python -m manga_pipeline.request --request-file $WORK/manga/a{id}/request.json --repo . --out $WORK/manga/a{id}/jobs.json --track note --aspect wide
   .venv/bin/python -c "import json,sys; from manga_pipeline.compose_note import _validate, _layout, _Fonts; s=json.load(open(sys.argv[1])); f=_Fonts(); [_layout(p, f) for p in _validate(s)]" $WORK/manga/a{id}/script.json
   ```
 

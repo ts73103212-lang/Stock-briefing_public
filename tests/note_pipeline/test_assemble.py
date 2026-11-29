@@ -127,3 +127,12 @@ def test_manga_skipped_when_an_image_is_missing(tmp_path):
 def test_no_manga_dir_means_no_manga(tmp_path):
     day = assemble.assemble(_work(tmp_path))
     assert all("manga" not in a for a in day["articles"])
+
+
+def test_plan_manga_count_left_in_draft_is_dropped(tmp_path):
+    # 下書きに plan の "manga": 6 が残っていても、漫画が無ければキーを消す（page.image_names が落ちないように）
+    w = _work(tmp_path)
+    d = w / "drafts" / "a1.json"
+    a = json.loads(d.read_text(encoding="utf-8")); a["manga"] = 6
+    d.write_text(json.dumps(a, ensure_ascii=False), encoding="utf-8")
+    assert "manga" not in _art(assemble.assemble(w), "1")

@@ -96,8 +96,14 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--request-file", required=True, type=Path)
     ap.add_argument("--repo", default=".", type=Path)
     ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--track", choices=sorted(TRACKS), help="この値でなければエラー（note の依頼で track の書き忘れを防ぐ）")
+    ap.add_argument("--aspect", choices=sorted(ASPECTS), help="この値でなければエラー")
     a = ap.parse_args(argv)
     req = load_request(a.request_file.read_text(encoding="utf-8"))
+    for key in ("track", "aspect"):
+        want = getattr(a, key)
+        if want and req[key] != want:
+            raise SystemExit(f"request {key} is {req[key]!r}, expected {want!r}")
     jobs = build_jobs(req, a.repo)
     a.out.write_text(json.dumps(jobs, ensure_ascii=False, indent=1), encoding="utf-8")
 
