@@ -106,7 +106,11 @@ def test_finalize_stacks_when_over_limit(tmp_path):
     assert final.count("<img") == 7 and final.count("上の画像の2段目") == 7
 
 
-def test_img_uses_numeric_width_for_gmail_ios():
+def test_tables_are_fixed_layout_for_gmail_ios():
     manifest = {"jp_1": {"file": "a.png", "path": "/r/a.png", "sha256": "a" * 64}}
-    final, _, _ = mc.finalize("{{chart:jp_1}}", manifest)
-    assert 'width="680"' in final and 'width="100%"' not in final
+    html = ('<table border="1" style="width:100%">x</table><table>y</table>'
+            '<table style="table-layout:fixed;">z</table>{{chart:jp_1}}')
+    final, _, noimg = mc.finalize(html, manifest)
+    assert final.count("table-layout:fixed") == 3 and final.count("word-break:break-all") == 2
+    assert '<table border="1" style="width:100%;table-layout:fixed;word-break:break-all;">' in final
+    assert noimg.count("table-layout:fixed") == 3

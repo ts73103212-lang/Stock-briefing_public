@@ -275,10 +275,27 @@ def render_all(spec: dict, out: Path) -> dict:
 
 
 PLACEHOLDER = re.compile(r"\{\{chart:([A-Za-z0-9_.\-]+)\}\}")
-# 幅は数字（680）で指定する。width="100%" だと、iPhone の Gmail アプリで横に広い表（8列）の後ろの
-# 画像が消える（2026-11-29 の表示テストで確認。PC の Gmail では出る）。
-IMG = ('<img src="cid:att{n}" alt="{key} chart" width="680" '
-       'style="width:100%;max-width:680px;height:auto;display:block;margin:6px 0;">')
+IMG = ('<img src="cid:att{n}" alt="{key} chart" width="100%" '
+       'style="max-width:680px;height:auto;display:block;margin:6px 0;">')
+# iPhone の Gmail アプリは、画面より横に広い表があると、その後ろの画像を表示しない
+# （2026-11-29 の表示テストで確認。PC の Gmail では出る。画像の幅を数字にしても直らない）。
+# 表を列幅固定・折り返しにして画面幅に収めると出る。送信前にすべての表へ付ける。
+TABLE_FIX = "table-layout:fixed;word-break:break-all;"
+
+
+def fix_tables(html: str) -> str:
+    """すべての <table> の style に TABLE_FIX を足す（既にあれば何もしない）。"""
+    def sub(m):
+        tag = m.group(0)
+        if "table-layout" in tag:
+            return tag
+        sm = re.search(r'style="([^"]*)"', tag)
+        if sm:
+            st = sm.group(1).rstrip()
+            st = st + ("" if st.endswith(";") or not st else ";") + TABLE_FIX
+            return tag[:sm.start()] + f'style="{st}"' + tag[sm.end():]
+        return tag[:-1] + f' style="{TABLE_FIX}">'
+    return re.sub(r"<table\b[^>]*>", sub, html)
 MISSING = '<div style="font-size:12px;color:#5E6470;">（チャート取得不可）</div>'
 
 
@@ -342,6 +359,7 @@ def finalize(html: str, manifest: dict, out_dir: Path | None = None,
         n, k, head = where[key]
         return IMG.format(n=n, key=key) if head else STACKED.format(k=k)
 
+    html = fix_tables(html)
     final = PLACEHOLDER.sub(sub, html)
     if atts:  # 画像が入ったかを本文の冒頭でひと目で分かるようにする
         final = insert_banner(final, BANNER.format(n=len(atts), k=len(where)))
