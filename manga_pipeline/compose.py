@@ -41,22 +41,22 @@ NUM_INSET = 8          # 番号の丸とコマ端の距離
 
 MAX_LINES = 3
 MAX_CHARS = 12
-SPEAKERS = {"corgi", "mirai", "gonda"}
+SPEAKERS = {"corgi", "mirai", "gonda", "kuro"}
 JPEG_QUALITY = 85
 MAX_BYTES = 200 * 1024
 MIN_QUALITY = 60
 
 
-def wrap_lines(text: str) -> list[str]:
-    """セリフを \\n で行に分ける。4行以上、または13字以上の行があれば ValueError（全角も半角も1字）。"""
+def wrap_lines(text: str, max_lines: int = MAX_LINES, max_chars: int = MAX_CHARS) -> list[str]:
+    """セリフを \\n で行に分ける。max_lines を超える行数、または max_chars を超える行があれば ValueError（全角も半角も1字）。"""
     if not isinstance(text, str) or not text.strip():
         raise ValueError("bubble text is empty")
     lines = text.split("\n")
-    if len(lines) > MAX_LINES:
-        raise ValueError(f"too many lines ({len(lines)} > {MAX_LINES}): {text!r}")
+    if len(lines) > max_lines:
+        raise ValueError(f"too many lines ({len(lines)} > {max_lines}): {text!r}")
     for line in lines:
-        if len(line) > MAX_CHARS:
-            raise ValueError(f"line too long ({len(line)} > {MAX_CHARS}): {line!r}")
+        if len(line) > max_chars:
+            raise ValueError(f"line too long ({len(line)} > {max_chars}): {line!r}")
     return lines
 
 
@@ -132,16 +132,16 @@ def _panel_image(path: Path, panel: dict, font: ImageFont.FreeTypeFont,
     return img
 
 
-def _save_jpeg(img: Image.Image, out: Path) -> None:
-    quality = JPEG_QUALITY
+def _save_jpeg(img: Image.Image, out: Path, quality: int = JPEG_QUALITY, max_bytes: int = MAX_BYTES,
+               min_quality: int = MIN_QUALITY) -> None:
     while True:
         buf = io.BytesIO()
         img.save(buf, "JPEG", quality=quality, optimize=True)
-        if buf.tell() <= MAX_BYTES or quality <= MIN_QUALITY:
+        if buf.tell() <= max_bytes or quality <= min_quality:
             break
         quality -= 5
-    if buf.tell() > MAX_BYTES:
-        raise ValueError(f"{out.name}: {buf.tell()} bytes > {MAX_BYTES} even at quality {quality}")
+    if buf.tell() > max_bytes:
+        raise ValueError(f"{out.name}: {buf.tell()} bytes > {max_bytes} even at quality {quality}")
     out.write_bytes(buf.getvalue())
 
 

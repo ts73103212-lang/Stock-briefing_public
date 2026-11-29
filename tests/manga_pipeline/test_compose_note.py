@@ -1,0 +1,160 @@
+import copy
+import json
+import random
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from PIL import Image, ImageDraw
+
+from manga_pipeline.compose_note import (IMAGE_H, MAX_BYTES, PANEL_H, PANEL_W, compose_note)
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def _script(n_panels=6):
+    panels = []
+    for n in range(1, n_panels + 1):
+        p = {"n": n, "bubbles": [{"speaker": "mirai", "text": "先生、この会社の\n利益がすごいです！", "x": 0.25, "y": 0.04}]}
+        if n == 2:
+            p["bubbles"].append({"speaker": "kuro", "text": "でも織り込み済み\nかもしれないね", "x": 0.75, "y": 0.04})
+            p["cards"] = [{"label": "営業利益", "value": "+45%", "sub": "前年同期比", "tone": "up", "x": 0.62, "y": 0.45}]
+            p["narration"] = {"text": "11月27日・東証", "x": 0.015, "y": 0.80}
+        panels.append(p)
+    return {"lead": "まずは6コマで要点をどうぞ🐾", "panels": panels}
+
+
+def _panels(d: Path, n_panels=6, size=(1920, 1080)):
+    d.mkdir(parents=True, exist_ok=True)
+    for n in range(1, n_panels + 1):
+        Image.new("RGB", size, (200, 220, 230 + n)).save(d / f"p{n}.png")
+    return d
+
+
+def test_six_panels_make_three_images(tmp_path):
+    paths = compose_note(_script(6), _panels(tmp_path / "p"), tmp_path / "out")
+    assert [p.name for p in paths] == ["manga1.jpg", "manga2.jpg", "manga3.jpg"]
+    for p in paths:
+        with Image.open(p) as im:
+            assert im.size == (PANEL_W, IMAGE_H) == (1920, 2184)
+    meta = json.loads((tmp_path / "out/manga.json").read_text(encoding="utf-8"))
+    assert meta == {"lead": "まずは6コマで要点をどうぞ🐾", "images": ["manga1.jpg", "manga2.jpg", "manga3.jpg"],
+                    "panels": 6}
+
+
+@pytest.mark.parametrize("k", [4, 8])
+def test_four_and_eight_panels(tmp_path, k):
+    paths = compose_note(_script(k), _panels(tmp_path / "p", k), tmp_path / "out")
+    assert len(paths) == k // 2
+
+
+def test_each_image_under_1mb(tmp_path):
+    """細かい模様の多い絵（陰影つきの漫画に近い）でも 1MB 以内に収める。"""
+    d = tmp_path / "p"
+    d.mkdir()
+    rnd = random.Random(1)
+    for n in range(1, 7):
+        im = Image.linear_gradient("L").resize((1920, 1080)).convert("RGB")
+        dr = ImageDraw.Draw(im)
+        for _ in range(400):
+            x, y = rnd.randrange(1900), rnd.randrange(1060)
+            dr.rectangle((x, y, x + rnd.randrange(5, 80), y + rnd.randrange(5, 80)),
+                         fill=(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)), outline="black", width=3)
+        im.save(d / f"p{n}.png")
+    for p in compose_note(_script(6), d, tmp_path / "out"):
+        assert p.stat().st_size <= MAX_BYTES == 1024 * 1024
+
+
+def test_square_source_is_cropped_not_stretched(tmp_path):
+    """正方形の元画像（上下が赤・中央が白）→ 16:9 に中央を切り抜くので、コマの上下の端に赤が出ない。"""
+    d = tmp_path / "p"
+    d.mkdir()
+    for n in range(1, 7):
+        im = Image.new("RGB", (1024, 1024), "red")
+        im.paste("white", (0, 200, 1024, 824))
+        im.save(d / f"p{n}.png")
+    s = _script(6)
+    for p in s["panels"]:  # 端を見たいので、吹き出しを真ん中に寄せる
+        p["bubbles"] = [{"speaker": "mirai", "text": "テスト", "x": 0.5, "y": 0.4}]
+        p.pop("cards", None)
+        p.pop("narration", None)
+    paths = compose_note(s, d, tmp_path / "out")
+    with Image.open(paths[0]) as im:
+        r, g, b = im.getpixel((300, 20))       # 1コマ目の上端の近く（枠の内側）
+        assert r > 200 and g > 200 and b > 200
+        r, g, b = im.getpixel((300, PANEL_H - 20))
+        assert r > 200 and g > 200 and b > 200
+
+
+def _mut(name):
+    def m(s):
+        p0 = s["panels"][0]
+        if name == "n_count_5":
+            s["panels"] = s["panels"][:5]
+        elif name == "duplicate_n":
+            s["panels"][1]["n"] = 1
+        elif name == "four_bubbles":
+            p0["bubbles"] = [{"speaker": "mirai", "text": "あ", "x": 0.1 + 0.2 * i, "y": 0.04} for i in range(4)]
+        elif name == "line_17_chars":
+            p0["bubbles"][0]["text"] = "一二三四五六七八九十一二三四五六七"
+        elif name == "four_lines":
+            p0["bubbles"][0]["text"] = "あ\nい\nう\nえ"
+        elif name == "panel_total_61_chars":
+            p0["bubbles"] = [{"speaker": "mirai", "text": "あ" * 16 + "\n" + "い" * 16 + "\n" + "う" * 16, "x": 0.25, "y": 0.04},
+                             {"speaker": "corgi", "text": "え" * 13, "x": 0.75, "y": 0.5}]
+        elif name == "unknown_speaker":
+            p0["bubbles"][0]["speaker"] = "bob"
+        elif name == "bad_tone":
+            s["panels"][1]["cards"][0]["tone"] = "pink"
+        elif name == "three_cards":
+            s["panels"][1]["cards"] = s["panels"][1]["cards"] * 3
+        elif name == "narration_21_chars":
+            s["panels"][1]["narration"]["text"] = "あ" * 21
+        elif name == "x_out_of_range":
+            p0["bubbles"][0]["x"] = 1.2
+        elif name == "no_lead":
+            s["lead"] = ""
+    return m
+
+
+@pytest.mark.parametrize("name", [
+    "n_count_5", "duplicate_n", "four_bubbles", "line_17_chars", "four_lines", "panel_total_61_chars",
+    "unknown_speaker", "bad_tone", "three_cards", "narration_21_chars", "x_out_of_range", "no_lead"])
+def test_rejects_bad_script(tmp_path, name):
+    s = copy.deepcopy(_script(6))
+    _mut(name)(s)
+    with pytest.raises(ValueError):
+        compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")
+    assert not (tmp_path / "out").exists() or not list((tmp_path / "out").iterdir())
+
+
+def test_rejects_overlap(tmp_path):
+    s = _script(6)
+    s["panels"][0]["cards"] = [{"label": "A", "value": "1", "sub": "", "tone": "up", "x": 0.2, "y": 0.06}]
+    with pytest.raises(ValueError, match="overlap"):
+        compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")
+
+
+def test_rejects_box_outside_panel(tmp_path):
+    s = _script(6)
+    s["panels"][0]["bubbles"][0]["y"] = 0.95
+    with pytest.raises(ValueError, match="outside"):
+        compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")
+
+
+def test_rejects_missing_panel_image(tmp_path):
+    d = _panels(tmp_path / "p")
+    (d / "p3.png").unlink()
+    with pytest.raises(FileNotFoundError):
+        compose_note(_script(6), d, tmp_path / "out")
+
+
+def test_cli(tmp_path):
+    sf = tmp_path / "s.json"
+    sf.write_text(json.dumps(_script(6), ensure_ascii=False), encoding="utf-8")
+    r = subprocess.run([sys.executable, "-m", "manga_pipeline.compose_note", "--script", str(sf),
+                        "--panels", str(_panels(tmp_path / "p")), "--out", str(tmp_path / "out")],
+                       cwd=REPO, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "out/manga3.jpg").exists()
