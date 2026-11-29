@@ -42,3 +42,9 @@ def test_manga_phase_waits_on_note_path():
 
 def test_kuro_in_evening_cast():
     assert "`kuro`" in _t("docs/manga/evening-task-prompt.md")
+
+
+def test_kuro_guarded_until_sheet_exists():
+    """設定画（kuro_sheet.png）が置かれる前に main に入っても、クロを使わないようにしておく（レビュー指摘3）。"""
+    for rel in ("docs/manga/evening-task-prompt.md", ".claude/agents/note-manga.md"):
+        assert "kuro_sheet.png` が無ければ" in _t(rel), rel

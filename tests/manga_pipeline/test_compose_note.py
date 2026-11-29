@@ -158,3 +158,34 @@ def test_cli(tmp_path):
                        cwd=REPO, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "out/manga3.jpg").exists()
+
+
+def test_default_narration_position_is_valid(tmp_path):
+    """ナレーションの位置を省略しても、docstring の例どおりでも通る（レビュー指摘1）。"""
+    s = _script(6)
+    s["panels"][0]["bubbles"][0]["x"] = 0.6
+    s["panels"][0]["narration"] = {"text": "11月27日・東証"}
+    s["panels"][2]["bubbles"][0]["x"] = 0.6
+    s["panels"][2]["narration"] = {"text": "11月27日・東証", "x": 0.02, "y": 0.03}
+    assert len(compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")) == 3
+
+
+def test_docstring_example_composes(tmp_path):
+    import manga_pipeline.compose_note as cn
+    doc = cn.__doc__
+    start = doc.index('{"lead"')
+    end = doc.index("}, …]}", start)
+    example = json.loads(doc[start:end] + "}]}".replace("\\\\n", "\\n"))
+    p1 = example["panels"][0]
+    s = {"lead": example["lead"], "panels": [p1] + [{"n": k, "bubbles": [{"speaker": "mirai", "text": "はい", "x": 0.3}]}
+                                                    for k in range(2, 7)]}
+    assert len(compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")) == 3
+
+
+def test_rejects_tail_over_card(tmp_path):
+    """吹き出しの尻尾がカードに刺さる配置もエラーにする（レビュー指摘2）。"""
+    s = _script(6)
+    s["panels"][0]["bubbles"] = [{"speaker": "mirai", "text": "テスト", "x": 0.25, "y": 0.04}]
+    s["panels"][0]["cards"] = [{"label": "営業利益", "value": "+45%", "sub": "", "tone": "up", "x": 0.21, "y": 0.17}]
+    with pytest.raises(ValueError, match="overlap"):
+        compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")

@@ -10,7 +10,7 @@ script.json:
    "panels": [{"n": 1,
      "bubbles": [{"speaker": "kuro", "text": "1行目\\n2行目", "x": 0.7, "y": 0.04}],
      "cards": [{"label": "営業利益", "value": "+45%", "sub": "前年同期比", "tone": "up", "x": 0.62, "y": 0.45}],
-     "narration": {"text": "11月27日・東証", "x": 0.02, "y": 0.02}}, …]}
+     "narration": {"text": "11月27日・東証", "x": 0.02, "y": 0.03}}, …]}
   - n は 1..N をちょうど1回ずつ（N は 4／6／8）。bubbles 1〜3 個、cards 0〜2 枚、narration は任意。
   - 吹き出しの x は話者の横位置（尻尾の先）、y は吹き出しの上端（省略時は前の吹き出しの下に積む）。
     カード・ナレーションの x・y は左上。どれも 0〜1（コマの幅・高さに対する割合）。
@@ -45,6 +45,7 @@ TAIL_HALF = 26
 MARGIN = 26                    # 要素とコマ端の最小距離
 STACK_GAP = 20                 # y 省略時に積む間隔
 DEFAULT_Y = 0.04
+NARRATION_X, NARRATION_Y = 0.02, 0.03   # 省略時の位置（コマ端から MARGIN 以上離れる）
 MAX_LINES, MAX_CHARS = 3, 16
 MAX_BUBBLES = 3
 MAX_PANEL_CHARS = 60
@@ -128,8 +129,8 @@ def _validate(script: dict) -> list[dict]:
             t = nar.get("text") if isinstance(nar, dict) else None
             if not isinstance(t, str) or not t.strip() or "\n" in t or len(t) > NARRATION_MAX:
                 raise ValueError(f"panel {n}: narration must be one line of 1..{NARRATION_MAX} chars")
-            _num(nar.get("x", 0.015), f"panel {n}: narration x")
-            _num(nar.get("y", 0.02), f"panel {n}: narration y")
+            _num(nar.get("x", NARRATION_X), f"panel {n}: narration x")
+            _num(nar.get("y", NARRATION_Y), f"panel {n}: narration y")
     return sorted(panels, key=lambda p: p["n"])
 
 
@@ -171,7 +172,7 @@ def _layout(panel: dict, f: _Fonts) -> list[tuple[str, Box, dict]]:
     if nar:
         w = _w(f.narration, nar["text"]) + NARRATION_PAD * 2
         h = NARRATION_FONT + NARRATION_PAD * 2
-        left, t = round(nar.get("x", 0.015) * PANEL_W), round(nar.get("y", 0.02) * PANEL_H)
+        left, t = round(nar.get("x", NARRATION_X) * PANEL_W), round(nar.get("y", NARRATION_Y) * PANEL_H)
         items.append(("narration", (left, t, left + w, t + h), nar))
     for kind, (l, t, r, btm), _ in items:
         tail = TAIL_LEN if kind == "bubble" else 0       # 尻尾の先もコマの中に収める
@@ -179,12 +180,24 @@ def _layout(panel: dict, f: _Fonts) -> list[tuple[str, Box, dict]]:
             raise ValueError(f"panel {n}: {kind} is outside the panel: {(l, t, r, btm)}")
     num_box = (PANEL_W - FRAME - NUM_INSET - NUM_D, PANEL_H - FRAME - NUM_INSET - NUM_D,
                PANEL_W - FRAME - NUM_INSET, PANEL_H - FRAME - NUM_INSET)
-    boxes = items + [("number", num_box, {})]
+    boxes = [(k, _with_tail(box, obj) if k == "bubble" else box, obj) for k, box, obj in items]
+    boxes.append(("number", num_box, {}))
     for i, (k1, a, _) in enumerate(boxes):
         for k2, b, _ in boxes[i + 1:]:
             if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]:
                 raise ValueError(f"panel {n}: {k1} and {k2} overlap")
     return items
+
+
+def _tail_x(b: dict) -> int:
+    return min(max(round(b["x"] * PANEL_W), MARGIN), PANEL_W - MARGIN)
+
+
+def _with_tail(box: Box, b: dict) -> Box:
+    """重なりの判定用に、吹き出しの矩形を尻尾の先まで広げる。"""
+    l, t, r, btm = box
+    sx = _tail_x(b)
+    return min(l, sx - TAIL_HALF), t, max(r, sx + TAIL_HALF), btm + TAIL_LEN
 
 
 def _fit_16_9(path: Path) -> Image.Image:
@@ -201,7 +214,7 @@ def _fit_16_9(path: Path) -> Image.Image:
 
 def _draw_bubble(d: ImageDraw.ImageDraw, box: Box, b: dict, f: _Fonts) -> None:
     l, t, r, btm = box
-    sx = min(max(round(b["x"] * PANEL_W), MARGIN), PANEL_W - MARGIN)
+    sx = _tail_x(b)
     base_c = min(max(sx, l + RADIUS + TAIL_HALF), r - RADIUS - TAIL_HALF)
     d.polygon([(base_c - TAIL_HALF, btm - BORDER), (base_c + TAIL_HALF, btm - BORDER), (sx, btm + TAIL_LEN)],
               fill="white", outline="black", width=BORDER)
