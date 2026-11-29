@@ -104,3 +104,9 @@ def test_finalize_stacks_when_over_limit(tmp_path):
     from PIL import Image
     assert Image.open(tmp_path / "group_00.png").size == (40, 40)
     assert final.count("<img") == 7 and final.count("上の画像の2段目") == 7
+
+
+def test_img_uses_numeric_width_for_gmail_ios():
+    manifest = {"jp_1": {"file": "a.png", "path": "/r/a.png", "sha256": "a" * 64}}
+    final, _, _ = mc.finalize("{{chart:jp_1}}", manifest)
+    assert 'width="680"' in final and 'width="100%"' not in final

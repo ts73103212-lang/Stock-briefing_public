@@ -38,6 +38,7 @@
 - 全体: `<div style="font-family:'Meiryo UI',Meiryo,sans-serif;font-size:14px;line-height:1.7;max-width:680px;color:#111111;">`
 - セクション見出し: `<div style="border-left:4px solid #1e3a5f;padding-left:10px;font-size:16px;font-weight:bold;margin-top:20px;color:#1e3a5f;">■ 見出し</div>`、続けて `<hr style="border:none;border-top:1px solid #cccccc;margin:6px 0;">`
 - 表: `<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:13px;width:100%;">`、見出し行は `background-color:#eeeeee;font-weight:bold;`
+- 画像（`<img>`）を自分で書かない。チャートは `{{chart:...}}` だけを書き、送信前の処理で `width="680"` の画像に置き換える（`width="100%"` の画像は、iPhone の Gmail アプリで横に広い表の後ろにあると消える）
 - プラスの数値は `color:#00aa00`、マイナスは `color:#cc0000`（太字）
 
 ## 送信前チェック（PM が確認）

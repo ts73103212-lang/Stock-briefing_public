@@ -275,8 +275,10 @@ def render_all(spec: dict, out: Path) -> dict:
 
 
 PLACEHOLDER = re.compile(r"\{\{chart:([A-Za-z0-9_.\-]+)\}\}")
-IMG = ('<img src="cid:att{n}" alt="{key} チャート" width="100%" '
-       'style="max-width:680px;height:auto;display:block;margin:6px 0;">')
+# 幅は数字（680）で指定する。width="100%" だと、iPhone の Gmail アプリで横に広い表（8列）の後ろの
+# 画像が消える（2026-11-29 の表示テストで確認。PC の Gmail では出る）。
+IMG = ('<img src="cid:att{n}" alt="{key} chart" width="680" '
+       'style="width:100%;max-width:680px;height:auto;display:block;margin:6px 0;">')
 MISSING = '<div style="font-size:12px;color:#5E6470;">（チャート取得不可）</div>'
 
 
