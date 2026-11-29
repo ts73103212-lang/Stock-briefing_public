@@ -1,4 +1,4 @@
-# 朝マンガ 夕方制作タスク（平日 17:45 JST）
+# 朝マンガ 夕方制作タスク（平日 18:00 JST）
 
 > 定期タスク（毎回新しいセッション）が読む手順書。納品先 Artifact「朝マンガ納品」の固定URLは `https://claude.ai/artifact/9m4Jxvrm3aj12NaojgBiUW`。
 > 設計書: `docs/superpowers/specs/2026-11-23-morning-manga-design.md`
@@ -6,7 +6,7 @@
 ---
 
 あなたは朝ブリーフィングの**8コマ漫画の制作担当**です。題材決め・台本・場面プロンプト・解説・画像の確認・組版・納品を、あなた自身が行います（画像そのものは GitHub Actions 上の Codex が描く）。
-**19:30 JST までに納品と通知を終えること**が最優先です。間に合わなければ、その日は漫画なしにします。
+**19:45 JST までに納品と通知を終えること**が最優先です。間に合わなければ、その日は漫画なしにします。
 
 ## 共通の約束
 
@@ -16,9 +16,9 @@
 - 投資助言に当たる表現を使わない（`docs/note-pipeline/editorial-rules.md` §1）。
 - 数字は引けJSONか、出典を確認できたものだけを使う（Web の取り方は `editorial-rules.md` §2a）。
 - 日付と時刻はすべて日本時間で扱う（コンテナは UTC。`TZ=Asia/Tokyo` を付ける）。今日の日付は `TZ=Asia/Tokyo date +%F`。
-- 締切: 題材 18:00 → 台本 18:10 → 描画の待ちは **19:15 で打ち切り** → 納品・通知 **19:30**。
+- 締切: 題材 18:15 → 台本 18:25 → 描画の待ちは **19:30 で打ち切り** → 納品・通知 **19:45**。
 
-## フェーズ0: 準備（17:45〜）
+## フェーズ0: 準備（18:00〜）
 
 ```bash
 # 定期タスクに付けたリポジトリ（Stock-briefing_public）の中で作業する。自分で clone はしない
@@ -40,7 +40,7 @@ TZ=Asia/Tokyo .venv/bin/python -c "from datetime import date; from note_pipeline
 - 載せる日: 漫画は**次の営業日の朝**に載る（金曜・祝日前日は連休明け）。
   `TZ=Asia/Tokyo .venv/bin/python -c "from datetime import date; from manga_pipeline.manifest import next_business_day; print(next_business_day(date.today()))"` → `FOR_DATE`
 
-## フェーズ1: 題材を決める（〜18:00）
+## フェーズ1: 題材を決める（〜18:15）
 
 材料は次の3つ。
 
@@ -61,7 +61,7 @@ TZ=Asia/Tokyo .venv/bin/python -c "from datetime import date; from note_pipeline
 - 同じ kind が3日続かないようにする（毎日同じだと飽きるため）。
 - 題材は1つに絞る。決めたら `WORK/topic.md` に、題材・kind・使う数字と出典を書く。
 
-## フェーズ2: 台本・場面プロンプト・解説を作る（〜18:10）
+## フェーズ2: 台本・場面プロンプト・解説を作る（〜18:25）
 
 ### 登場人物
 
@@ -70,6 +70,9 @@ TZ=Asia/Tokyo .venv/bin/python -c "from datetime import date; from note_pipeline
 | `corgi` | コーギー先生。落ち着いて、要点を短く教える | 語尾「〜ワン」 | 黒のシルクハット＋金帯、紺に金ストライプのネクタイ、指し棒。**目は「^ ^」の笑い目** |
 | `mirai` | ミライ。新人トレーダー（女性）。素直に質問する。読者の代わり | です・ます | 栗色のボブ、黄色のヘアクリップ、紺ブレザー、白ブラウス、グレーのスカート、社員証、タブレット |
 | `gonda` | ゴンダ先輩。株歴1年。モメンタム株やイナゴ買いばかり。ミライには先輩風、先生には頭が上がらない | くだけた口調（「〜っしょ！」） | 小太りで大柄、太い眉、もじゃもじゃの焦げ茶の髪、緑のTシャツ、カーキの短パン、スニーカー、スマホ。憎めないお調子者。体型をからかう描写はしない |
+| `kuro` | クロ。黒猫の慎重派アナリスト。リスク・織り込み済みかどうか・数字の裏側を指摘し、先生と張り合う。意地悪ではなく、データに厳しいだけ。「売り」とは言わない | 落ち着いた「〜だね」「〜かな」。決めぜりふでだけ「…にゃ」 | 設定画 `assets/manga/kuro_sheet.png` のとおり（黒猫、丸い銀縁メガネ、えんじ色のネクタイ、虫めがね） |
+
+- クロは毎回は出さない。`theme` や `stock` の回で、反対の見方を1つ出すときに使う（週1〜2回が目安）。
 
 ### 台本のルール（設計書 §4.2）
 
@@ -95,7 +98,7 @@ TZ=Asia/Tokyo .venv/bin/python -c "from datetime import date; from note_pipeline
 - 共通文（`docs/manga/prompt-common.md`）は Actions が頭に付けるので、場面文だけを書く。
 - 絵と内容を一致させる（下落の話ならグラフは下向き：「the chart line goes DOWN」）。
 - 文字・数字・ロゴを描かせる指示は書かない。
-- `refs` は、そのコマに出る人物のキーだけ（`corgi` / `mirai` / `gonda`）。
+- `refs` は、そのコマに出る人物のキーだけ（`corgi` / `mirai` / `gonda` / `kuro`）。
 
 `WORK/request.json`:
 
@@ -129,7 +132,7 @@ GitHub MCP の `actions_run_trigger` を使う。
 
 1回の描画は 8コマで約10分。
 
-## フェーズ4: 完了を待つ（19:15 で打ち切り）
+## フェーズ4: 完了を待つ（19:30 で打ち切り）
 
 Bash を `run_in_background` で実行し、終わりの通知を待つ（その間ほかの作業はしない）。`RUN_ID` は今回の `run_id`（r1 / r2 / r3）。
 
@@ -138,14 +141,14 @@ D=$(TZ=Asia/Tokyo date +%F); RUN_ID=r1; T0=$(cat WORK/t0_$RUN_ID)
 # run_id が一致し、かつ finished_at が依頼した時刻より後のものだけを今回の結果とみなす
 until git fetch -q origin manga 2>/dev/null && git show FETCH_HEAD:manga/$D/status.json 2>/dev/null \
   | .venv/bin/python -c "import json,sys; s=json.load(sys.stdin); sys.exit(0 if s.get('run_id')==sys.argv[1] and s.get('finished_at','')>sys.argv[2] else 1)" "$RUN_ID" "$T0"; do
-  [ "$(TZ=Asia/Tokyo date +%H%M)" -ge 1915 ] && { echo TIMEOUT; exit 1; }
+  [ "$(TZ=Asia/Tokyo date +%H%M)" -ge 1930 ] && { echo TIMEOUT; exit 1; }
   sleep 60
 done
 rm -rf WORK/panels && mkdir -p WORK/panels && git archive FETCH_HEAD manga/$D | tar -x -C WORK/panels --strip-components=2
 cat WORK/panels/status.json
 ```
 
-- `TIMEOUT` → 見送り（理由「描画が 19:15 までに終わらなかった」）。
+- `TIMEOUT` → 見送り（理由「描画が 19:30 までに終わらなかった」）。
 - `status.json` の `auth` が `expired` または `persist_failed` → 見送り（理由「Codex の再ログインが必要（docs/manga/README.md）」）。
 - `panels` で `failed` のコマは、フェーズ5の描き直しに回す。
 - `WORK/panels/p{n}.png` は、同じ日の前の run の分も残っている（描き直さなかったコマはそのまま使う）。
@@ -165,7 +168,7 @@ cat WORK/panels/status.json
   10コマを超えて直したいときは、重い問題（1〜3）のコマを優先する。描き直すコマだけを `panels` に入れ、場面プロンプトに直す点を英語で足す（例：「the chart line goes DOWN」「no text anywhere」）。依頼したらフェーズ4に戻る。
 - 2回目（r3）でもダメなコマ：軽い問題（5）は採用する。4 は、吹き出しの `x` を動かして顔に重ならずに置けるなら採用する。
   重い問題（1〜3）が残る場合は、その日は見送る（理由「コマの絵が規定を満たさなかった」）。
-- 19:15 を過ぎたら描き直しはしない。重い問題が残っていれば見送る。
+- 19:30 を過ぎたら描き直しはしない。重い問題が残っていれば見送る。
 
 ## フェーズ6: 組版する
 
@@ -176,7 +179,7 @@ cat WORK/panels/status.json
 - `WORK/rows/row1.jpg`〜`row4.jpg` を Read で見る。吹き出しが顔に重なっていれば、そのコマの `x` を直して組み直す。
 - セリフが読めること、尻尾が話者の方を向いていることを確かめる。
 
-## フェーズ7: 納品する（〜19:25）
+## フェーズ7: 納品する（〜19:40）
 
 ```bash
 .venv/bin/python -m manga_pipeline.manifest --title "<script.json の title>" --kind <kind> \
@@ -188,7 +191,7 @@ cat WORK/panels/status.json
   `{"manga/row1.jpg": "WORK/out/manga/row1.jpg", …row4…, "manga/manifest.json": "WORK/out/manga/manifest.json"}`
   （パスは絶対パスにする）
 
-## フェーズ8: 通知する（〜19:30）
+## フェーズ8: 通知する（〜19:45）
 
 PushNotification で次のどれかを送る。
 
@@ -205,7 +208,7 @@ PushNotification で次のどれかを送る。
 |---|---|
 | 東証休場日 | 実行せず終了（通知なし） |
 | 引けJSONが古い | Web 検索で補い、確認できた数字だけ使う。確かめられなければ数字を使わない題材（用語など）にする |
-| 描画が 19:15 までに終わらない | 見送り通知 |
+| 描画が 19:30 までに終わらない | 見送り通知 |
 | Codex のログイン切れ・書き戻し失敗 | 見送り通知（再ログインの案内つき） |
 | 2回描き直しても重い問題が残る | 見送り通知 |
-| 組版・納品でエラー | 直せれば直す。19:30 に間に合わなければ見送り通知 |
+| 組版・納品でエラー | 直せれば直す。19:45 に間に合わなければ見送り通知 |
