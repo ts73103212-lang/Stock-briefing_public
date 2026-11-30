@@ -85,3 +85,17 @@ def test_note_manga_agent_has_relaxed_limits_and_no_emoji():
     t = _t(".claude/agents/note-manga.md")
     assert "1行18字" in t and "4行" in t and "100字" in t and "絵文字" in t and '"slot"' in t
     assert "1コマ合計100字" in _t(".claude/agents/note-pm.md")
+
+
+def test_no_cutesy_sentence_endings():
+    # 2026-11-30 ユーザー判断：先生の「ワン」、クロの「にゃ」はやめる（文字数を説明に使う）。朝マンガも同じ
+    for rel in (".claude/agents/note-manga.md", "docs/manga/evening-task-prompt.md",
+                "docs/superpowers/specs/2026-11-23-morning-manga-design.md",
+                "docs/superpowers/specs/2026-11-29-note-manga-design.md"):
+        t = _t(rel)
+        assert "〜ワン" not in t and "ワン？" not in t and "…にゃ" not in t, rel
+
+
+def test_scene_prompts_leave_plain_background_for_cards():
+    t = _t(".claude/agents/note-manga.md")
+    assert "plain empty board" not in t and "白板はプログラムが描く" in t

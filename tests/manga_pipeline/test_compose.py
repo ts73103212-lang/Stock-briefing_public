@@ -53,7 +53,7 @@ def _script(text="先生！日経平均が\n5％も下がってます…！"):
     for n in range(1, 9):
         bubbles = [{"speaker": "mirai", "text": text, "x": 0.3}]
         if n == 2:
-            bubbles.append({"speaker": "corgi", "text": "落ち着くワン", "x": 0.8})
+            bubbles.append({"speaker": "corgi", "text": "落ち着こう", "x": 0.8})
         panels.append({"n": n, "bubbles": bubbles})
     return {"title": "テスト", "panels": panels}
 

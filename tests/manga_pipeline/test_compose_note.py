@@ -226,3 +226,49 @@ def test_failed_recompose_leaves_no_stale_manga_json(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         compose_note(_script(6), _panels(tmp_path / "p"), out)
     assert not (out / "manga.json").exists()
+
+
+# --- カードの白板はプログラムで描く（AI が描いた白板とカードがずれないように。2026-11-30） ---
+from manga_pipeline.compose_note import BOARD_PAD, _Fonts, _layout, _validate  # noqa: E402
+
+
+def _card_panel(**extra):
+    s = _script(6)
+    p = s["panels"][1]          # 吹き出し2つ（上）＋カード1枚（x 0.62, y 0.45）＋ナレーション
+    p.update(extra)
+    return s, p
+
+
+def test_cards_get_a_board_that_contains_them():
+    s, p = _card_panel()
+    items = _layout(_validate(s)[1], _Fonts())
+    boards = [box for kind, box, _ in items if kind == "board"]
+    cards = [box for kind, box, _ in items if kind == "card"]
+    assert len(boards) == 1
+    l, t, r, b = boards[0]
+    for cl, ct, cr, cb in cards:
+        assert l + BOARD_PAD <= cl and t + BOARD_PAD <= ct and cr <= r - BOARD_PAD and cb <= b - BOARD_PAD
+
+
+def test_board_is_drawn_behind_the_cards(tmp_path):
+    s, p = _card_panel()
+    items = _layout(_validate(s)[1], _Fonts())
+    (l, t, r, b), = [box for kind, box, _ in items if kind == "board"]
+    (cl, ct, cr, cb), = [box for kind, box, _ in items if kind == "card"]
+    out = compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")[0]
+    with Image.open(out) as im:
+        y0 = PANEL_H + 24                                  # 2コマ目は下段
+        px = im.getpixel(((l + cl) // 2 + 2, y0 + (ct + cb) // 2))   # 白板の内側・カードの外
+    assert min(px) > 235                                   # 白板の白（元の絵は (200, 220, 23x)）
+
+
+def test_board_can_be_turned_off():
+    s, p = _card_panel(board=False)
+    assert not [k for k, _, _ in _layout(_validate(s)[1], _Fonts()) if k == "board"]
+
+
+def test_board_overlapping_a_bubble_is_rejected(tmp_path):
+    s, p = _card_panel()
+    p["cards"][0].update(x=0.62, y=0.30)                   # 白板の余白がクロの吹き出しの尻尾に掛かる
+    with pytest.raises(ValueError, match="board"):
+        compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")

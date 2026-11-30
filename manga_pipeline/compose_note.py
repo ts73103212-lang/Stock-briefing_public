@@ -15,6 +15,8 @@ script.json:
   - 吹き出しは1つ4行・1行18字まで、1コマ合計100字まで。ナレーション30字まで。絵文字は使えない。
   - 吹き出しの x は話者の横位置（尻尾の先）、y は吹き出しの上端（省略時は前の吹き出しの下に積む）。
     カード・ナレーションの x・y は左上。どれも 0〜1（コマの幅・高さに対する割合）。
+  - カードがあるコマは、カードをまとめて囲む白板をプログラムが描く（"board": false で描かない）。
+    場面プロンプトではその場所を何もない背景にさせる（AI に白板を描かせると位置がずれる）。
   - 要素どうしが重なる、またはコマからはみ出すと ValueError（画像は1枚も書かない）。
   - セリフは公開リポジトリに置かない（作業は $WORK/manga/ で行う）。
 
@@ -61,6 +63,14 @@ CARD_RADIUS = 24
 CARD_BORDER = 5
 CARD_LIMITS = {"label": 12, "value": 8, "sub": 16}
 TONE_COLORS = {"up": "#16A34A", "down": "#DC2626", "navy": "#1E3A5F"}   # note_pipeline.style.TONE と同じ
+
+# カードの白板（AI に描かせた白板とカードがずれるので、カードの後ろにプログラムで描く。2026-11-30）
+BOARD_PAD = 28                 # カードと白板の枠の間
+BOARD_FRAME = 12
+BOARD_RADIUS = 16
+BOARD_TRAY = 14                # 下のペン置き
+BOARD_FRAME_COLOR = "#8A939E"
+BOARD_TRAY_COLOR = "#6B7480"
 
 # ナレーション枠
 NARRATION_FONT = 44
@@ -141,6 +151,8 @@ def _validate(script: dict) -> list[dict]:
                     raise ValueError(f"panel {n}: card {key} must be {'0' if key == 'sub' else '1'}..{limit} chars")
             _num(c.get("x"), f"panel {n}: card x")
             _num(c.get("y"), f"panel {n}: card y")
+        if "board" in p and not isinstance(p["board"], bool):
+            raise ValueError(f"panel {n}: board must be true or false")
         nar = p.get("narration")
         if nar is not None:
             t = nar.get("text") if isinstance(nar, dict) else None
@@ -186,6 +198,10 @@ def _layout(panel: dict, f: _Fonts) -> list[tuple[str, Box, dict]]:
         h = CARD_PAD * 2 + CARD_LABEL + CARD_GAP + CARD_VALUE + (CARD_GAP + CARD_SUB if c.get("sub") else 0)
         left, t = round(c["x"] * PANEL_W), round(c["y"] * PANEL_H)
         items.append(("card", (left, t, left + w, t + h), c))
+    cards = [box for kind, box, _ in items if kind == "card"]
+    if cards and panel.get("board", True):
+        items.append(("board", (min(b[0] for b in cards) - BOARD_PAD, min(b[1] for b in cards) - BOARD_PAD,
+                                max(b[2] for b in cards) + BOARD_PAD, max(b[3] for b in cards) + BOARD_PAD), {}))
     nar = panel.get("narration")
     if nar:
         w = _w(f.narration, nar["text"]) + NARRATION_PAD * 2
@@ -202,6 +218,8 @@ def _layout(panel: dict, f: _Fonts) -> list[tuple[str, Box, dict]]:
     boxes.append(("number", num_box, {}))
     for i, (k1, a, _) in enumerate(boxes):
         for k2, b, _ in boxes[i + 1:]:
+            if {k1, k2} == {"board", "card"}:
+                continue                                     # カードは白板の上に載せる
             if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]:
                 raise ValueError(f"panel {n}: {k1} and {k2} overlap")
     return items
@@ -257,6 +275,13 @@ def _draw_card(d: ImageDraw.ImageDraw, box: Box, c: dict, f: _Fonts) -> None:
         d.text((cx, y), c["sub"], font=f.sub, fill="#5E6470", anchor="mt")
 
 
+def _draw_board(d: ImageDraw.ImageDraw, box: Box, _obj: dict, _f: _Fonts) -> None:
+    l, t, r, b = box
+    d.rounded_rectangle(box, radius=BOARD_RADIUS, fill="white", outline=BOARD_FRAME_COLOR, width=BOARD_FRAME)
+    d.rectangle((l + BOARD_FRAME, b - BOARD_FRAME - BOARD_TRAY // 2, r - BOARD_FRAME, b - BOARD_FRAME),
+                fill=BOARD_TRAY_COLOR)
+
+
 def _draw_narration(d: ImageDraw.ImageDraw, box: Box, nar: dict, f: _Fonts) -> None:
     d.rectangle(box, fill=NARRATION_FILL, outline="black", width=4)
     d.text((box[0] + NARRATION_PAD, (box[1] + box[3]) // 2), nar["text"], font=f.narration, fill="black",
@@ -266,9 +291,10 @@ def _draw_narration(d: ImageDraw.ImageDraw, box: Box, nar: dict, f: _Fonts) -> N
 def _panel_image(path: Path, panel: dict, items, f: _Fonts) -> Image.Image:
     img = _fit_16_9(path)
     d = ImageDraw.Draw(img)
-    order = {"narration": 0, "card": 1, "bubble": 2}
+    order = {"board": 0, "narration": 1, "card": 2, "bubble": 3}
+    draw = {"board": _draw_board, "narration": _draw_narration, "card": _draw_card, "bubble": _draw_bubble}
     for kind, box, obj in sorted(items, key=lambda it: order[it[0]]):
-        {"narration": _draw_narration, "card": _draw_card, "bubble": _draw_bubble}[kind](d, box, obj, f)
+        draw[kind](d, box, obj, f)
     d.rectangle((0, 0, PANEL_W - 1, PANEL_H - 1), outline="black", width=FRAME)
     x1, y1 = PANEL_W - FRAME - NUM_INSET, PANEL_H - FRAME - NUM_INSET
     d.ellipse((x1 - NUM_D, y1 - NUM_D, x1, y1), fill=NUM_COLOR)
