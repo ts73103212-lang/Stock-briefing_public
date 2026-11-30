@@ -8,10 +8,11 @@ def _t(rel):
     return (REPO / rel).read_text(encoding="utf-8")
 
 
-def test_evening_manga_starts_at_1800():
+def test_evening_manga_starts_at_2005():
+    # ネタ選び（締切20:00）を読むため、制作は20:05開始（2026-11-27 ネタ選び設計書）
     t = _t("docs/manga/evening-task-prompt.md")
-    assert "平日 18:00 JST" in t and "19:30 で打ち切り" in t and "19:45" in t
-    assert "17:45" not in t and "19:15" not in t and "-ge 1930" in t
+    assert "平日 20:05 JST" in t and "21:35 で打ち切り" in t and "22:00" in t
+    assert "17:45" not in t and "18:00 JST" not in t and "-ge 2135" in t and "-ge 900" in t
 
 
 def test_morning_manga_design_uses_new_times():
