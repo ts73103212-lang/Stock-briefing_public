@@ -96,21 +96,29 @@ def _mut(name):
             s["panels"][1]["n"] = 1
         elif name == "four_bubbles":
             p0["bubbles"] = [{"speaker": "mirai", "text": "あ", "x": 0.1 + 0.2 * i, "y": 0.04} for i in range(4)]
-        elif name == "line_17_chars":
-            p0["bubbles"][0]["text"] = "一二三四五六七八九十一二三四五六七"
-        elif name == "four_lines":
-            p0["bubbles"][0]["text"] = "あ\nい\nう\nえ"
-        elif name == "panel_total_61_chars":
-            p0["bubbles"] = [{"speaker": "mirai", "text": "あ" * 16 + "\n" + "い" * 16 + "\n" + "う" * 16, "x": 0.25, "y": 0.04},
-                             {"speaker": "corgi", "text": "え" * 13, "x": 0.75, "y": 0.5}]
+        elif name == "line_19_chars":
+            p0["bubbles"][0]["text"] = "あ" * 19
+        elif name == "five_lines":
+            p0["bubbles"][0]["text"] = "あ\nい\nう\nえ\nお"
+        elif name == "panel_total_101_chars":
+            p0["bubbles"] = [{"speaker": "mirai", "text": "\n".join(["あ" * 18] * 4), "x": 0.3, "y": 0.04},
+                             {"speaker": "corgi", "text": "え" * 18 + "\n" + "お" * 11, "x": 0.8, "y": 0.5}]
+        elif name == "bubble_not_dict":
+            p0["bubbles"][0] = "あ"
+        elif name == "card_not_dict":
+            s["panels"][1]["cards"][0] = "カード"
+        elif name == "emoji_in_bubble":
+            p0["bubbles"][0]["text"] = "すごい🐾"
+        elif name == "emoji_in_card":
+            s["panels"][1]["cards"][0]["label"] = "利益🔥"
         elif name == "unknown_speaker":
             p0["bubbles"][0]["speaker"] = "bob"
         elif name == "bad_tone":
             s["panels"][1]["cards"][0]["tone"] = "pink"
         elif name == "three_cards":
             s["panels"][1]["cards"] = s["panels"][1]["cards"] * 3
-        elif name == "narration_21_chars":
-            s["panels"][1]["narration"]["text"] = "あ" * 21
+        elif name == "narration_31_chars":
+            s["panels"][1]["narration"]["text"] = "あ" * 31
         elif name == "x_out_of_range":
             p0["bubbles"][0]["x"] = 1.2
         elif name == "no_lead":
@@ -119,8 +127,9 @@ def _mut(name):
 
 
 @pytest.mark.parametrize("name", [
-    "n_count_5", "duplicate_n", "four_bubbles", "line_17_chars", "four_lines", "panel_total_61_chars",
-    "unknown_speaker", "bad_tone", "three_cards", "narration_21_chars", "x_out_of_range", "no_lead"])
+    "n_count_5", "duplicate_n", "four_bubbles", "line_19_chars", "five_lines", "panel_total_101_chars",
+    "unknown_speaker", "bad_tone", "three_cards", "narration_31_chars", "x_out_of_range", "no_lead",
+    "bubble_not_dict", "card_not_dict", "emoji_in_bubble", "emoji_in_card"])
 def test_rejects_bad_script(tmp_path, name):
     s = copy.deepcopy(_script(6))
     _mut(name)(s)
@@ -189,3 +198,31 @@ def test_rejects_tail_over_card(tmp_path):
     s["panels"][0]["cards"] = [{"label": "営業利益", "value": "+45%", "sub": "", "tone": "up", "x": 0.21, "y": 0.17}]
     with pytest.raises(ValueError, match="overlap"):
         compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")
+
+
+def test_accepts_relaxed_text_limits(tmp_path):
+    # note のコマは大きいので、1行18字・4行・1コマ合計100字・ナレーション30字まで使える（2026-11-30 ユーザー判断）
+    s = _script(6)
+    s["panels"][0]["bubbles"] = [{"speaker": "mirai", "text": "\n".join(["あ" * 18] * 4), "x": 0.3, "y": 0.04},
+                                 {"speaker": "corgi", "text": "え" * 18 + "\n" + "お" * 10, "x": 0.8, "y": 0.5}]
+    s["panels"][1]["narration"]["text"] = "あ" * 30
+    s["panels"][1]["cards"][0].update(label="一二三四五六七八九十一二", sub="一二三四五六七八九十一二三四五六")
+    assert len(compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")) == 3
+
+
+def test_failed_recompose_leaves_no_stale_manga_json(tmp_path, monkeypatch):
+    # 組み直しの途中で失敗したら manga.json を残さない（古い manga.json が新旧の画像を混ぜて納品させないように）
+    out = tmp_path / "out"
+    compose_note(_script(6), _panels(tmp_path / "p"), out)
+    import manga_pipeline.compose_note as cn
+    calls = {"n": 0}
+    real = cn._save_jpeg
+    def flaky(*a, **k):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise OSError("disk full")
+        return real(*a, **k)
+    monkeypatch.setattr(cn, "_save_jpeg", flaky)
+    with pytest.raises(OSError):
+        compose_note(_script(6), _panels(tmp_path / "p"), out)
+    assert not (out / "manga.json").exists()

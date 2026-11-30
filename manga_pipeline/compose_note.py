@@ -12,6 +12,7 @@ script.json:
      "cards": [{"label": "営業利益", "value": "+45%", "sub": "前年同期比", "tone": "up", "x": 0.62, "y": 0.45}],
      "narration": {"text": "11月27日・東証", "x": 0.02, "y": 0.03}}, …]}
   - n は 1..N をちょうど1回ずつ（N は 4／6／8）。bubbles 1〜3 個、cards 0〜2 枚、narration は任意。
+  - 吹き出しは1つ4行・1行18字まで、1コマ合計100字まで。ナレーション30字まで。絵文字は使えない。
   - 吹き出しの x は話者の横位置（尻尾の先）、y は吹き出しの上端（省略時は前の吹き出しの下に積む）。
     カード・ナレーションの x・y は左上。どれも 0〜1（コマの幅・高さに対する割合）。
   - 要素どうしが重なる、またはコマからはみ出すと ValueError（画像は1枚も書かない）。
@@ -23,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -46,9 +48,9 @@ MARGIN = 26                    # 要素とコマ端の最小距離
 STACK_GAP = 20                 # y 省略時に積む間隔
 DEFAULT_Y = 0.04
 NARRATION_X, NARRATION_Y = 0.02, 0.03   # 省略時の位置（コマ端から MARGIN 以上離れる）
-MAX_LINES, MAX_CHARS = 3, 16
+MAX_LINES, MAX_CHARS = 4, 18          # note のコマは大きいので朝マンガより多く話せる（2026-11-30）
 MAX_BUBBLES = 3
-MAX_PANEL_CHARS = 60
+MAX_PANEL_CHARS = 100
 
 # 数字カード（図の型 D に合わせる）
 MAX_CARDS = 2
@@ -57,12 +59,12 @@ CARD_PAD = 32
 CARD_GAP = 12
 CARD_RADIUS = 24
 CARD_BORDER = 5
-CARD_LIMITS = {"label": 10, "value": 8, "sub": 12}
+CARD_LIMITS = {"label": 12, "value": 8, "sub": 16}
 TONE_COLORS = {"up": "#16A34A", "down": "#DC2626", "navy": "#1E3A5F"}   # note_pipeline.style.TONE と同じ
 
 # ナレーション枠
 NARRATION_FONT = 44
-NARRATION_MAX = 20
+NARRATION_MAX = 30
 NARRATION_PAD = 20
 NARRATION_FILL = "#FBF3DC"
 
@@ -78,6 +80,14 @@ MIN_QUALITY = 60
 LEAD_MAX = 40
 
 Box = tuple[int, int, int, int]
+
+# 太字の和文フォントに絵文字は無く、空の四角になる（lead は HTML なので対象外）
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]")
+
+
+def _plain(text, what: str) -> None:
+    if isinstance(text, str) and _EMOJI.search(text):
+        raise ValueError(f"{what} must not contain emoji: {text!r}")
 
 
 def _num(v, what: str) -> float:
@@ -104,6 +114,9 @@ def _validate(script: dict) -> list[dict]:
             raise ValueError(f"panel {n}: bubbles must have 1..{MAX_BUBBLES} items")
         total = 0
         for b in bubbles:
+            if not isinstance(b, dict):
+                raise ValueError(f"panel {n}: each bubble must be an object")
+            _plain(b.get("text"), f"panel {n}: bubble text")
             if b.get("speaker") not in SPEAKERS:
                 raise ValueError(f"panel {n}: unknown speaker {b.get('speaker')!r}")
             _num(b.get("x"), f"panel {n}: bubble x")
@@ -116,6 +129,10 @@ def _validate(script: dict) -> list[dict]:
         if not isinstance(cards, list) or len(cards) > MAX_CARDS:
             raise ValueError(f"panel {n}: cards must have 0..{MAX_CARDS} items")
         for c in cards:
+            if not isinstance(c, dict):
+                raise ValueError(f"panel {n}: each card must be an object")
+            for key in CARD_LIMITS:
+                _plain(c.get(key), f"panel {n}: card {key}")
             if c.get("tone") not in TONE_COLORS:
                 raise ValueError(f"panel {n}: card tone must be one of {sorted(TONE_COLORS)}")
             for key, limit in CARD_LIMITS.items():
@@ -129,6 +146,7 @@ def _validate(script: dict) -> list[dict]:
             t = nar.get("text") if isinstance(nar, dict) else None
             if not isinstance(t, str) or not t.strip() or "\n" in t or len(t) > NARRATION_MAX:
                 raise ValueError(f"panel {n}: narration must be one line of 1..{NARRATION_MAX} chars")
+            _plain(t, f"panel {n}: narration")
             _num(nar.get("x", NARRATION_X), f"panel {n}: narration x")
             _num(nar.get("y", NARRATION_Y), f"panel {n}: narration y")
     return sorted(panels, key=lambda p: p["n"])
@@ -269,6 +287,7 @@ def compose_note(script: dict, panel_dir: Path, out_dir: Path) -> list[Path]:
         if not path.exists():
             raise FileNotFoundError(path)
     out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "manga.json").unlink(missing_ok=True)   # 途中で失敗したら古い manga.json で新旧の画像を混ぜないように
     outs = []
     for k in range(len(panels) // 2):
         page = Image.new("RGB", (PANEL_W, IMAGE_H), "white")

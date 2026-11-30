@@ -50,11 +50,37 @@ def test_kuro_guarded_until_sheet_exists():
         assert "kuro_sheet.png` が無ければ" in _t(rel), rel
 
 
-def test_daily_long_article_has_no_manga():
+def test_daily_long_article_has_manga_and_2000_deadline():
+    # 2026-11-30 ユーザー判断：日次の長文にも漫画を付け、締切は 20:00
     t = _t("docs/note-pipeline/daily-task-prompt.md")
-    phase9 = t.split("## フェーズ9")[1]
-    assert "冒頭マンガは付けない" in phase9
+    phase9 = t.split("## フェーズ9")[1].split("## 失敗時の動き")[0]
+    assert "冒頭マンガは付けない" not in phase9 and "8コマ" in phase9 and "`long`" in phase9
+    assert "20:00" in phase9 and "19:30" not in phase9
 
 
 def test_manga_phase_pins_track_and_aspect():
     assert "--track note --aspect wide" in _t("docs/manga/note-manga-phase.md")
+
+
+def test_manga_phase_uses_slots_and_rechecks():
+    t = _t("docs/manga/note-manga-phase.md")
+    assert '"slot"' in t and "manga/note/$D/$SLOT" in t and "--strip-components=4" in t
+    assert "1950" in t                          # 日次の長文の打ち切り
+    assert "cancelled" in t                     # 待ち行列で取り消された依頼を出し直す
+    assert "PM が `script.json` を直したら" in t  # PM の修正後に検証をかけ直す
+
+
+def test_evening_manga_handles_cancelled_run():
+    assert "cancelled" in _t("docs/manga/evening-task-prompt.md")
+
+
+def test_readme_and_examples_match_limits():
+    assert "17:30" not in _t("docs/note-pipeline/README.md")
+    assert "描き直し2）" not in _t("docs/note-pipeline/daily-task-prompt.md")
+    assert "描き直し3）" not in _t("docs/note-pipeline/weekly-paid-prompt.md")
+
+
+def test_note_manga_agent_has_relaxed_limits_and_no_emoji():
+    t = _t(".claude/agents/note-manga.md")
+    assert "1行18字" in t and "4行" in t and "100字" in t and "絵文字" in t and '"slot"' in t
+    assert "1コマ合計100字" in _t(".claude/agents/note-pm.md")

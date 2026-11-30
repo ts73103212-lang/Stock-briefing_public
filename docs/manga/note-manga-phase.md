@@ -1,22 +1,26 @@
 # note 冒頭マンガのフェーズ（日次・有料の共通手順）
 
-> 日次（`docs/note-pipeline/daily-task-prompt.md` フェーズ7.5）と有料（`weekly-paid-prompt.md` フェーズ4.5）の進行役が読む。
+> 日次（`docs/note-pipeline/daily-task-prompt.md` フェーズ7.5、長文はフェーズ9）と有料（`weekly-paid-prompt.md` フェーズ4.5）の進行役が読む。
 > 設計書: `docs/superpowers/specs/2026-11-29-note-manga-design.md`
 
-| | 日次 | 有料 |
-|---|---|---|
-| コマ数 | 6（画像3枚） | 8（画像4枚） |
-| 描き直し | 1回（r2）・4コマまで | 2回（r2・r3）・合わせて8コマまで |
-| 打ち切り | **17:40**（組版まで終わっていなければ漫画なしで納品） | なし |
-| PM の `revise` | 使わない | 1回まで |
+| | 日次（通常記事の1本目） | 日次の長文（有料） | 週末の有料 |
+|---|---|---|---|
+| コマ数 | 6（画像3枚） | 8（画像4枚） | 8（画像4枚） |
+| `"slot"`（置き場所） | `a{id}`（例 `a1`） | `long` | `paid` |
+| 描き直し | 1回（r2）・4コマまで | 1回（r2）・4コマまで | 2回（r2・r3）・合わせて8コマまで |
+| 打ち切り（`LIMIT`） | **17:40**（`1740`） | **19:50**（`1950`。通知は 20:00 まで） | なし（`2359`） |
+| PM の `revise` | 使わない | 使わない | 1回まで |
+
+- 打ち切りの時刻までに組版が終わっていなければ、漫画なしで納品する。記事の納品を漫画のために遅らせない。
+- 置き場所はブランチ `manga` の **`manga/note/<日付>/<slot>/`**。同じ日に描く記事どうしでコマが混ざらないよう、記事ごとに分ける。
 
 - 台本・セリフ・カード・完成画像はリポジトリに書かない・コミットしない（公開リポジトリ）。作業は `$WORK/manga/a{id}/`。
 - 対象は `plan.json` で `"manga"` が付いた記事だけ。その記事が見送り（drop）なら、このフェーズは飛ばす。
-- 開始時に `date '+%H:%M フェーズ漫画' >> $WORK/timeline.txt`。日次は各手順の前に時刻を見て、17:40 を過ぎていたら打ち切る。
+- 開始時に `date '+%H:%M フェーズ漫画' >> $WORK/timeline.txt`。日次は各手順の前に時刻を見て、打ち切りの時刻を過ぎていたら打ち切る。
 
 ## 1. 台本（note-manga）
 
-- `note-manga`（記事id、コマ数）を起動する → `$WORK/manga/a{id}/script.json`・`request.json`・`map.md`。
+- `note-manga`（記事id、コマ数、slot）を起動する → `$WORK/manga/a{id}/script.json`・`request.json`・`map.md`。
 - 検証する（エラーなら note-manga に1回だけ直させる。日次でまたエラーなら漫画なし）:
   ```bash
   .venv/bin/python -m manga_pipeline.request --request-file $WORK/manga/a{id}/request.json --repo . --out $WORK/manga/a{id}/jobs.json --track note --aspect wide
@@ -26,33 +30,42 @@
 ## 2. PM の漫画レビュー（台本）
 
 - `note-pm`（モード: 漫画レビュー、記事id）→ `$WORK/manga/a{id}/review.json`。
-- `drop` → 漫画なし。`revise`（有料のみ）→ note-manga に直させて、もう一度レビュー。
+- `drop` → 漫画なし。`revise`（週末の有料のみ）→ note-manga に直させて、もう一度レビュー。
+- PM が `script.json` を直したら（日次は PM が自分で直して `approve` にする）、**手順1の検証をもう一度走らせる**。
+  配置の誤りは組版まで分からないので、描画の時間を使う前にここで見つける。エラーなら直せる範囲で `x`・`y` や改行を直す（日次で直せなければ漫画なし）。
 
 ## 3. 描画を依頼する
 
 - 依頼の**直前に** `TZ=Asia/Tokyo date +%FT%T+09:00 > $WORK/manga/a{id}/t0_<run_id>`。
 - GitHub MCP の `actions_run_trigger`：`method: run_workflow`、`owner: ts73103212-lang`、`repo: Stock-briefing_public`、`workflow_id: manga_render.yml`、`ref: main`、
   `inputs: {"request": "<request.json を1行の文字列にしたもの>"}`。
-  request は `"track": "note"`, `"aspect": "wide"`, `"date": "<今日>"`, `"run_id": "r1"`（描き直しは r2・r3）。
+  request は `"track": "note"`, `"aspect": "wide"`, `"slot": "<上の表>"`, `"date": "<今日>"`, `"run_id": "r1"`（描き直しは r2・r3）。
 - 使えない場合（ツールが無い）は、朝マンガの手順書 `docs/manga/evening-task-prompt.md` フェーズ0 と同じやり方で GitHub を使えるようにする。それでもダメなら漫画なし。
 
 ## 4. 完了を待つ
 
-Bash を `run_in_background` で実行し、終わりの通知を待つ。置き場所は **`manga/note/<日付>/`**（朝マンガの `manga/<日付>/` とは別）。
-`LIMIT` は日次 `1740`、有料 `2359`。
+Bash を `run_in_background` で実行し、終わりの通知を待つ。置き場所は **`manga/note/<日付>/<slot>/`**（朝マンガの `manga/<日付>/` とは別）。
+`LIMIT` と `SLOT` は上の表のとおり。
 
 ```bash
-D=$(TZ=Asia/Tokyo date +%F); RUN_ID=r1; A=$WORK/manga/a{id}; T0=$(cat $A/t0_$RUN_ID); LIMIT=1740
-until git fetch -q origin manga 2>/dev/null && git show FETCH_HEAD:manga/note/$D/status.json 2>/dev/null \
+D=$(TZ=Asia/Tokyo date +%F); RUN_ID=r1; SLOT=a1; A=$WORK/manga/a{id}; T0=$(cat $A/t0_$RUN_ID); LIMIT=1740
+START=$(date +%s)
+until git fetch -q origin manga 2>/dev/null && git show FETCH_HEAD:manga/note/$D/$SLOT/status.json 2>/dev/null \
   | .venv/bin/python -c "import json,sys; s=json.load(sys.stdin); sys.exit(0 if s.get('run_id')==sys.argv[1] and s.get('finished_at','')>sys.argv[2] else 1)" "$RUN_ID" "$T0"; do
   [ "$(TZ=Asia/Tokyo date +%H%M)" -ge $LIMIT ] && { echo TIMEOUT; exit 1; }
+  [ $(( $(date +%s) - START )) -ge 900 ] && { echo CHECK; exit 2; }
   sleep 60
 done
-rm -rf $A/panels && mkdir -p $A/panels && git archive FETCH_HEAD manga/note/$D | tar -x -C $A/panels --strip-components=3
+rm -rf $A/panels && mkdir -p $A/panels && git archive FETCH_HEAD manga/note/$D/$SLOT | tar -x -C $A/panels --strip-components=4
 cat $A/panels/status.json
 ```
 
 - `TIMEOUT` → 漫画なし（理由「時間切れ」）。
+- `CHECK`（15分たっても終わらない）→ GitHub MCP の `actions_list`（`method: list_workflow_runs`、`resource_id: manga_render.yml`、`perPage: 5`）で、
+  t0 より後に作られた run を見る。
+  - `queued` / `in_progress` → ほかの描画（朝マンガ・別の記事）の順番待ち。同じコマンドをもう一度待つ。
+  - `completed` で `conclusion` が `cancelled`、または t0 より後の run が無い → 順番待ちの間に後から来た依頼に押し出された
+    （GitHub は待っている run を1つしか残さない）。**同じ request をもう一度依頼し**（t0 を取り直す）、手順4に戻る。出し直しは1回まで。
 - `auth` が `expired` / `persist_failed` → 漫画なし（理由「Codex の再ログインが必要。docs/manga/README.md」）。
 
 ## 5. 確認・描き直し

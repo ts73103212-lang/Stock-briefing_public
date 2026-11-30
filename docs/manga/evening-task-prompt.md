@@ -139,11 +139,12 @@ GitHub MCP の `actions_run_trigger` を使う。
 Bash を `run_in_background` で実行し、終わりの通知を待つ（その間ほかの作業はしない）。`RUN_ID` は今回の `run_id`（r1 / r2 / r3）。
 
 ```bash
-D=$(TZ=Asia/Tokyo date +%F); RUN_ID=r1; T0=$(cat WORK/t0_$RUN_ID)
+D=$(TZ=Asia/Tokyo date +%F); RUN_ID=r1; T0=$(cat WORK/t0_$RUN_ID); START=$(date +%s)
 # run_id が一致し、かつ finished_at が依頼した時刻より後のものだけを今回の結果とみなす
 until git fetch -q origin manga 2>/dev/null && git show FETCH_HEAD:manga/$D/status.json 2>/dev/null \
   | .venv/bin/python -c "import json,sys; s=json.load(sys.stdin); sys.exit(0 if s.get('run_id')==sys.argv[1] and s.get('finished_at','')>sys.argv[2] else 1)" "$RUN_ID" "$T0"; do
   [ "$(TZ=Asia/Tokyo date +%H%M)" -ge 1930 ] && { echo TIMEOUT; exit 1; }
+  [ $(( $(date +%s) - START )) -ge 900 ] && { echo CHECK; exit 2; }
   sleep 60
 done
 rm -rf WORK/panels && mkdir -p WORK/panels && git archive FETCH_HEAD manga/$D | tar -x -C WORK/panels --strip-components=2
@@ -151,6 +152,10 @@ cat WORK/panels/status.json
 ```
 
 - `TIMEOUT` → 見送り（理由「描画が 19:30 までに終わらなかった」）。
+- `CHECK`（15分たっても終わらない）→ GitHub MCP の `actions_list`（`method: list_workflow_runs`、`resource_id: manga_render.yml`、`perPage: 5`）で t0 より後に作られた run を見る。
+  `queued` / `in_progress` なら順番待ち（note の長文記事の漫画などと重なった）なので、同じコマンドでもう一度待つ。
+  `conclusion` が `cancelled`、または t0 より後の run が無ければ、後から来た依頼に押し出された（GitHub は待っている run を1つしか残さない）。
+  同じ request をもう一度依頼し（t0 を取り直す）、このフェーズに戻る。出し直しは1回まで。
 - `status.json` の `auth` が `expired` または `persist_failed` → 見送り（理由「Codex の再ログインが必要（docs/manga/README.md）」）。
 - `panels` で `failed` のコマは、フェーズ5の描き直しに回す。
 - `WORK/panels/p{n}.png` は、同じ日の前の run の分も残っている（描き直さなかったコマはそのまま使う）。

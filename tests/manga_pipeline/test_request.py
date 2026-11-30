@@ -94,8 +94,8 @@ def test_track_and_aspect_defaults():
 
 
 def test_note_wide_subdir_and_common():
-    req = load_request(_req(lambda r: r.update(track="note", aspect="wide")))
-    assert out_subdir(req) == "manga/note/2026-11-24"
+    req = load_request(_req(lambda r: r.update(track="note", aspect="wide", slot="a1")))
+    assert out_subdir(req) == "manga/note/2026-11-24/a1"
     jobs = build_jobs(req, REPO)
     assert jobs[0]["aspect"] == "wide"
     common = (REPO / "docs/manga/prompt-common-wide.md").read_text(encoding="utf-8").strip()
@@ -119,7 +119,7 @@ def test_sheet_allows_empty_refs():
     lambda r: r.update(aspect="x"),
     lambda r: r.update(track="note", aspect="sheet"),
     lambda r: r.update(track="sheet", aspect="wide"),
-    lambda r: (r.update(track="note", aspect="wide"), r["panels"][0].update(refs=[])),
+    lambda r: (r.update(track="note", aspect="wide", slot="a1"), r["panels"][0].update(refs=[])),
 ], ids=["track_bad", "aspect_bad", "note_sheet", "sheet_wide", "note_refs_empty"])
 def test_track_aspect_rejects(mutate):
     with pytest.raises(ValueError):
@@ -143,3 +143,19 @@ def test_cli_rejects_track_or_aspect_other_than_expected(tmp_path):
                   "--track", "note", "--aspect", "wide"])
     assert "track" in str(e.value.code)  # argparse の使い方エラー（code 2）ではなく、track の不一致で止まる
     assert not (tmp_path / "j.json").exists()
+
+
+@pytest.mark.parametrize("slot", [None, "", "A1", "a/1", "../x", "a" * 13])
+def test_note_requires_a_simple_slot(slot):
+    # 同じ日の記事どうし（日次の1本目・長文・週末の有料）でコマを混ぜないため、note は slot ごとに置き場所を分ける
+    def m(r):
+        r.update(track="note", aspect="wide")
+        if slot is not None:
+            r["slot"] = slot
+    with pytest.raises(ValueError, match="slot"):
+        load_request(_req(m))
+
+
+def test_slot_only_for_note():
+    with pytest.raises(ValueError, match="slot"):
+        load_request(_req(lambda r: r.update(slot="a1")))

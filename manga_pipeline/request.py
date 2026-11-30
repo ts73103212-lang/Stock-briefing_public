@@ -24,6 +24,7 @@ COMMON_FILES = {"square": COMMON_FILE, "wide": "docs/manga/prompt-common-wide.md
 MAX_PROMPT = 1500
 RUN_IDS = {"r1", "r2", "r3"}  # 初回＋描き直し最大2回
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_SLOT = re.compile(r"[a-z0-9]{1,12}")  # note の置き場所を記事ごとに分ける（a1 / long / paid など）
 
 
 def load_request(text: str) -> dict:
@@ -46,6 +47,12 @@ def load_request(text: str) -> dict:
         raise ValueError(f"aspect must be one of {sorted(ASPECTS)}")
     if (track == "sheet") != (aspect == "sheet"):
         raise ValueError("aspect 'sheet' is used with track 'sheet' only (and vice versa)")
+    slot = req.get("slot")
+    if track == "note":
+        if not isinstance(slot, str) or not _SLOT.fullmatch(slot):
+            raise ValueError("note requests need slot: 1..12 of [a-z0-9] (e.g. a1, long, paid)")
+    elif slot is not None:
+        raise ValueError("slot is used with track 'note' only")
     panels = req.get("panels")
     if not isinstance(panels, list) or not 1 <= len(panels) <= 8:
         raise ValueError("panels must have 1..8 items")
@@ -68,9 +75,13 @@ def load_request(text: str) -> dict:
 
 
 def out_subdir(req: dict) -> str:
-    """ブランチ manga の中の置き場所。朝マンガ manga/<date>、note manga/note/<date>、設定画 manga/sheet/<date>。"""
+    """ブランチ manga の中の置き場所。朝マンガ manga/<date>、note manga/note/<date>/<slot>、設定画 manga/sheet/<date>。"""
     track = req.get("track", "morning")
-    return f"manga/{req['date']}" if track == "morning" else f"manga/{track}/{req['date']}"
+    if track == "morning":
+        return f"manga/{req['date']}"
+    if track == "note":
+        return f"manga/note/{req['date']}/{req['slot']}"
+    return f"manga/{track}/{req['date']}"
 
 
 def build_jobs(req: dict, repo: Path) -> list[dict]:

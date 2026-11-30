@@ -54,7 +54,7 @@ ArtifactData で `<WEEKEND_PICKER_URL>` を読む（今日 = JST の実行日）
 
 ## フェーズ4.5: 冒頭マンガ
 
-- `docs/manga/note-manga-phase.md` の手順で8コマの漫画を作る（描き直し2回・合わせて8コマまで。打ち切りの時刻は置かない）。
+- `docs/manga/note-manga-phase.md` の手順で8コマの漫画を作る（`"slot": "paid"`、描き直し2回・合わせて8コマまで。打ち切りの時刻は置かない）。
 - PM の漫画レビューで `revise` なら、`note-manga` に1回だけ直させる。それでもダメなら漫画なしで納品する。
 
 ## フェーズ5: 納品
@@ -65,4 +65,4 @@ ArtifactData で `<WEEKEND_PICKER_URL>` を読む（今日 = JST の実行日）
 ```
 
 - Artifact で `$WORK/out/index.html` と `img/*.jpg`（`files`）を**新規に** publish する（`url` は付けない）。`icon` は "article"。
-- PushNotification: `🐾 今日の有料記事ができました：<タイトル> <URL>`（失敗時は `🐾 有料記事は失敗：<理由>`）。目安は 19:00 JST まで。2行目に漫画の結果を1行（例 `漫画：8コマ（描き直し3）`／`漫画：見送り（<理由>）`）。
+- PushNotification: `🐾 今日の有料記事ができました：<タイトル> <URL>`（失敗時は `🐾 有料記事は失敗：<理由>`）。目安は 19:00 JST まで。2行目に漫画の結果を1行（例 `漫画：8コマ（描き直し2回・5コマ）`／`漫画：見送り（<理由>）`）。
