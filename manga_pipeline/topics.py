@@ -19,12 +19,13 @@ import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from manga_pipeline.characters import NAMES, old_name_problems
 from manga_pipeline.manifest import JST, KINDS, next_business_day
 from note_pipeline.lint import check_text
 
 DEADLINE = "20:00"
 CANDIDATE_IDS = ["c1", "c2", "c3", "c4"]
-CHARACTERS = {"corgi", "mirai", "gonda"}
+CHARACTERS = set(NAMES)   # corgi / mirai / gonda / kuro
 CAUTION_CAP = 2          # 同じ週に注意喚起を出す回数の目安（これ以上は「今週N回目」と添える）
 TITLE_MAX = 40
 SUMMARY_MAX = 120
@@ -69,6 +70,7 @@ def _check_candidate(c: dict, expected_id: str) -> list[str]:
         if len(v) > limit:
             p.append(f"{expected_id}.{field}: {len(v)}字（{limit}字以内）")
         p += [f"{expected_id}.{field}: {s}" for s in check_text(v)]
+        p += [f"{expected_id}.{field}: {s}" for s in old_name_problems(v)]
     ch = c.get("characters")
     if (not isinstance(ch, list) or not ch
             or not all(isinstance(x, str) and x in CHARACTERS for x in ch)):

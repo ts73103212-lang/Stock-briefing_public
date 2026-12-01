@@ -116,3 +116,9 @@ def test_cli(tmp_path):
                        cwd=REPO, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert len(list((tmp_path / "o").glob("row*.jpg"))) == 4
+
+
+def test_validate_rejects_old_senpai_name():
+    from manga_pipeline.compose import _validate
+    with pytest.raises(ValueError, match="ゴンダ"):
+        _validate(_script("ゴンダ先輩、\nそれは危ない"))

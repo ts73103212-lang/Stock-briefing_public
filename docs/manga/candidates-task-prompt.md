@@ -53,6 +53,17 @@ mkdir -p WORK
 
 候補は `id` が `c1`〜`c4`。1件ごとに次を決める。
 
+**登場人物の呼び名（`title`・`summary`・`hook`・下調べメモで使う名前。これ以外の呼び方をしない。2026-12-01 統一）**
+
+| キー | 呼び名 | 役 |
+|---|---|---|
+| `corgi` | コーギー先生 | 先生。要点を短く教える |
+| `mirai` | ミライちゃん | 新人トレーダー。読者の代わりに質問する |
+| `gonda` | ダイスケ先輩 | 株歴1年のお調子者。注意喚起の回の主役（キーは `gonda` のままだが、名前は「ダイスケ」。旧名「ゴンダ」は使わない） |
+| `kuro` | クロさん | 黒猫の慎重派アナリスト。反対の見方・リスクを指摘する（週1〜2回が目安） |
+
+`build-day` は旧名「ゴンダ」が残っていると通さない。
+
 | フィールド | 内容 |
 |---|---|
 | `id` | `c1`〜`c4`（この順） |
@@ -61,12 +72,12 @@ mkdir -p WORK
 | `difficulty` | 1〜3 の整数（下の基準表） |
 | `summary` | あらすじ1〜2行（120字まで） |
 | `hook` | 解説に入れる予定の「へえ」と思う豆知識1行（80字まで。出典を確かめたものだけ） |
-| `characters` | 登場人物のキー（`corgi` / `mirai` / `gonda`）の配列。空にしない |
+| `characters` | 登場人物のキー（`corgi` / `mirai` / `gonda` / `kuro`）の配列。空にしない |
 
 - **種類を散らす。** 4件すべてが同じ kind にならない。目安は theme・term・stock から少なくとも各1件（残る1件は何でもよい）。
-- `caution`（ゴンダ先輩が主役の失敗パターン回）は、今週の上限（週2回）に達していても出してよい。`caution_count_note` は**書かない**（`build-day` が `prev_manifest.json` の履歴から付ける）。
-- 登場人物の目安：`theme`・`term` は `corgi`＋`mirai`、`stock` は `corgi`＋`mirai`（＋`gonda`）、`caution` は `gonda` が主役で `corgi`・`mirai` も出す。
-- ゴンダ先輩の失敗を扱う候補でも、`title` や `summary` に銘柄名を出さない。実在の銘柄を名指しで悪く書かない。
+- `caution`（ダイスケ先輩が主役の失敗パターン回）は、今週の上限（週2回）に達していても出してよい。`caution_count_note` は**書かない**（`build-day` が `prev_manifest.json` の履歴から付ける）。
+- 登場人物の目安：`theme`・`term` は `corgi`＋`mirai`、`stock` は `corgi`＋`mirai`（＋`gonda`）、`caution` は `gonda` が主役で `corgi`・`mirai` も出す。`theme`・`stock` で反対の見方を1つ出すときは `kuro` を足してよい。
+- ダイスケ先輩の失敗を扱う候補でも、`title` や `summary` に銘柄名を出さない。実在の銘柄を名指しで悪く書かない。
 - **難易度の基準**（`difficulty`）:
 
   | 難易度 | 基準 | 例 |

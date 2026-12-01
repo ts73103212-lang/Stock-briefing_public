@@ -88,6 +88,8 @@ def test_build_day_drops_note_on_non_caution():
     (lambda c: c[0].update(characters=[]), "characters"),
     (lambda c: [x.update(kind="term") for x in c], "kind"),     # 4件すべて同じ kind
     (lambda c: c[2].update(summary="今が買い時の銘柄"), "推奨"),  # check_text に掛かる
+    (lambda c: c[3].update(title="ゴンダ先輩の勘違い"), "ゴンダ"),   # 旧名（2026-12-01 統一）
+    (lambda c: c[3].update(summary="慌てたゴンダ先輩。"), "ダイスケ先輩"),
 ])
 def test_build_day_rejects(mutate, word):
     c = _cands(); mutate(c)
@@ -141,8 +143,8 @@ def test_resolve_user_pick_with_request():
 
 
 def test_resolve_free_only():
-    r = resolve_pick(TODAY, _day(), {"id": None, "request": "x", "free": "ゴンダ先輩の失敗談", "picked_at": "2026-11-27T06:00:00Z"}, _notes(), [])
-    assert r["mode"] == "free" and r["free"] == "ゴンダ先輩の失敗談" and r["request"] is None and r["candidate"] is None
+    r = resolve_pick(TODAY, _day(), {"id": None, "request": "x", "free": "ダイスケ先輩の失敗談", "picked_at": "2026-11-27T06:00:00Z"}, _notes(), [])
+    assert r["mode"] == "free" and r["free"] == "ダイスケ先輩の失敗談" and r["request"] is None and r["candidate"] is None
     assert r["caution_cap_applies"] is False
 
 
@@ -216,3 +218,9 @@ def test_cli_resolve_missing_files(tmp_path):   # どのファイルも無い �
     assert doc["mode"] == "auto" and doc["for_date"] == "2026-11-30"
     summary = json.loads(r.stdout)
     assert summary["mode"] == "auto" and summary["id"] is None and summary["notices"] == []
+
+
+def test_build_day_accepts_all_four_characters():
+    c = _cands(); c[2]["characters"] = ["corgi", "mirai", "gonda", "kuro"]
+    day, _ = build_day(datetime(2026, 11, 27, 14, 0, tzinfo=JST), c, _memos(), [])
+    assert day["candidates"][2]["characters"] == ["corgi", "mirai", "gonda", "kuro"]

@@ -31,6 +31,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from manga_pipeline.characters import old_name_problems
 from manga_pipeline.compose import SPEAKERS, _font, _save_jpeg, wrap_lines
 
 PANEL_W, PANEL_H = 1920, 1080
@@ -133,6 +134,8 @@ def _validate(script: dict) -> list[dict]:
             if "y" in b:
                 _num(b["y"], f"panel {n}: bubble y")
             total += sum(len(line) for line in wrap_lines(b.get("text"), MAX_LINES, MAX_CHARS))
+            for msg in old_name_problems(b.get("text")):
+                raise ValueError(f"panel {n}: {msg}")
         if total > MAX_PANEL_CHARS:
             raise ValueError(f"panel {n}: {total} chars > {MAX_PANEL_CHARS}")
         cards = p.get("cards", [])

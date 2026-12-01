@@ -16,6 +16,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from manga_pipeline.characters import NAMES, old_name_problems
+
 # --- 見本の数値（設計書 §7.5） ---
 PANEL = 660            # 1コマの一辺
 ROW_MARGIN = 12        # 段画像の外側の余白
@@ -41,7 +43,7 @@ NUM_INSET = 8          # 番号の丸とコマ端の距離
 
 MAX_LINES = 3
 MAX_CHARS = 12
-SPEAKERS = {"corgi", "mirai", "gonda", "kuro"}
+SPEAKERS = set(NAMES)
 JPEG_QUALITY = 85
 MAX_BYTES = 200 * 1024
 MIN_QUALITY = 60
@@ -90,6 +92,8 @@ def _validate(script: dict) -> list[dict]:
             if not isinstance(x, (int, float)) or isinstance(x, bool) or not 0 <= x <= 1:
                 raise ValueError(f"panel {p['n']}: x must be 0..1")
             wrap_lines(b.get("text"))
+            for msg in old_name_problems(b.get("text")):
+                raise ValueError(f"panel {p['n']}: {msg}")
     return sorted(panels, key=lambda p: p["n"])
 
 
