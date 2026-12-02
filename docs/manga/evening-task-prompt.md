@@ -36,7 +36,8 @@ TZ=Asia/Tokyo .venv/bin/python -c "from datetime import date; from note_pipeline
   2. 見つからず、手元のツール一覧に `mcp__claude-code-remote__add_repo` があれば、ToolSearch で探さずに**そのまま呼ぶ**
      （`owner: "ts73103212-lang"`, `repo: "Stock-briefing_public"`, `access: "push"`）。返答を `WORK/add_repo.txt` に控え、`sleep 20` の後にもう一度 1 を試す。
      add_repo がツール一覧に無ければ、この手順は飛ばす。
-  3. それでも使えなければ、ここで見送る（理由「GitHub の描画を起動できず」）。
+  3. それでも見つからなければ、`gh api repos/ts73103212-lang/Stock-briefing_public/actions/workflows --jq '.total_count'` を試す。数字が返れば、フェーズ3の `gh api` のやり方で描画を依頼する。
+  4. どれも使えなければ、ここで見送る（理由「GitHub の描画を起動できず」）。
      題材や台本を作る前に判断して、時間と生成枠を無駄にしない。
 - 前回の manifest: Artifact ツールで `action: read, url: https://claude.ai/artifact/9m4Jxvrm3aj12NaojgBiUW, path: "manga/manifest.json"` を読み、保存先のファイルを `WORK/prev_manifest.json` にコピーする。読めなければ前回なしとして進める。
 - 載せる日: 漫画は**次の営業日の朝**に載る（金曜・祝日前日は連休明け）。
@@ -238,6 +239,16 @@ GitHub MCP の `actions_run_trigger` を使う。
 
 - `method: run_workflow`、`owner: ts73103212-lang`、`repo: Stock-briefing_public`、`workflow_id: manga_render.yml`、`ref: main`
 - `inputs: {"request": "<WORK/request.json の中身を1行の文字列にしたもの>"}`
+
+**GitHub MCP のツールが無いとき（組み込みの GitHub MCP は廃止されることがある）は `gh api` で同じことをする**（`gh` は認証済み）:
+```bash
+# 依頼（REQ=WORK/request.json）
+gh api -X POST repos/ts73103212-lang/Stock-briefing_public/actions/workflows/manga_render.yml/dispatches \
+  -f ref=main -f "inputs[request]=$(.venv/bin/python -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])), ensure_ascii=False))' "$REQ")"
+# 状態の確認（CHECK のとき）
+gh api 'repos/ts73103212-lang/Stock-briefing_public/actions/workflows/manga_render.yml/runs?per_page=5' \
+  --jq '.workflow_runs[] | [.created_at, .status, .conclusion] | @tsv'
+```
 
 - 依頼の**直前に**時刻を控える（待つときに、古い `status.json` と取り違えないため）:
   `TZ=Asia/Tokyo date +%FT%T+09:00 > WORK/t0_<run_id>`

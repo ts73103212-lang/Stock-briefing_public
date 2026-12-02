@@ -115,3 +115,10 @@ def test_manga_docs_cover_setting_board_styles_and_warnings():
     ph = _t("docs/manga/note-manga-phase.md")
     assert "warnings" in ph and "r4" in ph
     assert '"setting"' in _t("docs/manga/evening-task-prompt.md")
+
+
+def test_render_dispatch_has_gh_api_fallback():
+    # 2026-12-02：組み込みの GitHub MCP が使えないセッションでは gh api で依頼・確認する
+    for rel in ("docs/manga/note-manga-phase.md", "docs/manga/evening-task-prompt.md"):
+        t = _t(rel)
+        assert "actions/workflows/manga_render.yml/dispatches" in t and "actions/workflows/manga_render.yml/runs" in t, rel

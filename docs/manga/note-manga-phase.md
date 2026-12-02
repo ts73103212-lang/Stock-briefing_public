@@ -40,7 +40,17 @@
 - GitHub MCP の `actions_run_trigger`：`method: run_workflow`、`owner: ts73103212-lang`、`repo: Stock-briefing_public`、`workflow_id: manga_render.yml`、`ref: main`、
   `inputs: {"request": "<request.json を1行の文字列にしたもの>"}`。
   request は `"track": "note"`, `"aspect": "wide"`, `"slot": "<上の表>"`, `"date": "<今日>"`, `"run_id": "r1"`（描き直しは r2〜r4）。
-- 使えない場合（ツールが無い）は、朝マンガの手順書 `docs/manga/evening-task-prompt.md` フェーズ0 と同じやり方で GitHub を使えるようにする。それでもダメなら漫画なし。
+- 使えない場合（ツールが無い）は、下の `gh api` を使う。
+  **GitHub MCP のツールが無いとき（組み込みの GitHub MCP は廃止されることがある）は `gh api` で同じことをする**（`gh` は認証済み）:
+  ```bash
+  # 依頼（REQ は request.json のパス）
+  gh api -X POST repos/ts73103212-lang/Stock-briefing_public/actions/workflows/manga_render.yml/dispatches \
+    -f ref=main -f "inputs[request]=$(.venv/bin/python -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])), ensure_ascii=False))' "$REQ")"
+  # 状態の確認（CHECK のとき）
+  gh api 'repos/ts73103212-lang/Stock-briefing_public/actions/workflows/manga_render.yml/runs?per_page=5' \
+    --jq '.workflow_runs[] | [.created_at, .status, .conclusion] | @tsv'
+  ```
+  `gh` も使えなければ、朝マンガの手順書 `docs/manga/evening-task-prompt.md` フェーズ0 と同じやり方で GitHub を使えるようにする。それでもダメなら漫画なし。
 
 ## 4. 完了を待つ
 
