@@ -15,7 +15,11 @@ script.json:
   - 吹き出しは1つ4行・1行18字まで、1コマ合計100字まで。ナレーション30字まで。絵文字は使えない。
   - 吹き出しの x は話者の横位置（尻尾の先）、y は吹き出しの上端（省略時は前の吹き出しの下に積む）。
     カード・ナレーションの x・y は左上。どれも 0〜1（コマの幅・高さに対する割合）。
-  - カードがあるコマは、カードをまとめて囲む白板をプログラムが描く（"board": false で描かない）。
+  - カードがあるコマは、カードをまとめて囲む白板をプログラムが描く（"board": "white"（既定・true）／"black"（黒板）／
+    "monitor"（モニター）／false（描かない））。
+  - 吹き出しの x・y は希望の位置。組版のときに絵の描き込みを測り、人物などに掛からない場所へ自動で寄せる
+    （尻尾の先＝話者の横位置は動かさない）。動かしたくない吹き出しは "fixed": true。
+    空いた場所が無く人物に掛かったままの吹き出し・白板は manga.json の "warnings" に出る（描き直しの目安）。
     場面プロンプトではその場所を何もない背景にさせる（AI に白板を描かせると位置がずれる）。
   - 要素どうしが重なる、またはコマからはみ出すと ValueError（画像は1枚も書かない）。
   - セリフは公開リポジトリに置かない（作業は $WORK/manga/ で行う）。
@@ -27,9 +31,11 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from manga_pipeline.characters import old_name_problems
 from manga_pipeline.compose import SPEAKERS, _font, _save_jpeg, wrap_lines
@@ -72,6 +78,22 @@ BOARD_RADIUS = 16
 BOARD_TRAY = 14                # 下のペン置き
 BOARD_FRAME_COLOR = "#8A939E"
 BOARD_TRAY_COLOR = "#6B7480"
+# 白板・黒板・モニター（"board": true は白板。カードは白地のまま載せる）
+BOARD_STYLES = {
+    "white":   {"fill": "white",   "frame": BOARD_FRAME_COLOR, "tray": BOARD_TRAY_COLOR},
+    "black":   {"fill": "#24443A", "frame": "#8B5E34",         "tray": "#6E4A28"},
+    "monitor": {"fill": "#0F1B2D", "frame": "#2B2F36",         "tray": None},
+}
+
+# 吹き出しの自動配置（絵の描き込みが少ない場所へ寄せる。2026-12-02）
+BUSY_SCALE = 4                 # 1/4 に縮めた輪郭の地図で測る
+BUSY_EDGE = 24                 # 輪郭とみなす明るさの差
+BUSY_WARN = 0.04               # これを超える場所に吹き出し・白板が残ったら警告（壁 0〜0.02、人物 0.2 前後）
+PLACE_STEP_X, PLACE_STEP_Y = 32, 18
+PLACE_MAX_TOP = 0.62           # 吹き出しの上端はコマの上から 62% まで
+PLACE_DIST_WEIGHT = 0.03       # 台本の位置から離れることへの小さなペナルティ（空き具合が同じなら近い方）
+TAIL_REACH = 360               # 尻尾の先を吹き出しの左右の外へ斜めに伸ばせる距離（話者の横の壁に置くため）
+TAIL_SLANT_WEIGHT = 0.01       # 尻尾が斜めになることへの小さなペナルティ（真下に出せるならその方がよい）
 
 # ナレーション枠
 NARRATION_FONT = 44
@@ -154,8 +176,8 @@ def _validate(script: dict) -> list[dict]:
                     raise ValueError(f"panel {n}: card {key} must be {'0' if key == 'sub' else '1'}..{limit} chars")
             _num(c.get("x"), f"panel {n}: card x")
             _num(c.get("y"), f"panel {n}: card y")
-        if "board" in p and not isinstance(p["board"], bool):
-            raise ValueError(f"panel {n}: board must be true or false")
+        if "board" in p and not (isinstance(p["board"], bool) or p["board"] in BOARD_STYLES):
+            raise ValueError(f"panel {n}: board must be true, false or one of {sorted(BOARD_STYLES)}")
         nar = p.get("narration")
         if nar is not None:
             t = nar.get("text") if isinstance(nar, dict) else None
@@ -181,8 +203,73 @@ def _w(font: ImageFont.FreeTypeFont, text: str) -> int:
     return round(font.getlength(text))
 
 
-def _layout(panel: dict, f: _Fonts) -> list[tuple[str, Box, dict]]:
-    """コマの中の要素の矩形を返す [(種類, (l,t,r,b), 元の dict)]。はみ出し・重なりは ValueError。"""
+def _busy_map(img: Image.Image) -> np.ndarray:
+    """絵の輪郭の地図（1/BUSY_SCALE、True が輪郭）。人物や小物は輪郭が多く、壁や空は少ない。"""
+    g = img.convert("L").resize((PANEL_W // BUSY_SCALE, PANEL_H // BUSY_SCALE))
+    e = np.asarray(g.filter(ImageFilter.FIND_EDGES)) > BUSY_EDGE
+    e[0, :] = e[-1, :] = e[:, 0] = e[:, -1] = False          # 画像の外枠は輪郭に数えない
+    return e
+
+
+def _busy(sat: np.ndarray, box: Box) -> float:
+    """box の中の輪郭の割合（sat は輪郭の地図の累積和）。"""
+    l, t, r, b = (max(0, v // BUSY_SCALE) for v in box)
+    r, b = min(r, sat.shape[1] - 1), min(b, sat.shape[0] - 1)
+    if r <= l or b <= t:
+        return 0.0
+    total = sat[b, r] - sat[t, r] - sat[b, l] + sat[t, l]
+    return float(total) / ((r - l) * (b - t))
+
+
+def _sat(busy: np.ndarray) -> np.ndarray:
+    s = np.zeros((busy.shape[0] + 1, busy.shape[1] + 1), dtype=np.int64)
+    s[1:, 1:] = busy.cumsum(0).cumsum(1)
+    return s
+
+
+def _overlaps(a: Box, b: Box) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _place(items, sat, f) -> None:
+    """吹き出しを、輪郭の少ない場所へ寄せる（items を書き換える）。ほかの要素と重ならない位置だけを候補にする。"""
+    num_box = _num_box()
+    for i, (kind, box, b) in enumerate(items):
+        if kind != "bubble" or b.get("fixed"):
+            continue
+        l0, t0, r0, b0 = box
+        w, h = r0 - l0, b0 - t0
+        sx = _tail_x(b)
+        others = [_with_tail(bx, o) if k == "bubble" else bx for j, (k, bx, o) in enumerate(items) if j != i]
+        others.append(num_box)
+        best, best_score = box, None
+        lo_l = max(MARGIN, sx - w - TAIL_REACH)          # 尻尾の先が、吹き出しの左右から TAIL_REACH 以内
+        hi_l = min(PANEL_W - MARGIN - w, sx + TAIL_REACH)
+        if hi_l < lo_l:
+            lo_l = hi_l = l0
+        for top in range(MARGIN, int(PLACE_MAX_TOP * PANEL_H) + 1, PLACE_STEP_Y):
+            if top + h + TAIL_LEN > PANEL_H - MARGIN:
+                break
+            for left in range(lo_l, hi_l + 1, PLACE_STEP_X):
+                cand = (left, top, left + w, top + h)
+                if any(_overlaps(_with_tail(cand, b), o) for o in others):
+                    continue
+                dist = (abs(left - l0) + abs(top - t0)) / PANEL_W
+                slant = max(0, left + RADIUS + TAIL_HALF - sx, sx - (left + w - RADIUS - TAIL_HALF)) / TAIL_REACH
+                score = _busy(sat, cand) + PLACE_DIST_WEIGHT * dist + TAIL_SLANT_WEIGHT * slant
+                if best_score is None or score < best_score - 1e-9:
+                    best, best_score = cand, score
+        items[i] = (kind, best, b)
+
+
+def _num_box() -> Box:
+    return (PANEL_W - FRAME - NUM_INSET - NUM_D, PANEL_H - FRAME - NUM_INSET - NUM_D,
+            PANEL_W - FRAME - NUM_INSET, PANEL_H - FRAME - NUM_INSET)
+
+
+def _layout(panel: dict, f: _Fonts, busy: np.ndarray | None = None) -> list[tuple[str, Box, dict]]:
+    """コマの中の要素の矩形を返す [(種類, (l,t,r,b), 元の dict)]。はみ出し・重なりは ValueError。
+    busy（絵の輪郭の地図）を渡すと、吹き出しを空いた場所へ寄せる。"""
     n = panel["n"]
     items: list[tuple[str, Box, dict]] = []
     top = round(DEFAULT_Y * PANEL_H)
@@ -202,9 +289,11 @@ def _layout(panel: dict, f: _Fonts) -> list[tuple[str, Box, dict]]:
         left, t = round(c["x"] * PANEL_W), round(c["y"] * PANEL_H)
         items.append(("card", (left, t, left + w, t + h), c))
     cards = [box for kind, box, _ in items if kind == "card"]
-    if cards and panel.get("board", True):
+    style = panel.get("board", True)
+    if cards and style:
         items.append(("board", (min(b[0] for b in cards) - BOARD_PAD, min(b[1] for b in cards) - BOARD_PAD,
-                                max(b[2] for b in cards) + BOARD_PAD, max(b[3] for b in cards) + BOARD_PAD), {}))
+                                max(b[2] for b in cards) + BOARD_PAD, max(b[3] for b in cards) + BOARD_PAD),
+                      {"style": "white" if style is True else style}))
     nar = panel.get("narration")
     if nar:
         w = _w(f.narration, nar["text"]) + NARRATION_PAD * 2
@@ -215,8 +304,9 @@ def _layout(panel: dict, f: _Fonts) -> list[tuple[str, Box, dict]]:
         tail = TAIL_LEN if kind == "bubble" else 0       # 尻尾の先もコマの中に収める
         if l < MARGIN or t < MARGIN or r > PANEL_W - MARGIN or btm + tail > PANEL_H - MARGIN:
             raise ValueError(f"panel {n}: {kind} is outside the panel: {(l, t, r, btm)}")
-    num_box = (PANEL_W - FRAME - NUM_INSET - NUM_D, PANEL_H - FRAME - NUM_INSET - NUM_D,
-               PANEL_W - FRAME - NUM_INSET, PANEL_H - FRAME - NUM_INSET)
+    if busy is not None:
+        _place(items, _sat(busy), f)
+    num_box = _num_box()
     boxes = [(k, _with_tail(box, obj) if k == "bubble" else box, obj) for k, box, obj in items]
     boxes.append(("number", num_box, {}))
     for i, (k1, a, _) in enumerate(boxes):
@@ -278,11 +368,13 @@ def _draw_card(d: ImageDraw.ImageDraw, box: Box, c: dict, f: _Fonts) -> None:
         d.text((cx, y), c["sub"], font=f.sub, fill="#5E6470", anchor="mt")
 
 
-def _draw_board(d: ImageDraw.ImageDraw, box: Box, _obj: dict, _f: _Fonts) -> None:
+def _draw_board(d: ImageDraw.ImageDraw, box: Box, obj: dict, _f: _Fonts) -> None:
     l, t, r, b = box
-    d.rounded_rectangle(box, radius=BOARD_RADIUS, fill="white", outline=BOARD_FRAME_COLOR, width=BOARD_FRAME)
-    d.rectangle((l + BOARD_FRAME, b - BOARD_FRAME - BOARD_TRAY // 2, r - BOARD_FRAME, b - BOARD_FRAME),
-                fill=BOARD_TRAY_COLOR)
+    st = BOARD_STYLES[obj.get("style", "white")]
+    frame = BOARD_FRAME * 2 if obj.get("style") == "monitor" else BOARD_FRAME
+    d.rounded_rectangle(box, radius=BOARD_RADIUS, fill=st["fill"], outline=st["frame"], width=frame)
+    if st["tray"]:
+        d.rectangle((l + frame, b - frame - BOARD_TRAY // 2, r - frame, b - frame), fill=st["tray"])
 
 
 def _draw_narration(d: ImageDraw.ImageDraw, box: Box, nar: dict, f: _Fonts) -> None:
@@ -309,12 +401,26 @@ def compose_note(script: dict, panel_dir: Path, out_dir: Path) -> list[Path]:
     """コマを縦2コマずつ重ねて manga1.jpg… と manga.json を書き、画像のパスを返す。"""
     panels = _validate(script)
     f = _Fonts()
-    layouts = {p["n"]: _layout(p, f) for p in panels}      # 全コマの配置を先に確かめる
+    for p in panels:
+        _layout(p, f)                                       # 台本の位置のままでも置けることを先に確かめる
     panel_dir, out_dir = Path(panel_dir), Path(out_dir)
     paths = {p["n"]: panel_dir / f"p{p['n']}.png" for p in panels}
     for path in paths.values():
         if not path.exists():
             raise FileNotFoundError(path)
+    layouts, warnings = {}, []
+    for p in panels:                                        # 絵を見て吹き出しを空いた場所へ寄せる
+        busy = _busy_map(_fit_16_9(paths[p["n"]]))
+        layouts[p["n"]] = _layout(p, f, busy)
+        sat, k = _sat(busy), 0
+        for kind, box, _ in layouts[p["n"]]:
+            if kind not in ("bubble", "board"):
+                continue
+            k += kind == "bubble"
+            score = _busy(sat, box)
+            if score > BUSY_WARN:
+                warnings.append({"panel": p["n"], "what": f"bubble {k}" if kind == "bubble" else "board",
+                                 "busy": round(score, 3)})
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "manga.json").unlink(missing_ok=True)   # 途中で失敗したら古い manga.json で新旧の画像を混ぜないように
     outs = []
@@ -326,7 +432,7 @@ def compose_note(script: dict, panel_dir: Path, out_dir: Path) -> list[Path]:
         out = out_dir / f"manga{k + 1}.jpg"
         _save_jpeg(page, out, quality=JPEG_QUALITY, max_bytes=MAX_BYTES, min_quality=MIN_QUALITY)
         outs.append(out)
-    meta = {"lead": script["lead"], "images": [p.name for p in outs], "panels": len(panels)}
+    meta = {"lead": script["lead"], "images": [p.name for p in outs], "panels": len(panels), "warnings": warnings}
     (out_dir / "manga.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     return outs
 
@@ -339,6 +445,8 @@ def main(argv: list[str] | None = None) -> None:
     a = ap.parse_args(argv)
     for p in compose_note(json.loads(a.script.read_text(encoding="utf-8")), a.panels, a.out):
         print(p)
+    for w in json.loads((a.out / "manga.json").read_text(encoding="utf-8"))["warnings"]:
+        print(f"WARN panel {w['panel']}: {w['what']} covers drawn content (busy {w['busy']})", file=sys.stderr)
 
 
 if __name__ == "__main__":

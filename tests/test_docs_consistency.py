@@ -22,7 +22,9 @@ def test_morning_manga_design_uses_new_times():
 
 def test_daily_prompt_has_manga_phase_and_deadlines():
     t = _t("docs/note-pipeline/daily-task-prompt.md")
-    assert "docs/manga/note-manga-phase.md" in t and "17:40" in t and "17:50" in t
+    # 2026-12-02：漫画の描き直しを増やすため、打ち切り 17:40→18:00、通知 17:50→18:10
+    assert "docs/manga/note-manga-phase.md" in t and "18:00 で打ち切り" in t and "〜18:10" in t
+    assert "17:40" not in t and "17:50" not in t
     assert "17:30 JST までに通知" not in t
 
 
@@ -38,7 +40,7 @@ def test_agent_files_exist():
 
 def test_manga_phase_waits_on_note_path():
     t = _t("docs/manga/note-manga-phase.md")
-    assert "manga/note/" in t and "compose_note" in t and "17:40" in t
+    assert "manga/note/" in t and "compose_note" in t and "18:00" in t
 
 
 def test_kuro_in_evening_cast():
@@ -56,7 +58,7 @@ def test_daily_long_article_has_manga_and_2000_deadline():
     t = _t("docs/note-pipeline/daily-task-prompt.md")
     phase9 = t.split("## フェーズ9")[1].split("## 失敗時の動き")[0]
     assert "冒頭マンガは付けない" not in phase9 and "8コマ" in phase9 and "`long`" in phase9
-    assert "20:00" in phase9 and "19:30" not in phase9
+    assert "20:30" in phase9 and "20:20" in phase9 and "19:30" not in phase9 and "20:00 JST" not in phase9
 
 
 def test_manga_phase_pins_track_and_aspect():
@@ -66,7 +68,7 @@ def test_manga_phase_pins_track_and_aspect():
 def test_manga_phase_uses_slots_and_rechecks():
     t = _t("docs/manga/note-manga-phase.md")
     assert '"slot"' in t and "manga/note/$D/$SLOT" in t and "--strip-components=4" in t
-    assert "1950" in t                          # 日次の長文の打ち切り
+    assert "`1800`" in t and "`2020`" in t      # 日次・日次の長文の打ち切り（2026-12-02 に延長）
     assert "cancelled" in t                     # 待ち行列で取り消された依頼を出し直す
     assert "PM が `script.json` を直したら" in t  # PM の修正後に検証をかけ直す
 
@@ -99,3 +101,17 @@ def test_no_cutesy_sentence_endings():
 def test_scene_prompts_leave_plain_background_for_cards():
     t = _t(".claude/agents/note-manga.md")
     assert "plain empty board" not in t and "白板はプログラムが描く" in t
+
+
+def test_common_prompts_state_relative_heights():
+    for rel in ("docs/manga/prompt-common.md", "docs/manga/prompt-common-wide.md"):
+        t = _t(rel)
+        assert "slightly taller than Corgi Sensei" in t and "a little smaller than Corgi Sensei" in t, rel
+
+
+def test_manga_docs_cover_setting_board_styles_and_warnings():
+    m = _t(".claude/agents/note-manga.md")
+    assert '"setting"' in m and '"black"' in m and '"monitor"' in m
+    ph = _t("docs/manga/note-manga-phase.md")
+    assert "warnings" in ph and "r4" in ph
+    assert '"setting"' in _t("docs/manga/evening-task-prompt.md")

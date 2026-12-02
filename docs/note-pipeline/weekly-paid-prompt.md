@@ -54,7 +54,7 @@ ArtifactData で `<WEEKEND_PICKER_URL>` を読む（今日 = JST の実行日）
 
 ## フェーズ4.5: 冒頭マンガ
 
-- `docs/manga/note-manga-phase.md` の手順で8コマの漫画を作る（`"slot": "paid"`、描き直し2回・合わせて8コマまで。打ち切りの時刻は置かない）。
+- `docs/manga/note-manga-phase.md` の手順で8コマの漫画を作る（`"slot": "paid"`、描き直し3回・合わせて12コマまで。打ち切りの時刻は置かない）。
 - PM の漫画レビューで `revise` なら、`note-manga` に1回だけ直させる。それでもダメなら漫画なしで納品する。
 
 ## フェーズ5: 納品

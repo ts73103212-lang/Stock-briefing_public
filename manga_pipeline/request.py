@@ -22,7 +22,8 @@ ASPECTS = {"square", "wide", "sheet"}
 COMMON_FILES = {"square": COMMON_FILE, "wide": "docs/manga/prompt-common-wide.md",
                 "sheet": "docs/manga/prompt-sheet.md"}
 MAX_PROMPT = 1500
-RUN_IDS = {"r1", "r2", "r3"}  # 初回＋描き直し最大2回
+RUN_IDS = {"r1", "r2", "r3", "r4"}  # 初回＋描き直し最大3回（2026-12-02 に 2回から増やす）
+MAX_SETTING = 300
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _SLOT = re.compile(r"[a-z0-9]{1,12}")  # note の置き場所を記事ごとに分ける（a1 / long / paid など）
 
@@ -53,6 +54,9 @@ def load_request(text: str) -> dict:
             raise ValueError("note requests need slot: 1..12 of [a-z0-9] (e.g. a1, long, paid)")
     elif slot is not None:
         raise ValueError("slot is used with track 'note' only")
+    setting = req.get("setting")
+    if setting is not None and (not isinstance(setting, str) or not setting.strip() or len(setting) > MAX_SETTING):
+        raise ValueError(f"setting must be 1..{MAX_SETTING} chars")
     panels = req.get("panels")
     if not isinstance(panels, list) or not 1 <= len(panels) <= 8:
         raise ValueError("panels must have 1..8 items")
@@ -97,7 +101,8 @@ def build_jobs(req: dict, repo: Path) -> list[dict]:
             if not path.exists():
                 raise FileNotFoundError(path)
             refs.append(str(path))
-        jobs.append({"n": p["n"], "prompt": f"{common} {p['prompt'].strip()}",
+        setting = f" Setting (the same place in every panel): {req['setting'].strip()}" if req.get("setting") else ""
+        jobs.append({"n": p["n"], "prompt": f"{common}{setting} {p['prompt'].strip()}",
                      "refs": refs, "out": f"p{p['n']}.png", "aspect": aspect})
     return jobs
 

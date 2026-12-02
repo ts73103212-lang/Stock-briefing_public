@@ -7,8 +7,8 @@
 |---|---|---|---|
 | コマ数 | 6（画像3枚） | 8（画像4枚） | 8（画像4枚） |
 | `"slot"`（置き場所） | `a{id}`（例 `a1`） | `long` | `paid` |
-| 描き直し | 1回（r2）・4コマまで | 1回（r2）・4コマまで | 2回（r2・r3）・合わせて8コマまで |
-| 打ち切り（`LIMIT`） | **17:40**（`1740`） | **19:50**（`1950`。通知は 20:00 まで） | なし（`2359`） |
+| 描き直し | 2回（r2・r3）・合わせて6コマまで | 2回（r2・r3）・合わせて8コマまで | 3回（r2〜r4）・合わせて12コマまで |
+| 打ち切り（`LIMIT`） | **18:00**（`1800`。通知は 18:10 まで） | **20:20**（`2020`。通知は 20:30 まで） | なし（`2359`） |
 | PM の `revise` | 使わない | 使わない | 1回まで |
 
 - 打ち切りの時刻までに組版が終わっていなければ、漫画なしで納品する。記事の納品を漫画のために遅らせない。
@@ -39,7 +39,7 @@
 - 依頼の**直前に** `TZ=Asia/Tokyo date +%FT%T+09:00 > $WORK/manga/a{id}/t0_<run_id>`。
 - GitHub MCP の `actions_run_trigger`：`method: run_workflow`、`owner: ts73103212-lang`、`repo: Stock-briefing_public`、`workflow_id: manga_render.yml`、`ref: main`、
   `inputs: {"request": "<request.json を1行の文字列にしたもの>"}`。
-  request は `"track": "note"`, `"aspect": "wide"`, `"slot": "<上の表>"`, `"date": "<今日>"`, `"run_id": "r1"`（描き直しは r2・r3）。
+  request は `"track": "note"`, `"aspect": "wide"`, `"slot": "<上の表>"`, `"date": "<今日>"`, `"run_id": "r1"`（描き直しは r2〜r4）。
 - 使えない場合（ツールが無い）は、朝マンガの手順書 `docs/manga/evening-task-prompt.md` フェーズ0 と同じやり方で GitHub を使えるようにする。それでもダメなら漫画なし。
 
 ## 4. 完了を待つ
@@ -48,7 +48,7 @@ Bash を `run_in_background` で実行し、終わりの通知を待つ。置き
 `LIMIT` と `SLOT` は上の表のとおり。
 
 ```bash
-D=$(TZ=Asia/Tokyo date +%F); RUN_ID=r1; SLOT=a1; A=$WORK/manga/a{id}; T0=$(cat $A/t0_$RUN_ID); LIMIT=1740
+D=$(TZ=Asia/Tokyo date +%F); RUN_ID=r1; SLOT=a1; A=$WORK/manga/a{id}; T0=$(cat $A/t0_$RUN_ID); LIMIT=1800
 START=$(date +%s)
 until git fetch -q origin manga 2>/dev/null && git show FETCH_HEAD:manga/note/$D/$SLOT/status.json 2>/dev/null \
   | .venv/bin/python -c "import json,sys; s=json.load(sys.stdin); sys.exit(0 if s.get('run_id')==sys.argv[1] and s.get('finished_at','')>sys.argv[2] else 1)" "$RUN_ID" "$T0"; do
@@ -73,9 +73,15 @@ cat $A/panels/status.json
 コマ画像（`$A/panels/p{n}.png`、1920×1080）を Read で見て、朝マンガ設計 §7.4 の1〜5に当たるコマを描き直す。加えて:
 
 6. カードやナレーションを置く場所（場面プロンプトで空けさせた場所）に、人物や物が描かれている
+7. 人物の身長の関係が大きく崩れている（ミライ・ダイスケ先輩 ＞ コーギー先生 ≧ クロ。少しの差は採用）
+8. 背景が `"setting"` と明らかに別の場所（オフィスの回に屋外、など）。明るさや小物の違いは採用
 
+- 絵を見たら、吹き出しの `x`（話者の横位置）を**実際に描かれた人物の位置**に合わせて `script.json` を直す（場面プロンプトの左右とずれることがある）。
+- すぐに組版を試して（手順6）、`warnings` が出たコマも描き直しの対象にする（吹き出しを置ける空きが無い＝人物が大きい・近い）。
+  そのコマは場面プロンプトに「draw the characters smaller and further back; leave the upper 40% of the panel as plain background」と足す。
 - 描き直すコマだけを `panels` に入れ、場面プロンプトに直す点を英語で足して、手順3から（`run_id` を進める）。
-- 上限（日次1回・4コマ、有料2回・8コマ）を超えたら、軽い問題（5）は採用、6 はカードの `x`・`y` を動かして置けるなら採用。重い問題（1〜3）が残れば漫画なし。
+- 上限（上の表）を超えたら、軽い問題（5・7・8）は採用、6 はカードの `x`・`y` を動かして置けるなら採用、`warnings` は残ったまま採用してよい
+  （吹き出しは描き込みのいちばん少ない場所に置かれている）。重い問題（1〜3）が残れば漫画なし。
 
 ## 6. 組版
 
@@ -83,6 +89,10 @@ cat $A/panels/status.json
 .venv/bin/python -m manga_pipeline.compose_note --script $A/script.json --panels $A/panels --out $A/out
 ```
 
+- 組版は、絵の描き込み（輪郭）を測って、**吹き出しを人物などに掛からない空いた場所へ自動で寄せる**（尻尾は斜めに伸ばして話者を指す）。
+  寄せたくない吹き出しは `"fixed": true`。
+- 空いた場所が無く、吹き出し・白板が描き込みに掛かったままのものは、標準エラーに `WARN panel N: ...` と出て、`manga.json` の `"warnings"` に残る。
+  時間と描き直しの回数が残っていれば、そのコマを描き直す（手順5）。
 - `$A/out/manga*.jpg` を Read で見る。吹き出しやカードが顔に重なっていれば、そのコマの `x`・`y` を直して組み直す。
 - `$A/out/manga.json` ができていれば、納品のビルドで `assemble` が自動で拾い、記事の冒頭に置く（画像が1枚でも欠けていれば付かない）。
 
@@ -92,7 +102,7 @@ cat $A/panels/status.json
 |---|---|
 | 記事がない日（休場・全体失敗） | 漫画も作らない |
 | PM の漫画レビューで不合格 | その日は漫画なしで納品（日次）／1回だけ直させる（有料） |
-| 17:40 までに組版が終わらない（日次） | 漫画なしで納品し、通知に「漫画：見送り（時間切れ）」 |
+| 打ち切りの時刻までに組版が終わらない（日次・日次の長文） | 漫画なしで納品し、通知に「漫画：見送り（時間切れ）」 |
 | Codex のログイン切れ | 漫画なしで納品し、通知に再ログインの案内 |
 | 描き直しても重い問題が残る | 漫画なしで納品 |
 

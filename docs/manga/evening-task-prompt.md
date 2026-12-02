@@ -208,11 +208,14 @@ EOF
 - 文字・数字・ロゴを描かせる指示は書かない。
 - コーギー先生の表情は、笑い目でない場面だけ英語で書く（state his expression in English when it is not the usual smile (e.g. "Corgi Sensei looks surprised with wide-open eyes")）。
 - `refs` は、そのコマに出る人物のキーだけ（`corgi` / `mirai` / `gonda` / `kuro`）。
+- 身長の関係は共通文で指定してある（ミライ・ダイスケ先輩がいちばん高く、コーギー先生はそれより少し低い。クロは先生より少し小さい）。
+- **`"setting"`（英語1〜2文）で8コマの場所をそろえる**（例「A bright modern office with large windows, warm morning light.」）。Actions が全コマの場面文の前に付ける。
+  厳しくしすぎない：回想のコマは場面文で別の場所にしてよい。背景の小さな違いは描き直しの理由にしない。
 
 `WORK/request.json`:
 
 ```json
-{"date":"<今日 YYYY-MM-DD>","run_id":"r1",
+{"date":"<今日 YYYY-MM-DD>","run_id":"r1","setting":"A bright modern office with large windows, warm morning light.",
  "panels":[{"n":1,"prompt":"Mirai stands on the left ..., Corgi Sensei on the right ...","refs":["mirai","corgi"]}, …8コマ分…]}
 ```
 

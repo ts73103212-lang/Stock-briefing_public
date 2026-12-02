@@ -40,7 +40,7 @@ def test_six_panels_make_three_images(tmp_path):
             assert im.size == (PANEL_W, IMAGE_H) == (1920, 2184)
     meta = json.loads((tmp_path / "out/manga.json").read_text(encoding="utf-8"))
     assert meta == {"lead": "まずは6コマで要点をどうぞ🐾", "images": ["manga1.jpg", "manga2.jpg", "manga3.jpg"],
-                    "panels": 6}
+                    "panels": 6, "warnings": []}
 
 
 @pytest.mark.parametrize("k", [4, 8])
@@ -270,5 +270,91 @@ def test_board_can_be_turned_off():
 def test_board_overlapping_a_bubble_is_rejected(tmp_path):
     s, p = _card_panel()
     p["cards"][0].update(x=0.62, y=0.30)                   # 白板の余白がクロの吹き出しの尻尾に掛かる
+    with pytest.raises(ValueError, match="board"):
+        compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")
+
+
+# --- 吹き出しを絵の空いた場所へ寄せる（2026-12-02） ---
+import numpy as np  # noqa: E402
+from manga_pipeline.compose_note import BUSY_WARN, TAIL_REACH, _busy_map  # noqa: E402
+
+
+def _striped(path: Path, busy_box):
+    """白い壁の上に、busy_box の範囲だけ細かい縞（人物の代わり）を描く。"""
+    im = Image.new("RGB", (PANEL_W, PANEL_H), (245, 240, 230))
+    d = ImageDraw.Draw(im)
+    l, t, r, b = busy_box
+    for x in range(l, r, 8):
+        d.line((x, t, x, b), fill=(20, 20, 20), width=3)
+    im.save(path)
+    return im
+
+
+def _one_bubble_panel(**b):
+    s = _script(6)
+    p = s["panels"][0]
+    p["bubbles"] = [dict({"speaker": "corgi", "text": "あいうえおかきくけこ\nさしすせそ", "x": 0.3, "y": 0.04}, **b)]
+    return s, p
+
+
+def _bubble_box(items):
+    return [box for kind, box, _ in items if kind == "bubble"][0]
+
+
+def _busy_of(busy, box):
+    l, t, r, b = box
+    return float(busy[t // 4:b // 4, l // 4:r // 4].mean())
+
+
+def test_bubble_moves_off_drawn_content(tmp_path):
+    im = _striped(tmp_path / "p.png", (0, 60, 520, 1080))       # 左端に頭の高い人物（帽子がコマの上 6% まで）
+    s, p = _one_bubble_panel(x=0.14, y=0.04)                    # 話者はその人物
+    busy = _busy_map(im)
+    hint = _bubble_box(_layout(_validate(s)[0], _Fonts()))
+    placed = _bubble_box(_layout(_validate(s)[0], _Fonts(), busy))
+    assert _busy_of(busy, hint) > 0.1
+    assert _busy_of(busy, placed) < BUSY_WARN                   # 人物の横の空いた壁へ寄る
+    l, _, r, _ = placed
+    sx = round(0.14 * PANEL_W)
+    assert l - TAIL_REACH <= sx <= r + TAIL_REACH               # 尻尾は斜めに伸ばして話者を指せる範囲
+
+
+def test_fixed_bubble_is_not_moved(tmp_path):
+    im = _striped(tmp_path / "p.png", (0, 0, 1000, 700))
+    s, p = _one_bubble_panel(fixed=True)
+    assert _bubble_box(_layout(_validate(s)[0], _Fonts(), _busy_map(im))) == \
+        _bubble_box(_layout(_validate(s)[0], _Fonts()))
+
+
+def test_warning_when_no_empty_space(tmp_path):
+    d = tmp_path / "p"
+    _panels(d)
+    _striped(d / "p1.png", (0, 0, PANEL_W, PANEL_H))             # 1コマ目は全面が人物
+    compose_note(_script(6), d, tmp_path / "out")
+    meta = json.loads((tmp_path / "out" / "manga.json").read_text(encoding="utf-8"))
+    assert [w["panel"] for w in meta["warnings"]] == [1]
+    assert meta["warnings"][0]["what"].startswith("bubble")
+
+
+def test_no_warnings_on_plain_panels(tmp_path):
+    compose_note(_script(6), _panels(tmp_path / "p"), tmp_path / "out")
+    assert json.loads((tmp_path / "out" / "manga.json").read_text(encoding="utf-8"))["warnings"] == []
+
+
+# --- カードの背景のバリエーション（白板・黒板・モニター） ---
+@pytest.mark.parametrize("style, dark", [("white", False), (True, False), ("black", True), ("monitor", True)])
+def test_board_styles(tmp_path, style, dark):
+    s, p = _card_panel(board=style)
+    items = _layout(_validate(s)[1], _Fonts())
+    (l, t, r, b), = [box for kind, box, _ in items if kind == "board"]
+    (cl, ct, cr, cb), = [box for kind, box, _ in items if kind == "card"]
+    out = compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")[0]
+    with Image.open(out) as im:
+        px = im.getpixel(((l + cl) // 2 + 2, PANEL_H + 24 + (ct + cb) // 2))
+    assert (max(px) < 90) if dark else (min(px) > 235)
+
+
+def test_unknown_board_style_rejected(tmp_path):
+    s, p = _card_panel(board="neon")
     with pytest.raises(ValueError, match="board"):
         compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")

@@ -41,10 +41,10 @@ def test_load_request_ok():
     lambda r: r["panels"][0].update(prompt=""),
     lambda r: r["panels"][0].update(prompt="a" * 1501),
     lambda r: r.update(date="2026/11/24"),
-    lambda r: r.update(run_id="r4"),
+    lambda r: r.update(run_id="r5"),
     lambda r: r.update(run_id="r0"),
 ], ids=["n0", "n9", "dup", "empty", "nine", "refs_empty", "refs_unknown",
-        "prompt_empty", "prompt_long", "date_slash", "run_r4", "run_r0"])
+        "prompt_empty", "prompt_long", "date_slash", "run_r5", "run_r0"])
 def test_load_request_rejects(mutate):
     with pytest.raises(ValueError):
         load_request(_req(mutate))
@@ -159,3 +159,21 @@ def test_note_requires_a_simple_slot(slot):
 def test_slot_only_for_note():
     with pytest.raises(ValueError, match="slot"):
         load_request(_req(lambda r: r.update(slot="a1")))
+
+
+def test_setting_is_prefixed_to_every_panel():
+    # 6〜8コマの背景をそろえるため、全コマ共通の場所の一文を場面文の前に付ける（2026-12-02）
+    req = load_request(_req(lambda r: r.update(setting="A bright modern office with large windows.")))
+    jobs = build_jobs(req, REPO)
+    assert all("Setting (the same place in every panel): A bright modern office with large windows." in j["prompt"]
+               for j in jobs)
+
+
+@pytest.mark.parametrize("setting", ["", "x" * 301, 5])
+def test_setting_must_be_short_text(setting):
+    with pytest.raises(ValueError, match="setting"):
+        load_request(_req(lambda r: r.update(setting=setting)))
+
+
+def test_run_ids_allow_three_redraws():
+    assert load_request(_req(lambda r: r.update(run_id="r4")))["run_id"] == "r4"
