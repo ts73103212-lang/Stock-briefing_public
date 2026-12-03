@@ -107,6 +107,17 @@ W, H = {"square": (1024, 1024), "wide": (1920, 1080), "sheet": (1536, 1024)}[sys
 with Image.open(sys.argv[1]) as im:
     im = im.convert("RGB")
     w, h = im.size
+    if sys.argv[3] == "wide" and w * H < h * W:
+        # 横長のコマは上下を切らない（足元・頭上を残す）。高さを合わせ、足りない左右は端の壁を伸ばして足す
+        nw = round(w * H / h)
+        im = im.resize((nw, H), Image.LANCZOS)
+        pad = (W - nw) // 2
+        out = Image.new("RGB", (W, H))
+        out.paste(im.crop((0, 0, 2, H)).resize((pad, H)), (0, 0))
+        out.paste(im.crop((nw - 2, 0, nw, H)).resize((W - nw - pad, H)), (pad + nw, 0))
+        out.paste(im, (pad, 0))
+        out.save(sys.argv[2], "PNG")
+        sys.exit(0)
     if w * H > h * W:          # 横に長すぎる → 左右を切る
         cw, ch = round(h * W / H), h
     else:                      # 縦に長すぎる → 上下を切る

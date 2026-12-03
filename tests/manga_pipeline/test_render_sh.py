@@ -115,16 +115,19 @@ def test_render_wide_from_square_source(tmp_path):
     assert _img_size(out / "p1.png") == (1920, 1080)
 
 
-def test_render_wide_crops_center_not_stretch(tmp_path):
-    """縦長の元画像（上下が赤、中央が白）→ 中央の白い帯だけが残る。"""
+def test_render_wide_keeps_full_height_and_pads_sides(tmp_path):
+    """3:2 の元画像（上端と下端が赤、中央が白）→ 上下を切らずに高さを合わせ、左右は端を伸ばして 16:9 にする。"""
     stub = STUB_OK.replace(
         "Image.new('RGB',(1536,1024),'white').save('$d/ig_1.png')",
-        "im=Image.new('RGB',(1024,1536),'red'); im.paste('white',(0,400,1024,1136)); im.save('$d/ig_1.png')")
+        "im=Image.new('RGB',(1536,1024),'white'); im.paste('red',(0,0,1536,40)); im.paste('red',(0,984,1536,1024)); im.save('$d/ig_1.png')")
     r, st, out, _ = _run(tmp_path, stub, n_panels=1, aspect="wide")
+    assert r.returncode == 0, r.stderr
     from PIL import Image
     with Image.open(out / "p1.png") as im:
         assert im.size == (1920, 1080)
-        assert im.getpixel((960, 5)) == (255, 255, 255) and im.getpixel((960, 1074)) == (255, 255, 255)
+        top, bottom, side = im.getpixel((960, 5)), im.getpixel((960, 1074)), im.getpixel((10, 540))
+        assert top[0] > 200 and top[1] < 60 and bottom[0] > 200 and bottom[1] < 60   # 上下の赤が残る
+        assert side == (255, 255, 255)                                            # 左右は端の白を伸ばしたもの
 
 
 def test_render_sheet_keeps_3_2(tmp_path):
