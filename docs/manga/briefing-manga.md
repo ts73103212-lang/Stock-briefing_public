@@ -9,7 +9,7 @@
 
 1. Artifact ツールで manifest を読む。
    `action: "read"`, `url: "https://claude.ai/artifact/9m4Jxvrm3aj12NaojgBiUW"`, `path: "manga/manifest.json"`
-   - `for_date` が**今日（JST）でなければ、漫画欄を丸ごと省く**（注記もしない）。前日分の誤掲載を防ぐため。
+   - `for_date` が**今日（JST）でなければ、漫画欄を丸ごと省く**（注記もしない）。前日分の誤掲載を防ぐため。今日（JST）は `TZ=Asia/Tokyo date +%F` で決める（コンテナの時計は UTC。6:40 JST は UTC では前日なので、`date` だけだと今日の漫画を「前日分」と誤って省く）。
    - 読めない・Artifact ツールが使えないときも、漫画欄を省く。ブリーフィング自体は通常どおり送る。
 2. 画像4枚を読む。
    `action: "read"`, `url: 同上`, `paths: ["manga/row1.jpg", "manga/row2.jpg", "manga/row3.jpg", "manga/row4.jpg"]`

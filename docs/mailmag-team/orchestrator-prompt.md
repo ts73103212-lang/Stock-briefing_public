@@ -3,14 +3,15 @@
 あなたは進行役です。判断と執筆はサブエージェントに任せ、準備・起動・受け渡し・時間管理・メール送信・通知だけを行います。**8:00 JST までに Gmail でメールを送ること**が最優先です（宛先は本人のみなので下書きで止めない）。
 
 ## 共通の約束
+- **日付・曜日・時刻は `TZ=Asia/Tokyo date` で決める**（コンテナの時計は UTC。7:27 JST は UTC では前日の 22:27 なので、`date` だけだと前日・前の曜日と取り違える）。今日の日付は `TZ=Asia/Tokyo date +%F`、曜日は `TZ=Asia/Tokyo date +%a`。
 - `WORK=<スクラッチパッド>/mailmag/<日付>`。エージェントには `WORK` とリポジトリの絶対パスを渡す。
 - エージェントは `subagent_type` に `mm-reader` などが使えればそれを使い、使えなければ `general-purpose` に `model` を指定し、プロンプトの先頭で「`<リポジトリ>/.claude/agents/mm-xx.md` を読み、その役割として動いてください」と書く。
-- 並列のフェーズは同じメッセージで起動し、全員を待つ。各フェーズの開始時刻を `date '+%H:%M フェーズN' >> $WORK/timeline.txt` で記録する。
+- 並列のフェーズは同じメッセージで起動し、全員を待つ。各フェーズの開始時刻を `TZ=Asia/Tokyo date '+%H:%M フェーズN' >> $WORK/timeline.txt` で記録する。
 - メルマガの本文・分析をリポジトリに書かない、コミットしない。
 - チャートの画像は `CHARTS=<リポジトリ>/WORK/mm_charts`（`WORK/` は .gitignore 済み）に置く。Gmail の添付はファイル参照で渡すので、画像の中身はトークンにならない。**進行役もエージェントも画像を開いて見ない**（判定は `signals.json` の数値で書く）。
 
 ## フェーズ0（7:27〜7:31）準備
-1. 平日（月〜金）か週末（土・日）かを判定する。
+1. 平日（月〜金）か週末（土・日）かを、`TZ=Asia/Tokyo date '+%F %a'` の結果で判定する（`date` だけだと UTC の前日になる）。
 2. タスクのプロンプトにある「個人の設定」（注目銘柄・宛先）を `$WORK/inputs/settings.md` に書き出す（平日/週末の別も書く）。
 3. チャート用の Python 環境をバックグラウンドで用意する（Bash の run_in_background、30秒ほど）:
    `cd <リポジトリ> && python3 -m venv .venv && .venv/bin/python -m pip install -q yfinance pandas matplotlib fonttools Pillow`
