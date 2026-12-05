@@ -123,10 +123,12 @@ def stock_row_to_dict(row):
 # ライブラリインポート
 # ──────────────────────────────────────────────
 try:
-    from tradingview_screener import Query, col
+    # TradingView スキャナー API を requests で直接呼ぶ（tv_scanner.py）
+    # ※ 旧 tradingview-screener は 2026-12 に PyPI から削除された
+    from tv_scanner import Query, col
 except ImportError as e:
-    save_error(SCREENING_FILE, f"tradingview-screener未インストール: {e}")
-    save_error(HOLDINGS_FILE,  f"tradingview-screener未インストール: {e}")
+    save_error(SCREENING_FILE, f"tv_scanner の読み込み失敗（requests 未インストール？）: {e}")
+    save_error(HOLDINGS_FILE,  f"tv_scanner の読み込み失敗（requests 未インストール？）: {e}")
     sys.exit(1)
 
 
@@ -169,10 +171,18 @@ else:
                       "note": "スクリーニング通過銘柄なし（祝日または市場閑散の可能性）",
                       "total_hits": 0, "stocks": []}
         else:
-            df["vol_ratio_calc"] = df["volume"] / df["average_volume_10d_calc"].replace(0, 1)
-            df_filtered = df[df["vol_ratio_calc"] >= VOL_RATIO_THRESHOLD].head(20)
+            def vol_ratio_calc(row):
+                # 旧実装（pandas）と同じ: 平均0は1とみなす、値が欠けていれば除外
+                vol, avg = row.get("volume"), row.get("average_volume_10d_calc")
+                if vol is None or avg is None:
+                    return None
+                return vol / (avg if avg != 0 else 1)
+            df_filtered = [
+                row for row in df
+                if (vol_ratio_calc(row) or 0) >= VOL_RATIO_THRESHOLD
+            ][:20]
             print(f"  出来高{VOL_RATIO_THRESHOLD}倍フィルタ後: {len(df_filtered)}件")
-            stocks = [stock_row_to_dict(row) for _, row in df_filtered.iterrows()]
+            stocks = [stock_row_to_dict(row) for row in df_filtered]
             result = {"fetched_at": now_jst, "status": "OK",
                       "total_hits": int(n), "stocks": stocks}
 
@@ -221,7 +231,7 @@ try:
     print(f"  保有銘柄取得: {nh}件")
 
     holdings_data = []
-    for _, row in dfh.iterrows():
+    for row in dfh:
         code   = row["name"]
         ticker = full_code.get(code, f"TSE:{code}")
         cost   = cost_map.get(code, 0)

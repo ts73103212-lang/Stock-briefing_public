@@ -1,9 +1,11 @@
 name: Fetch Screening Data - Midday
 
-# on:
+# 旧版（使用停止中）。本番は FetchData_Midday_r2.yml。
+# on: が無いと push のたびに定義エラーで失敗するため、手動実行のみにしている。
+on:
+  workflow_dispatch:
 #  schedule:
 #    - cron: '27 2 * * 0-4'    # 月〜金 11:27 JST（UTC 02:27）
-#  workflow_dispatch:            # 手動実行も可能
 
 jobs:
   fetch:
@@ -22,7 +24,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install requests tradingview-screener -q
+        run: pip install requests -q
 
       - name: Run fetch script
         run: python fetch_data.py

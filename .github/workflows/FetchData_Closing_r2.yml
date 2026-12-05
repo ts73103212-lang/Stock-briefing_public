@@ -26,7 +26,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install requests tradingview-screener yfinance pytz -q
+        run: pip install requests yfinance pytz -q
 
       - name: Show trigger info
         run: |
@@ -49,6 +49,7 @@ jobs:
         run: python fetch_stophigh.py        
 
       - name: Commit and push results
+        if: github.ref == 'refs/heads/main'   # 作業ブランチでの試運転では main・charts に書かない
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -64,3 +65,31 @@ jobs:
             echo "push retry $i ..."
             sleep 5
           done
+
+      - name: Upload results as artifact (non-main test runs only)
+        if: always() && github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fetch-results
+          path: |
+            *.json
+            charts/
+          if-no-files-found: warn
+
+      - name: Fail the run if screening returned ERROR (data is already committed)
+        if: always()
+        run: |
+          python - screening_result_closing.json holdings_result_closing.json screening_stophigh_closing.json <<'PY'
+          import json, sys
+          bad = []
+          for f in sys.argv[1:]:
+              try:
+                  d = json.load(open(f, encoding="utf-8"))
+              except Exception as e:
+                  bad.append(f"{f}: 読めない ({e})"); continue
+              print(f, d.get("fetched_at"), d.get("status"), d.get("error", ""))
+              if d.get("status") == "ERROR":
+                  bad.append(f"{f}: {d.get('error')}")
+          if bad:
+              print("::error::" + " / ".join(bad)); sys.exit(1)
+          PY

@@ -18,7 +18,7 @@ fetch_macro_closing.py・fetch_data.py とは完全に独立。
 
 出力: screening_stophigh_closing.json（上位10件）
 実行: python fetch_stophigh.py
-依存: tradingview-screener （pip install tradingview-screener）
+依存: requests（TradingView スキャナー API を tv_scanner.py で直接呼ぶ）
 """
 
 import json
@@ -38,9 +38,9 @@ def save_error(message):
 
 
 try:
-    from tradingview_screener import Query, col
+    from tv_scanner import Query, col
 except ImportError as e:
-    save_error(f"tradingview-screener未インストール: {e}")
+    save_error(f"tv_scanner の読み込み失敗（requests 未インストール？）: {e}")
     sys.exit(1)
 
 
@@ -127,7 +127,7 @@ try:
         # ※ high列が取得できない場合は除外しない（スキップ）
         candidates = []
         skipped = 0
-        for _, row in df.iterrows():
+        for row in df:
             close = float(row["close"]) if row.get("close") else 0
             high  = float(row["high"])  if row.get("high")  else 0
             if high > 0:

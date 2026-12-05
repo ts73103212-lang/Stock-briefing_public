@@ -22,7 +22,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install requests tradingview-screener -q
+        run: pip install requests -q
 
       - name: Run fetch script
         run: python fetch_data.py
