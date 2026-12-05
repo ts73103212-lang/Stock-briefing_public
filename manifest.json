@@ -1,0 +1,45 @@
+{
+ "generated_at": "2026-12-05 22:03 JST",
+ "charts": {
+  "2666": {
+   "file": "2666.png",
+   "last_bar": "2026-12-04",
+   "sha256": "f4867d46b72ff8cfd1d4fbf1c96302584dd317c750fbac76deb457a65dfdf6e6"
+  },
+  "3697": {
+   "file": "3697.png",
+   "last_bar": "2026-12-04",
+   "sha256": "4023dff18d318f710685a65eb802c59d8164c3baad7e6009ce2edbb888e537c8"
+  },
+  "2656": {
+   "file": "2656.png",
+   "last_bar": "2026-12-04",
+   "sha256": "75cd712ca26fca058d4bc3637b5e71a3bbb3c5347cb9a737254c0a43ac48d52f"
+  },
+  "5845": {
+   "file": "5845.png",
+   "last_bar": "2026-12-04",
+   "sha256": "ec4e036f3ac530b0d656d8593d5ac37984d9545db58ec5347b2ad3e0be8773bc"
+  },
+  "9679": {
+   "file": "9679.png",
+   "last_bar": "2026-12-04",
+   "sha256": "576cd81033e805727c36f560712dbbee687e5da2219812aec7d3403d3056eb1c"
+  },
+  "4053": {
+   "file": "4053.png",
+   "last_bar": "2026-12-04",
+   "sha256": "12f117214c3d111552ca2bc85fd07720ef2d4c7db8da90687659311550fbd541"
+  },
+  "6654": {
+   "file": "6654.png",
+   "last_bar": "2026-12-04",
+   "sha256": "93b3e0b36eb4c8a90a637fe61407b1c25ea92b6ea8914ed38adc8267b12b4363"
+  },
+  "4373": {
+   "file": "4373.png",
+   "last_bar": "2026-12-04",
+   "sha256": "4bfe526b1e83a5bfc3abaf7974289c19c0a638f2455ced8cb3af66c19407789f"
+  }
+ }
+}
