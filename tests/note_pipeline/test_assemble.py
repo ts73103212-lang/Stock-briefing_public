@@ -85,7 +85,7 @@ def test_header_proposal_merged(tmp_path):
     day = assemble.assemble(w)
     a1 = day["articles"][0]
     assert a1["header_proposal"]["prompt"].startswith("a corgi ...\n【必ず守ること】")
-    assert "10%" in a1["header_proposal"]["prompt"]
+    assert "15%（約100px）" in a1["header_proposal"]["prompt"]
     assert "パターン2・3" in a1["header_proposal"]["prompt"]
     assert a1["header"]["callouts"] == ["−3,643円"]
     assert "header_proposal" not in day["articles"][1]
