@@ -84,9 +84,17 @@ def test_header_proposal_merged(tmp_path):
         {"concept": "構図案", "prompt": "a corgi ...", "callouts": ["−3,643円"]}, ensure_ascii=False), encoding="utf-8")
     day = assemble.assemble(w)
     a1 = day["articles"][0]
-    assert a1["header_proposal"]["prompt"] == "a corgi ..."
+    assert a1["header_proposal"]["prompt"].startswith("a corgi ...\n【必ず守ること】")
+    assert "10%" in a1["header_proposal"]["prompt"]
+    assert "パターン2・3" in a1["header_proposal"]["prompt"]
     assert a1["header"]["callouts"] == ["−3,643円"]
     assert "header_proposal" not in day["articles"][1]
+
+
+def test_header_rules_not_duplicated():
+    once = assemble.with_header_rules("prompt")
+    assert assemble.with_header_rules(once) == once
+    assert assemble.with_header_rules("") == ""
 
 
 # --- 冒頭マンガ（設計書 2026-11-29 §7.4） ---

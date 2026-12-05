@@ -19,6 +19,27 @@ from pathlib import Path
 KIND_NAME = {"theme": "テーマ", "stock": "注目銘柄", "paid": "有料"}
 PLAN_KEYS = ("date", "mode", "price", "meta")
 
+# 見出し画像プロンプトの末尾に必ず付ける決まり（2026-12-03 ユーザー指示）。
+# 視覚化担当が書き漏らしても、納品ページのプロンプトに必ず入るようにする。
+HEADER_RULES_MARK = "【必ず守ること】"
+HEADER_RULES = (
+    HEADER_RULES_MARK + "\n"
+    "・コーギー: パターン1にはコーギー（犬や動物のキャラクター）を描かないでください。"
+    "パターン2・3の2枚には、ウェルシュ・コーギーを必ず登場させてください。"
+    "コーギーの服装・小道具は記事の銘柄やテーマに合わせて自由に変えてください（毎回同じ格好にしない）。\n"
+    "・文字の配置: すべての文字（タイトル・社名・数字の枠・看板の文字も含む）は、"
+    "画像の上端・下端からそれぞれ画像の高さの10%（約67px）以上、左端・右端から5%（約64px）以上離し、"
+    "中央寄りに収めてください。表示の際に上下が少し切り取られても文字が欠けないようにするためです。"
+    "縁ぎりぎりや縁にかかる文字は置かないでください。比率は16:9（1280×670px）のまま変えないでください。"
+)
+
+
+def with_header_rules(prompt: str) -> str:
+    """プロンプトの末尾に決まりを付ける（付いていれば何もしない）。"""
+    if not prompt or HEADER_RULES_MARK in prompt:
+        return prompt
+    return prompt.rstrip() + "\n" + HEADER_RULES
+
 
 def _load(path: Path, default=None):
     if not path.exists():
@@ -66,6 +87,8 @@ def assemble(work: Path) -> dict:
         proposal = _load(work / "figs" / f"a{aid}_header.json")
         if proposal:
             draft["header_proposal"] = {k: proposal[k] for k in ("concept", "prompt") if k in proposal}
+            if draft["header_proposal"].get("prompt"):
+                draft["header_proposal"]["prompt"] = with_header_rules(draft["header_proposal"]["prompt"])
             if proposal.get("callouts"):
                 draft.setdefault("header", {})["callouts"] = proposal["callouts"]
         draft.pop("manga", None)  # plan の "manga": 6 などが下書きに残っていても使わない（漫画は out/ から組む）
