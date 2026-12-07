@@ -46,6 +46,10 @@ jobs:
       - name: Run macro fetch
         run: python fetch_macro.py
 
+      - name: Run US sector fetch (separate file, never blocks the rest)
+        continue-on-error: true   # 失敗しても既存データの取得・コミットを止めない
+        run: python fetch_us_sectors.py
+
       - name: Render briefing charts (weekly/daily + volume, all screened)
         continue-on-error: true   # チャート失敗でデータのコミットを止めない
         run: python briefing_charts.py --from-json screening_result.json --top 20 --out charts --clean
@@ -56,6 +60,7 @@ jobs:
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add screening_result.json holdings_result.json macro_result.json
+          [ -f us_sectors_result.json ] && git add us_sectors_result.json || true   # 米国セクター（無い日も止めない）
           if git diff --cached --quiet; then
             echo "No changes to commit"
             exit 0
