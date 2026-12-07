@@ -269,7 +269,7 @@ def test_board_can_be_turned_off():
 
 def test_board_overlapping_a_bubble_is_rejected(tmp_path):
     s, p = _card_panel()
-    p["cards"][0].update(x=0.62, y=0.30)                   # 白板の余白がクロの吹き出しの尻尾に掛かる
+    p["cards"][0].update(x=0.62, y=0.27)                   # 白板の余白がクロの吹き出しの尻尾に掛かる
     with pytest.raises(ValueError, match="board"):
         compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")
 
@@ -358,3 +358,40 @@ def test_unknown_board_style_rejected(tmp_path):
     s, p = _card_panel(board="neon")
     with pytest.raises(ValueError, match="board"):
         compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")
+
+
+# --- 話者ごとの色分け・短い尻尾・板の影と持ち上げ（2026-12-07） ---
+from manga_pipeline.compose_note import (BOARD_MAX_BOTTOM, BUBBLE_STYLES, TAIL_LEN, TAIL_MAX_ANGLE,  # noqa: E402
+                                         _tail)
+
+
+def test_every_speaker_has_a_bubble_color():
+    from manga_pipeline.compose import SPEAKERS
+    assert set(BUBBLE_STYLES) == set(SPEAKERS)
+
+
+def test_bubble_is_filled_with_the_speaker_color(tmp_path):
+    s, p = _one_bubble_panel(speaker="corgi", x=0.3, y=0.04)
+    items = _layout(_validate(s)[0], _Fonts())
+    l, t, r, b = _bubble_box(items)
+    out = compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")[0]
+    with Image.open(out) as im:
+        px = im.getpixel((r - 50, b - 12))                  # 文字の無い右下の内側
+    want = tuple(int(BUBBLE_STYLES["corgi"]["fill"][i:i + 2], 16) for i in (1, 3, 5))
+    assert all(abs(a - w) < 10 for a, w in zip(px, want))
+
+
+def test_tail_is_short_and_not_flat():
+    box = (100, 40, 500, 200)
+    for sx in (0.05, 0.2, 0.9):                            # 話者が吹き出しから遠くても
+        base_c, (tx, ty) = _tail(box, {"x": sx})
+        assert ((tx - base_c) ** 2 + (ty - 200) ** 2) ** 0.5 <= TAIL_LEN + 1
+        assert ty - 200 >= TAIL_LEN * 0.6                  # 真下から TAIL_MAX_ANGLE 度までしか傾かない
+    assert TAIL_MAX_ANGLE <= 50
+
+
+def test_low_board_is_lifted_above_the_floor():
+    s, p = _card_panel()
+    p["cards"][0].update(y=0.62)                           # そのままだと板の下端が 0.9 近くまで下がる
+    (_, _, _, b), = [box for kind, box, _ in _layout(_validate(s)[1], _Fonts()) if kind == "board"]
+    assert b <= round(BOARD_MAX_BOTTOM * PANEL_H)
