@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -48,11 +49,19 @@ PANEL_COUNTS = {4, 6, 8}
 # 吹き出し（朝マンガの見本の約1.9倍）
 FONT_SIZE = 64
 LINE_SPACING = 14
-PAD_X, PAD_Y = 44, 34
-RADIUS = 52
-BORDER = 6
-TAIL_LEN = 64
-TAIL_HALF = 26
+PAD_X, PAD_Y = 36, 26           # 文字は小さくせず、内側の余白だけ詰める（2026-12-07 第1段階。旧 44, 34）
+RADIUS = 44
+BORDER = 7
+TAIL_LEN = 64                  # 尻尾の長さ。話者まで届かせず、話者の方向を短く指すだけ（2026-12-07）
+TAIL_HALF = 24
+TAIL_MAX_ANGLE = 50            # 尻尾の真下からの傾きの上限（度）。話者が遠くても横倒しにしない
+# 話者ごとの吹き出しの枠と塗り（尻尾が短くても誰のセリフか分かるように。文字は黒のまま。2026-12-07）
+BUBBLE_STYLES = {
+    "corgi": {"outline": "#D9851C", "fill": "#FFF6E2"},   # コーギー先生：毛色の橙
+    "mirai": {"outline": "#D4567F", "fill": "#FFF0F4"},   # ミライちゃん：ピンク
+    "gonda": {"outline": "#2E8B45", "fill": "#EFF9F1"},   # ダイスケ先輩：シャツの緑
+    "kuro":  {"outline": "#333333", "fill": "#ECECEC"},   # クロさん：黒猫の黒
+}
 MARGIN = 26                    # 要素とコマ端の最小距離
 STACK_GAP = 20                 # y 省略時に積む間隔
 DEFAULT_Y = 0.04
@@ -63,7 +72,7 @@ MAX_PANEL_CHARS = 100
 
 # 数字カード（図の型 D に合わせる）
 MAX_CARDS = 2
-CARD_LABEL, CARD_VALUE, CARD_SUB = 40, 100, 36
+CARD_LABEL, CARD_VALUE, CARD_SUB = 40, 84, 36   # value は 100→84（板を小さくして床まで下げない。2026-12-07）
 CARD_PAD = 32
 CARD_GAP = 12
 CARD_RADIUS = 24
@@ -78,6 +87,8 @@ BOARD_RADIUS = 16
 BOARD_TRAY = 14                # 下のペン置き
 BOARD_FRAME_COLOR = "#8A939E"
 BOARD_TRAY_COLOR = "#6B7480"
+BOARD_MAX_BOTTOM = 0.78        # 板の下端はコマの上から 78% まで（床まで下がると壁に掛かって見えない）。超えたら上へ寄せる
+BOARD_SHADOW = (14, 18, 16, 0.35)   # 板の影（右へ, 下へ, ぼかし, 濃さ）。壁に掛かった物に見せる
 # 白板・黒板・モニター（"board": true は白板。カードは白地のまま載せる）
 BOARD_STYLES = {
     "white":   {"fill": "white",   "frame": BOARD_FRAME_COLOR, "tray": BOARD_TRAY_COLOR},
@@ -294,6 +305,7 @@ def _layout(panel: dict, f: _Fonts, busy: np.ndarray | None = None) -> list[tupl
         items.append(("board", (min(b[0] for b in cards) - BOARD_PAD, min(b[1] for b in cards) - BOARD_PAD,
                                 max(b[2] for b in cards) + BOARD_PAD, max(b[3] for b in cards) + BOARD_PAD),
                       {"style": "white" if style is True else style}))
+        _lift_board(items, panel)
     nar = panel.get("narration")
     if nar:
         w = _w(f.narration, nar["text"]) + NARRATION_PAD * 2
@@ -318,15 +330,48 @@ def _layout(panel: dict, f: _Fonts, busy: np.ndarray | None = None) -> list[tupl
     return items
 
 
+def _lift_board(items, panel: dict) -> None:
+    """板の下端が BOARD_MAX_BOTTOM を超えたら、カードと板をまとめて上へ寄せる（items を書き換える）。
+    ほかの要素（吹き出し・ナレーション・コマ番号）に重ならない範囲でだけ寄せる。"""
+    (bi, (_, board, _)), = [(i, it) for i, it in enumerate(items) if it[0] == "board"]
+    need = board[3] - round(BOARD_MAX_BOTTOM * PANEL_H)
+    need = min(need, board[1] - MARGIN)
+    if need <= 0:
+        return
+    others = [_with_tail(bx, o) if k == "bubble" else bx for k, bx, o in items if k not in ("board", "card")]
+    others.append(_num_box())
+    for dy in range(need, 0, -6):
+        nb = (board[0], board[1] - dy, board[2], board[3] - dy)
+        if not any(_overlaps(nb, o) for o in others):
+            break
+    else:
+        return
+    for i, (k, (l, t, r, b), obj) in enumerate(items):
+        if k in ("board", "card"):
+            items[i] = (k, (l, t - dy, r, b - dy), obj)
+
+
 def _tail_x(b: dict) -> int:
     return min(max(round(b["x"] * PANEL_W), MARGIN), PANEL_W - MARGIN)
+
+
+def _tail(box: Box, b: dict) -> tuple[int, tuple[int, int]]:
+    """尻尾の付け根の中心の x と、尻尾の先 (x, y)。尻尾は話者の横位置の方へ TAIL_LEN だけ伸ばし、
+    傾きは真下から TAIL_MAX_ANGLE 度まで（話者まで届かせない）。"""
+    l, _, r, btm = box
+    sx = _tail_x(b)
+    base_c = min(max(sx, l + RADIUS + TAIL_HALF), r - RADIUS - TAIL_HALF)
+    ang = math.atan2(sx - base_c, TAIL_LEN)
+    lim = math.radians(TAIL_MAX_ANGLE)
+    ang = max(-lim, min(lim, ang))
+    return base_c, (round(base_c + TAIL_LEN * math.sin(ang)), round(btm + TAIL_LEN * math.cos(ang)))
 
 
 def _with_tail(box: Box, b: dict) -> Box:
     """重なりの判定用に、吹き出しの矩形を尻尾の先まで広げる。"""
     l, t, r, btm = box
-    sx = _tail_x(b)
-    return min(l, sx - TAIL_HALF), t, max(r, sx + TAIL_HALF), btm + TAIL_LEN
+    base_c, (tx, ty) = _tail(box, b)
+    return min(l, tx - TAIL_HALF), t, max(r, tx + TAIL_HALF), max(btm, ty)
 
 
 def _fit_16_9(path: Path) -> Image.Image:
@@ -343,12 +388,12 @@ def _fit_16_9(path: Path) -> Image.Image:
 
 def _draw_bubble(d: ImageDraw.ImageDraw, box: Box, b: dict, f: _Fonts) -> None:
     l, t, r, btm = box
-    sx = _tail_x(b)
-    base_c = min(max(sx, l + RADIUS + TAIL_HALF), r - RADIUS - TAIL_HALF)
-    d.polygon([(base_c - TAIL_HALF, btm - BORDER), (base_c + TAIL_HALF, btm - BORDER), (sx, btm + TAIL_LEN)],
-              fill="white", outline="black", width=BORDER)
-    d.rounded_rectangle(box, radius=RADIUS, fill="white", outline="black", width=BORDER)
-    d.rectangle((base_c - TAIL_HALF + BORDER, btm - BORDER - 1, base_c + TAIL_HALF - BORDER, btm), fill="white")
+    st = BUBBLE_STYLES.get(b["speaker"], {"outline": "black", "fill": "white"})
+    base_c, tip = _tail(box, b)
+    d.polygon([(base_c - TAIL_HALF, btm - BORDER), (base_c + TAIL_HALF, btm - BORDER), tip],
+              fill=st["fill"], outline=st["outline"], width=BORDER)
+    d.rounded_rectangle(box, radius=RADIUS, fill=st["fill"], outline=st["outline"], width=BORDER)
+    d.rectangle((base_c - TAIL_HALF + BORDER, btm - BORDER - 1, base_c + TAIL_HALF - BORDER, btm), fill=st["fill"])
     for i, line in enumerate(wrap_lines(b["text"], MAX_LINES, MAX_CHARS)):
         cy = t + PAD_Y + i * (FONT_SIZE + LINE_SPACING) + FONT_SIZE // 2
         d.text((l + PAD_X, cy), line, font=f.bubble, fill="black", anchor="lm")
@@ -383,8 +428,22 @@ def _draw_narration(d: ImageDraw.ImageDraw, box: Box, nar: dict, f: _Fonts) -> N
            anchor="lm")
 
 
+def _board_shadow(img: Image.Image, items) -> Image.Image:
+    """板の右下にやわらかい影を落とす（壁に掛かった物に見せる）。"""
+    dx, dy, blur, alpha = BOARD_SHADOW
+    mask = Image.new("L", img.size, 0)
+    md = ImageDraw.Draw(mask)
+    boards = [box for kind, box, _ in items if kind == "board"]
+    if not boards:
+        return img
+    for l, t, r, b in boards:
+        md.rounded_rectangle((l + dx, t + dy, r + dx, b + dy), radius=BOARD_RADIUS, fill=round(255 * alpha))
+    mask = mask.filter(ImageFilter.GaussianBlur(blur))
+    return Image.composite(Image.new("RGB", img.size, (40, 28, 20)), img, mask)
+
+
 def _panel_image(path: Path, panel: dict, items, f: _Fonts) -> Image.Image:
-    img = _fit_16_9(path)
+    img = _board_shadow(_fit_16_9(path), items)
     d = ImageDraw.Draw(img)
     order = {"board": 0, "narration": 1, "card": 2, "bubble": 3}
     draw = {"board": _draw_board, "narration": _draw_narration, "card": _draw_card, "bubble": _draw_bubble}
