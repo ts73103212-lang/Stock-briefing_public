@@ -1,6 +1,105 @@
 {
-  "fetched_at": "2026-12-02 11:35 JST",
+  "fetched_at": "2026-12-07 11:35 JST",
   "status": "OK",
-  "total_hits": 6,
-  "stocks": []
+  "total_hits": 12,
+  "stocks": [
+    {
+      "ticker": "4498",
+      "close": 2475.0,
+      "change": 13.01,
+      "volume": 8873300,
+      "vol_ratio": 3.6,
+      "turnover_mil": 21961.4,
+      "market_cap_bil": 367.7,
+      "rsi": 70.9,
+      "vwap": 2400.0,
+      "ema5": 2046.0,
+      "ema25": 1799.2,
+      "atr": 219.2
+    },
+    {
+      "ticker": "4395",
+      "close": 957.0,
+      "change": 11.54,
+      "volume": 2449900,
+      "vol_ratio": 4.9,
+      "turnover_mil": 2344.6,
+      "market_cap_bil": 67.7,
+      "rsi": 69.2,
+      "vwap": 919.3,
+      "ema5": 786.3,
+      "ema25": 684.5,
+      "atr": 77.9
+    },
+    {
+      "ticker": "4371",
+      "close": 1620.0,
+      "change": 7.28,
+      "volume": 74200,
+      "vol_ratio": 2.3,
+      "turnover_mil": 120.2,
+      "market_cap_bil": 264.7,
+      "rsi": 69.5,
+      "vwap": 1591.0,
+      "ema5": 1413.5,
+      "ema25": 1339.5,
+      "atr": 76.6
+    },
+    {
+      "ticker": "1873",
+      "close": 351.0,
+      "change": 7.01,
+      "volume": 716700,
+      "vol_ratio": 3.7,
+      "turnover_mil": 251.6,
+      "market_cap_bil": 131.2,
+      "rsi": 73.5,
+      "vwap": 345.7,
+      "ema5": 334.3,
+      "ema25": 324.2,
+      "atr": 8.4
+    },
+    {
+      "ticker": "9679",
+      "close": 2148.0,
+      "change": 4.88,
+      "volume": 2300,
+      "vol_ratio": 2.8,
+      "turnover_mil": 4.9,
+      "market_cap_bil": 90.3,
+      "rsi": 66.4,
+      "vwap": 2137.0,
+      "ema5": 2072.5,
+      "ema25": 2056.4,
+      "atr": 33.7
+    },
+    {
+      "ticker": "5845",
+      "close": 1383.0,
+      "change": 3.52,
+      "volume": 102600,
+      "vol_ratio": 1.8,
+      "turnover_mil": 141.9,
+      "market_cap_bil": 342.0,
+      "rsi": 78.0,
+      "vwap": 1373.0,
+      "ema5": 1305.8,
+      "ema25": 1240.6,
+      "atr": 33.4
+    },
+    {
+      "ticker": "2910",
+      "close": 1480.0,
+      "change": 3.42,
+      "volume": 139200,
+      "vol_ratio": 1.9,
+      "turnover_mil": 206.0,
+      "market_cap_bil": 380.5,
+      "rsi": 71.0,
+      "vwap": 1467.3,
+      "ema5": 1437.6,
+      "ema25": 1398.2,
+      "atr": 26.0
+    }
+  ]
 }
