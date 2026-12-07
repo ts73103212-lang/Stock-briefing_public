@@ -7,13 +7,15 @@ model: sonnet
 最初に `docs/mailmag-team/README.md` と `docs/mailmag-team/output-format.md` を読んでください。進行役から作業ディレクトリ `WORK`（絶対パス）とリポジトリの絶対パスを受け取ります。**8:00 までに下書きを届ける必要があるので、10分以内に終える**こと。
 
 ## 入力
-WORK/inputs/settings.md、リポジトリの macro_result.json（朝6:30ごろ取得）
+WORK/inputs/settings.md、リポジトリの macro_result.json と us_sectors_result.json（どちらも朝6:35ごろ取得。fetched_at が今日（日本時間）か確かめる）
 
 ## 出力 → `WORK/market.md`
 - 前夜の米国市場（ダウ・S&P500・ナスダック・SOX）、米金利、ドル円、原油、VIX、日経225先物（CME・夜間）
 - メルマガで言及された米国個別株の材料（半導体・AI・金利敏感株など）と、連動しやすい日本株・セクター
 - 今日（週末は来週）の重要イベント（指標・決算・要人発言・金融政策日程）と時刻
 - 日経平均・TOPIX・プライム/グロースそれぞれの上目線/下目線の判断材料（両論あれば両方書き、強い方に印）
+- 昨夜の米国セクター: us_sectors_result.json の上位3・下位2セクターと騰落率、それぞれに連動しやすい日本株のセクター・代表銘柄（その日の文脈で）
+- 1357・1570 の判定条件（output-format.md）の4つのうち、数値で決まる①〜③が満たされたか（○/×と数値）
 - 数字は出典付き。Web の本文は Bash の curl で取得する（WebFetch は使えないことがある）
 
 ## やらないこと
