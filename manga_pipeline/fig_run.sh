@@ -75,21 +75,24 @@ cat "$RAW/status.json"; echo
 if "$PY" -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("auth") == "ok" else 1)' "$RAW/status.json"; then :; else
   echo "Codex の再ログインが必要（docs/manga/README.md）"; exit 4
 fi
+"$PY" -c '
+import json, sys
+mp = json.load(open(sys.argv[1])); st = json.load(open(sys.argv[2]))["panels"]
+for n, name in mp.items():
+    print(n, name, st.get(n, "failed"), sep="\t")' "$MAP" "$RAW/status.json" > "$RAW/items.tsv" \
+  || { echo "map.json と status.json を読めませんでした"; exit 1; }
+[ -s "$RAW/items.tsv" ] || { echo "取り出す図がありません"; exit 1; }
 rc=0
 while IFS=$'\t' read -r n name state; do
   dest="$DIR/$name/$RUN_ID"
   if [ "$state" = ok ] && [ -f "$RAW/p$n.png" ]; then
     rm -rf "$dest" && mkdir -p "$dest"
-    bash "$HERE/fig_open.sh" "$RAW/p$n.png" "$DIR/key.pem" "$RAW/open_$n" && mv "$RAW/open_$n/p$n.png" "$dest/p.png" \
+    bash "$HERE/fig_open.sh" "$RAW/p$n.png" "$DIR/key.pem" "$RAW/open_$n" </dev/null && mv "$RAW/open_$n/p$n.png" "$dest/p.png" \
       && mv "$RAW/open_$n/fig.py" "$dest/fig.py" 2>/dev/null; mv "$RAW/open_$n/codex.log" "$dest/codex.log" 2>/dev/null
     [ -f "$DIR/$name/fix.md" ] && mv "$DIR/$name/fix.md" "$dest/fix.md"
     if [ -f "$dest/p.png" ]; then echo "$name: ok → $dest/p.png"; else echo "$name: 取り出せませんでした"; rc=1; fi
   else
     echo "$name: 描けませんでした（次の回でもう一度送れます）"; rc=1
   fi
-done < <("$PY" -c '
-import json, sys
-mp = json.load(open(sys.argv[1])); st = json.load(open(sys.argv[2]))["panels"]
-for n, name in mp.items():
-    print(f"{n}\t{name}\t{st.get(n, \"failed\")}")' "$MAP" "$RAW/status.json")
+done < "$RAW/items.tsv"
 exit $rc
