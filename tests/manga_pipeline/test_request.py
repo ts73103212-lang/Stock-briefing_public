@@ -177,3 +177,46 @@ def test_setting_must_be_short_text(setting):
 
 def test_run_ids_allow_three_redraws():
     assert load_request(_req(lambda r: r.update(run_id="r4")))["run_id"] == "r4"
+
+
+# --- track "fig"（記事の図を Codex の作図コードで描く。docs/figs/README.md） ---
+PUB = "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END PUBLIC KEY-----\n"
+
+
+def _fig(mutate=lambda r: None):
+    r = {"date": "2026-12-09", "run_id": "r5", "track": "fig", "aspect": "fig", "slot": "a1", "pubkey": PUB,
+         "panels": [{"n": 1, "prompt": "x" * 5000}, {"n": 2, "prompt": "Dot plot", "refs": []}]}
+    mutate(r)
+    return json.dumps(r)
+
+
+def test_fig_request_ok_and_jobs():
+    req = load_request(_fig())
+    jobs = build_jobs(req, REPO)
+    assert [j["mode"] for j in jobs] == ["code", "code"]
+    assert jobs[0]["out"] == "p1.png" and jobs[0]["refs"] == [] and jobs[0]["pubkey"] == PUB
+    assert "House style" in jobs[1]["prompt"] and jobs[1]["prompt"].endswith("Dot plot")
+
+
+def test_fig_out_subdir():
+    from manga_pipeline.request import out_subdir
+    assert out_subdir(load_request(_fig())) == "manga/fig/2026-12-09/a1"
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda r: r.pop("pubkey"),
+    lambda r: r.update(pubkey="not a key"),
+    lambda r: r.pop("slot"),
+    lambda r: r.update(aspect="wide"),
+    lambda r: r.update(run_id="r10"),
+    lambda r: r["panels"][0].update(prompt="x" * 12001),
+    lambda r: r["panels"][0].update(refs=["corgi"]),
+], ids=["no_pubkey", "bad_pubkey", "no_slot", "fig_wide", "run_id", "too_long", "refs"])
+def test_fig_rejects(mutate):
+    with pytest.raises(ValueError):
+        load_request(_fig(mutate))
+
+
+def test_pubkey_only_for_fig():
+    with pytest.raises(ValueError):
+        load_request(_req(lambda r: r.update(pubkey=PUB)))

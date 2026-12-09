@@ -1,6 +1,6 @@
 """ブランチ manga の古い分を消す（用途ごとに直近 keep 日分を残す。設計書 2026-11-29 §7.2）。
 
-置き場所: manga/<date>（朝マンガ）、manga/note/<date>、manga/sheet/<date>。
+置き場所: manga/<date>（朝マンガ）、manga/note/<date>、manga/fig/<date>（記事の図）、manga/sheet/<date>。
 日付の形でないフォルダ（note/・sheet/ など）は消さない。
 
 CLI: python -m manga_pipeline.publish_prune <root>
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-SUBTRACKS = ("note", "sheet")
+SUBTRACKS = ("note", "sheet", "fig")
 
 
 def _prune_dir(d: Path, keep: int) -> list[Path]:
@@ -27,7 +27,7 @@ def _prune_dir(d: Path, keep: int) -> list[Path]:
 
 
 def prune(root: Path, keep: int = 7) -> list[Path]:
-    """root/manga と root/manga/{note,sheet} の日付フォルダを、それぞれ新しい順に keep 件だけ残す。消したパスを返す。"""
+    """root/manga と root/manga/{note,sheet,fig} の日付フォルダを、それぞれ新しい順に keep 件だけ残す。消したパスを返す。"""
     base = Path(root) / "manga"
     removed = _prune_dir(base, keep)
     for sub in SUBTRACKS:

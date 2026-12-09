@@ -635,12 +635,38 @@ def chart_i(spec: dict, out: Path, number: int) -> Path:
     return save_jpeg(fig, out)
 
 
+def chart_x(spec: dict, out: Path, number: int) -> Path:
+    """型X: 外で描いた図（Codex の作図コードの PNG など。docs/figs/README.md）をそのまま使う。
+
+    `src` の画像を 1920×1080 にそろえて JPEG にする（縦横比が違えば背景色で余白を足す。切り抜かない）。
+    タイトル・通し番号・出典は画像の中に描いてあるものとし、ここでは描かない。"""
+    from PIL import Image
+
+    from .style import JPEG_QUALITY, PALETTE
+
+    src = spec.get("src")
+    if not src or not Path(src).is_file():
+        raise ValueError(f"型X: src の画像がありません: {src!r}")
+    W, H = 1920, 1080
+    with Image.open(src) as im:
+        im = im.convert("RGB")
+        if im.size != (W, H):
+            s = min(W / im.width, H / im.height)
+            im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
+            bg = Image.new("RGB", (W, H), PALETTE["bg"])
+            bg.paste(im, ((W - im.width) // 2, (H - im.height) // 2))
+            im = bg
+        out.parent.mkdir(parents=True, exist_ok=True)
+        im.save(out, "JPEG", quality=JPEG_QUALITY, optimize=True, progressive=True)
+    return out
+
+
 _RENDERERS = {"A": chart_a, "B": chart_b, "C": chart_c, "D": chart_d, "E": chart_e, "F": chart_f,
-              "G": chart_g, "H": chart_h, "I": chart_i}
+              "G": chart_g, "H": chart_h, "I": chart_i, "X": chart_x}
 
 
 def render(spec: dict, out_path: Path, number: int) -> Path:
     kind = spec.get("type")
     if kind not in _RENDERERS:
-        raise ValueError(f"unknown chart type: {kind!r}（A〜I のいずれか）")
+        raise ValueError(f"unknown chart type: {kind!r}（A〜I か X のいずれか）")
     return _RENDERERS[kind](spec, Path(out_path), number)

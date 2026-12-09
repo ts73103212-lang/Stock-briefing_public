@@ -31,3 +31,9 @@ def test_prune_ignores_non_date_dirs(tmp_path):
 
 def test_prune_without_manga_dir(tmp_path):
     assert prune(tmp_path) == []
+
+
+def test_prune_fig_track(tmp_path):
+    _mk(tmp_path, "manga/fig", [f"2026-12-{d:02d}" for d in range(1, 10)])
+    prune(tmp_path)
+    assert sorted(p.name for p in (tmp_path / "manga/fig").iterdir()) == [f"2026-12-{d:02d}" for d in range(3, 10)]

@@ -17,6 +17,13 @@
 #   - 保存先: 生成画像は `$CODEX_HOME/generated_images/...` に保存される（既定の CODEX_HOME は ~/.codex）。
 #     そこで、呼ぶ直前に目印ファイルを作り、それより新しい PNG のうち最新の1枚をそのコマの画像とする。
 #
+# 記事の図（job の mode が "code"。track "fig"、docs/figs/README.md）:
+#   Codex に作図コード（fig.py）を書かせて実行させ、出た PNG を自分で見て直させる（画像生成は使わない）。
+#   サンドボックスは workspace-write（作業フォルダの中だけ書ける・ネットワークなし）。
+#   公開リポジトリなので、出力（PNG・fig.py・Codex のログ）は tar にまとめ、依頼の公開鍵で暗号化して
+#   <outdir>/p{n}.png という名前で置く（中身は PNG ではなく暗号化した tar。ワークフローが p*.png を公開するため）。
+#   ログには Codex の出力を出さない（図の文字やデータを公開ログに残さない）。
+#
 # 秘密情報を出さないため、コマンドのトレース（xtrace）は使わない。ログイン情報（auth.json）の中身にも触れない。
 set -euo pipefail
 
@@ -26,6 +33,8 @@ PY=${PYTHON:-python3}
 export CODEX_HOME=${CODEX_HOME:-$HOME/.codex}
 GEN="$CODEX_HOME/generated_images"
 PANEL_TIMEOUT=${PANEL_TIMEOUT:-900}
+FIG_TIMEOUT=${FIG_TIMEOUT:-1200}
+REPO=$(cd "$(dirname "$0")/.." && pwd)
 
 mkdir -p "$OUT" "$GEN"
 WORK=$(mktemp -d)
@@ -39,19 +48,101 @@ job_field() {  # job_field <index> <field>  -> 値（refs は1行に1つ）
   "$PY" - "$JOBS" "$1" "$2" <<'PY'
 import json, sys
 job = json.load(open(sys.argv[1]))[int(sys.argv[2])]
-v = job.get(sys.argv[3], "square" if sys.argv[3] == "aspect" else None)
+v = job.get(sys.argv[3], {"aspect": "square", "mode": "image"}.get(sys.argv[3]))
 if v is None:
     raise KeyError(sys.argv[3])
 print("\n".join(v) if isinstance(v, list) else v)
 PY
 }
 
+is_login_error() {  # is_login_error <log>
+  grep -qiE '\b401\b|unauthori[sz]ed|log ?in|refresh[ _]token|token.{0,20}expired' "$1"
+}
+
+# 記事の図: 作図コードを書かせて実行させる。成功したら暗号化した束を $OUT/<out_name> に置く
+render_code_job() {  # render_code_job <index> <n> <out_name>
+  local i=$1 n=$2 out_name=$3
+  local jd="$WORK/fig_$n" log="$WORK/codex_$n.log"
+  mkdir -p "$jd/.mpl"
+  {
+    job_field "$i" prompt
+    echo
+    echo "Output file: p$n.png (in the current directory)."
+  } > "$WORK/prompt_$n.txt"
+  job_field "$i" pubkey > "$WORK/pub_$n.pem"
+  echo "::group::figure $n"
+  set +e
+  MPLCONFIGDIR="$jd/.mpl" FIG_FONT_REGULAR="$FONT_REGULAR" FIG_FONT_BOLD="$FONT_BOLD" \
+    timeout "$FIG_TIMEOUT" codex exec --skip-git-repo-check -s workspace-write -C "$jd" --color never \
+    -c model_reasoning_effort=high < "$WORK/prompt_$n.txt" > "$log" 2>&1
+  local rc=$?
+  set -e
+  echo "codex exited $rc (log is kept in the encrypted bundle only)"
+  echo "::endgroup::"
+  if [ "$rc" -ne 0 ] && is_login_error "$log"; then
+    echo "figure $n: login error -> auth=expired" >&2
+    auth=expired
+    echo "$n failed" >> "$RESULTS"
+    return
+  fi
+  if [ ! -f "$jd/p$n.png" ]; then
+    echo "figure $n: codex exited $rc without p$n.png" >&2
+    echo "$n failed" >> "$RESULTS"
+    return
+  fi
+  # 1920x1080 にそろえる（縦横比が違えば背景色で余白を足す。切り抜かない）
+  if ! "$PY" - "$jd/p$n.png" <<'PY'
+import sys
+from PIL import Image
+W, H = 1920, 1080
+with Image.open(sys.argv[1]) as im:
+    im = im.convert("RGB")
+    if im.size != (W, H):
+        s = min(W / im.width, H / im.height)
+        im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
+        bg = Image.new("RGB", (W, H), (0xFA, 0xF8, 0xF3))
+        bg.paste(im, ((W - im.width) // 2, (H - im.height) // 2))
+        im = bg
+    im.save(sys.argv[1], "PNG")
+PY
+  then
+    echo "figure $n: not a readable image" >&2
+    echo "$n failed" >> "$RESULTS"
+    return
+  fi
+  local b="$WORK/bundle_$n"
+  mkdir -p "$b"
+  cp "$jd/p$n.png" "$b/"
+  cp "$log" "$b/codex.log"
+  [ -f "$jd/fig.py" ] && cp "$jd/fig.py" "$b/fig.py"
+  tar -cf "$WORK/plain_$n.tar" -C "$b" .
+  openssl rand -hex 32 > "$WORK/key_$n"
+  openssl enc -aes-256-cbc -pbkdf2 -salt -pass "file:$WORK/key_$n" -in "$WORK/plain_$n.tar" -out "$b.data.enc"
+  openssl pkeyutl -encrypt -pubin -inkey "$WORK/pub_$n.pem" -pkeyopt rsa_padding_mode:oaep \
+    -pkeyopt rsa_oaep_md:sha256 -in "$WORK/key_$n" -out "$b.key.enc"
+  rm -f "$WORK/key_$n" "$WORK/plain_$n.tar"
+  tar -cf "$OUT/$out_name" -C "$WORK" "bundle_$n.key.enc" "bundle_$n.data.enc"
+  echo "$n ok" >> "$RESULTS"
+}
+
+FONT_REGULAR="" FONT_BOLD=""
+if "$PY" -c 'import json,sys; sys.exit(0 if any(j.get("mode") == "code" for j in json.load(open(sys.argv[1]))) else 1)' "$JOBS"; then
+  fonts=$(cd "$REPO" && "$PY" -c 'from note_pipeline import fonts; p = fonts.ensure_fonts(); print(p["regular"]); print(p["bold"])')
+  FONT_REGULAR=$(sed -n 1p <<< "$fonts")
+  FONT_BOLD=$(sed -n 2p <<< "$fonts")
+fi
+
 for ((i = 0; i < count; i++)); do
   n=$(job_field "$i" n)
   out_name=$(job_field "$i" out)
   aspect=$(job_field "$i" aspect)
+  mode=$(job_field "$i" mode)
   if [ "$auth" != ok ]; then
     echo "$n failed" >> "$RESULTS"
+    continue
+  fi
+  if [ "$mode" = code ]; then
+    render_code_job "$i" "$n" "$out_name"
     continue
   fi
 
@@ -81,7 +172,7 @@ for ((i = 0; i < count; i++)); do
   echo "::endgroup::"
 
   if [ "$rc" -ne 0 ]; then
-    if grep -qiE '\b401\b|unauthori[sz]ed|log ?in|refresh[ _]token|token.{0,20}expired' "$log"; then
+    if is_login_error "$log"; then
       echo "panel $n: login error -> auth=expired" >&2
       auth=expired
     else

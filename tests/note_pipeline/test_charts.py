@@ -289,3 +289,22 @@ def test_tick_decimals_follow_span():
 def test_graph_and_text_type_groups():
     assert charts.GRAPH_TYPES == {"A", "B", "E", "G", "H", "I"}
     assert charts.TEXT_TYPES == {"C", "D", "F"}
+
+
+def test_chart_x_uses_external_image(tmp_path):
+    from PIL import Image
+
+    from note_pipeline import charts
+    src = tmp_path / "p1.png"
+    Image.new("RGB", (1600, 1000), "white").save(src)
+    out = charts.render({"type": "X", "title": "外で描いた図", "src": str(src)}, tmp_path / "fig1.jpg", number=1)
+    with Image.open(out) as im:
+        assert im.size == (1920, 1080) and im.format == "JPEG"
+
+
+def test_chart_x_requires_src(tmp_path):
+    import pytest
+
+    from note_pipeline import charts
+    with pytest.raises(ValueError):
+        charts.render({"type": "X", "src": str(tmp_path / "none.png")}, tmp_path / "f.jpg", number=1)

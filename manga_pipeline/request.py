@@ -17,12 +17,17 @@ REF_FILES: dict[str, str] = {
 }
 COMMON_FILE = "docs/manga/prompt-common.md"
 # track: どの用途の絵か（置き場所を分ける）。aspect: 絵の縦横比と共通文（設計書 2026-11-29 §7.2）
-TRACKS = {"morning", "note", "sheet"}
-ASPECTS = {"square", "wide", "sheet"}
+TRACKS = {"morning", "note", "sheet", "fig"}
+ASPECTS = {"square", "wide", "sheet", "fig"}
 COMMON_FILES = {"square": COMMON_FILE, "wide": "docs/manga/prompt-common-wide.md",
-                "sheet": "docs/manga/prompt-sheet.md"}
+                "sheet": "docs/manga/prompt-sheet.md", "fig": "docs/figs/codex-figure-style.md"}
 MAX_PROMPT = 1500
 RUN_IDS = {"r1", "r2", "r3", "r4"}  # 初回＋描き直し最大3回（2026-12-02 に 2回から増やす）
+# 記事の図（track "fig"）: Codex が作図コードを書いて PNG にする（docs/figs/README.md）。
+# 図の依頼文はデータと注記を含むので長く、描き直しも多めに許す。出力は依頼の公開鍵で暗号化して置く。
+FIG_MAX_PROMPT = 12000
+FIG_RUN_IDS = {f"r{i}" for i in range(1, 10)}
+_PUBKEY = re.compile(r"-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]+-----END PUBLIC KEY-----\n?")
 MAX_SETTING = 300
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _SLOT = re.compile(r"[a-z0-9]{1,12}")  # note の置き場所を記事ごとに分ける（a1 / long / paid など）
@@ -38,26 +43,37 @@ def load_request(text: str) -> dict:
         raise ValueError("request must be an object")
     if not isinstance(req.get("date"), str) or not _DATE.fullmatch(req["date"]):
         raise ValueError("date must be YYYY-MM-DD")
-    if req.get("run_id") not in RUN_IDS:
-        raise ValueError(f"run_id must be one of {sorted(RUN_IDS)}")
     track = req.setdefault("track", "morning")
+    run_ids = FIG_RUN_IDS if track == "fig" else RUN_IDS
+    if req.get("run_id") not in run_ids:
+        raise ValueError(f"run_id must be one of {sorted(run_ids)}")
     aspect = req.setdefault("aspect", "square")
     if track not in TRACKS:
         raise ValueError(f"track must be one of {sorted(TRACKS)}")
     if aspect not in ASPECTS:
         raise ValueError(f"aspect must be one of {sorted(ASPECTS)}")
-    if (track == "sheet") != (aspect == "sheet"):
-        raise ValueError("aspect 'sheet' is used with track 'sheet' only (and vice versa)")
+    for pair in ("sheet", "fig"):
+        if (track == pair) != (aspect == pair):
+            raise ValueError(f"aspect '{pair}' is used with track '{pair}' only (and vice versa)")
     slot = req.get("slot")
+    if track == "fig":
+        if not isinstance(slot, str) or not _SLOT.fullmatch(slot):
+            raise ValueError("fig requests need slot: 1..12 of [a-z0-9] (e.g. a1)")
+        key = req.get("pubkey")
+        if not isinstance(key, str) or not _PUBKEY.fullmatch(key):
+            raise ValueError("fig requests need pubkey: a PEM public key (outputs are encrypted with it)")
+    elif "pubkey" in req:
+        raise ValueError("pubkey is used with track 'fig' only")
     if track == "note":
         if not isinstance(slot, str) or not _SLOT.fullmatch(slot):
             raise ValueError("note requests need slot: 1..12 of [a-z0-9] (e.g. a1, long, paid)")
-    elif slot is not None:
-        raise ValueError("slot is used with track 'note' only")
+    elif slot is not None and track != "fig":
+        raise ValueError("slot is used with track 'note' or 'fig' only")
     setting = req.get("setting")
     if setting is not None and (not isinstance(setting, str) or not setting.strip() or len(setting) > MAX_SETTING):
         raise ValueError(f"setting must be 1..{MAX_SETTING} chars")
     panels = req.get("panels")
+    max_prompt = FIG_MAX_PROMPT if track == "fig" else MAX_PROMPT
     if not isinstance(panels, list) or not 1 <= len(panels) <= 8:
         raise ValueError("panels must have 1..8 items")
     seen: set[int] = set()
@@ -69,8 +85,12 @@ def load_request(text: str) -> dict:
             raise ValueError(f"duplicate panel n: {n}")
         seen.add(n)
         prompt = p.get("prompt")
-        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT:
-            raise ValueError(f"panel {n}: prompt must be 1..{MAX_PROMPT} chars")
+        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > max_prompt:
+            raise ValueError(f"panel {n}: prompt must be 1..{max_prompt} chars")
+        if track == "fig":
+            if p.setdefault("refs", []):
+                raise ValueError(f"panel {n}: fig requests take no refs")
+            continue
         refs = p.get("refs")
         if (not isinstance(refs, list) or (not refs and track != "sheet")
                 or any(r not in REF_FILES for r in refs)):
@@ -79,12 +99,12 @@ def load_request(text: str) -> dict:
 
 
 def out_subdir(req: dict) -> str:
-    """ブランチ manga の中の置き場所。朝マンガ manga/<date>、note manga/note/<date>/<slot>、設定画 manga/sheet/<date>。"""
+    """ブランチ manga の中の置き場所。朝マンガ manga/<date>、note manga/note/<date>/<slot>、記事の図 manga/fig/<date>/<slot>、設定画 manga/sheet/<date>。"""
     track = req.get("track", "morning")
     if track == "morning":
         return f"manga/{req['date']}"
-    if track == "note":
-        return f"manga/note/{req['date']}/{req['slot']}"
+    if track in ("note", "fig"):
+        return f"manga/{track}/{req['date']}/{req['slot']}"
     return f"manga/{track}/{req['date']}"
 
 
@@ -101,6 +121,11 @@ def build_jobs(req: dict, repo: Path) -> list[dict]:
             if not path.exists():
                 raise FileNotFoundError(path)
             refs.append(str(path))
+        if req.get("track") == "fig":
+            jobs.append({"n": p["n"], "prompt": f"{common}\n\n# Figure brief\n\n{p['prompt'].strip()}",
+                         "refs": [], "out": f"p{p['n']}.png", "aspect": aspect, "mode": "code",
+                         "pubkey": req["pubkey"]})
+            continue
         setting = f" Setting (the same place in every panel): {req['setting'].strip()}" if req.get("setting") else ""
         jobs.append({"n": p["n"], "prompt": f"{common}{setting} {p['prompt'].strip()}",
                      "refs": refs, "out": f"p{p['n']}.png", "aspect": aspect})

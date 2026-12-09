@@ -136,3 +136,61 @@ def test_render_sheet_keeps_3_2(tmp_path):
 def test_render_without_aspect_is_square(tmp_path):
     r, st, out, _ = _run(tmp_path, STUB_OK, n_panels=1)
     assert _img_size(out / "p1.png") == (1024, 1024)
+
+
+# --- 記事の図（mode "code"）: 偽 codex が fig.py と PNG を書く → 暗号化した束を fig_open.sh で開ける ---
+STUB_FIG = r"""#!/usr/bin/env bash
+cat > /dev/null
+echo "$@" >> "$CODEX_HOME/calls.txt"
+env | grep -E '^FIG_FONT_(REGULAR|BOLD)=.' >> "$CODEX_HOME/env.txt"
+while [ $# -gt 0 ]; do if [ "$1" = -C ]; then cd "$2"; break; fi; shift; done
+echo "print('draw')" > fig.py
+"$PYTHON" -c "from PIL import Image; Image.new('RGB',(1000,1000),'white').save('p1.png')"
+echo "SECRET LABEL 2026年末"
+"""
+
+
+def test_render_fig_code_job_encrypts_bundle(tmp_path):
+    import shutil
+    key = tmp_path / "priv.pem"
+    pub = tmp_path / "pub.pem"
+    subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(key)],
+                   check=True, capture_output=True)
+    subprocess.run(["openssl", "pkey", "-in", str(key), "-pubout", "-out", str(pub)], check=True, capture_output=True)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    codex = bindir / "codex"
+    codex.write_text(STUB_FIG)
+    codex.chmod(codex.stat().st_mode | stat.S_IEXEC)
+    home = tmp_path / "codex_home"
+    home.mkdir()
+    jf = tmp_path / "jobs.json"
+    jf.write_text(json.dumps([{"n": 1, "prompt": "brief", "refs": [], "out": "p1.png", "aspect": "fig",
+                               "mode": "code", "pubkey": pub.read_text()}]))
+    out = tmp_path / "out"
+    env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", CODEX_HOME=str(home), PYTHON=sys.executable,
+               MANGA_DATE="2026-12-09", MANGA_RUN_ID="r1", NOTE_PIPELINE_CACHE=str(tmp_path / "cache"))
+    # フォントの取得（ネットワーク）を避けるため、note_pipeline.fonts を偽物に差し替える
+    sitedir = tmp_path / "site"
+    (sitedir / "note_pipeline").mkdir(parents=True)
+    (sitedir / "note_pipeline" / "__init__.py").write_text("")
+    (sitedir / "note_pipeline" / "fonts.py").write_text(
+        "def ensure_fonts():\n    return {'regular': '/x/R.ttf', 'bold': '/x/B.ttf'}\n")
+    env["PYTHONPATH"] = str(sitedir)
+    (tmp_path / "manga_pipeline").mkdir()
+    shutil.copy(RENDER, tmp_path / "manga_pipeline" / "render.sh")
+    r = subprocess.run(["bash", str(tmp_path / "manga_pipeline" / "render.sh"), str(jf), str(out)], env=env,
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    status = json.loads((out / "status.json").read_text())
+    assert status["panels"] == {"1": "ok"}
+    assert "SECRET LABEL" not in r.stdout + r.stderr          # Codex の出力は公開ログに出さない
+    assert "workspace-write" in (home / "calls.txt").read_text()
+    assert "FIG_FONT_BOLD=/x/B.ttf" in (home / "env.txt").read_text()
+    opened = tmp_path / "opened"
+    subprocess.run(["bash", str(REPO / "manga_pipeline" / "fig_open.sh"), str(out / "p1.png"), str(key), str(opened)],
+                   check=True, capture_output=True)
+    from PIL import Image
+    assert Image.open(opened / "p1.png").size == (1920, 1080)
+    assert (opened / "fig.py").read_text().strip() == "print('draw')"
+    assert "SECRET LABEL" in (opened / "codex.log").read_text()
