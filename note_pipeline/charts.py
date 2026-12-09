@@ -639,14 +639,18 @@ def chart_x(spec: dict, out: Path, number: int) -> Path:
     """型X: 外で描いた図（Codex の作図コードの PNG など。docs/figs/README.md）をそのまま使う。
 
     `src` の画像を 1920×1080 にそろえて JPEG にする（縦横比が違えば背景色で余白を足す。切り抜かない）。
-    タイトル・通し番号・出典は画像の中に描いてあるものとし、ここでは描かない。"""
+    タイトル・通し番号・出典は画像の中に描いてあるものとし、ここでは描かない。
+    `src` が無いとき（描けなかった・時間切れ）は、`fallback` の spec（型A〜I）で描く。"""
     from PIL import Image
 
     from .style import JPEG_QUALITY, PALETTE
 
     src = spec.get("src")
     if not src or not Path(src).is_file():
-        raise ValueError(f"型X: src の画像がありません: {src!r}")
+        fb = spec.get("fallback")
+        if fb:   # Codex の図が間に合わなかったときの代わり（型A〜I）。タイトルなどは fallback 側に書く
+            return render(fb, out, number)
+        raise ValueError(f"型X: src の画像がありません: {src!r}（代わりの図 fallback もありません）")
     W, H = 1920, 1080
     with Image.open(src) as im:
         im = im.convert("RGB")

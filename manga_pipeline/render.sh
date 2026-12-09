@@ -33,7 +33,9 @@ PY=${PYTHON:-python3}
 export CODEX_HOME=${CODEX_HOME:-$HOME/.codex}
 GEN="$CODEX_HOME/generated_images"
 PANEL_TIMEOUT=${PANEL_TIMEOUT:-900}
-FIG_TIMEOUT=${FIG_TIMEOUT:-1200}
+FIG_TIMEOUT=${FIG_TIMEOUT:-900}
+FIG_BUDGET=${FIG_BUDGET:-1800}   # 図の合計の持ち時間（秒）。ワークフローの 40 分に収めるため、超えたら残りは描かない
+START_ALL=$(date +%s)
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 
 mkdir -p "$OUT" "$GEN"
@@ -63,6 +65,11 @@ is_login_error() {  # is_login_error <log>
 render_code_job() {  # render_code_job <index> <n> <out_name>
   local i=$1 n=$2 out_name=$3
   local jd="$WORK/fig_$n" log="$WORK/codex_$n.log"
+  if [ $(( $(date +%s) - START_ALL )) -ge "$FIG_BUDGET" ]; then
+    echo "figure $n: skipped (time budget used up; send it again in the next run)" >&2
+    echo "$n failed" >> "$RESULTS"
+    return
+  fi
   mkdir -p "$jd/.mpl"
   {
     job_field "$i" prompt

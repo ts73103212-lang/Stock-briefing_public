@@ -308,3 +308,15 @@ def test_chart_x_requires_src(tmp_path):
     from note_pipeline import charts
     with pytest.raises(ValueError):
         charts.render({"type": "X", "src": str(tmp_path / "none.png")}, tmp_path / "f.jpg", number=1)
+
+
+def test_chart_x_falls_back_when_src_missing(tmp_path):
+    from PIL import Image
+
+    from note_pipeline import charts
+    spec = {"type": "X", "title": "t", "src": str(tmp_path / "none.png"),
+            "fallback": {"type": "I", "title": "代わりの図", "subtitle": "s", "source": "出典：x",
+                         "labels": ["a", "b"], "values": [1.0, -2.0]}}
+    out = charts.render(spec, tmp_path / "f.jpg", number=2)
+    with Image.open(out) as im:
+        assert im.size == (1920, 1080)

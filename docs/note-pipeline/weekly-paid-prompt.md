@@ -44,13 +44,24 @@ ArtifactData で `<WEEKEND_PICKER_URL>` を読む（今日 = JST の実行日）
 
 ## フェーズ3: 執筆 → 図
 
-- `note-securities-analyst`（記事id、週末モード: `deep/paid_*.md` をすべて使う。「`plan.json` の `highlights` は全部本文に入れ、`extra` も反映すること」と伝える）→ `note-viz`（図5〜6枚。うちグラフ4枚以上。`figure_requests` に型H があれば、先に `note-quant`（モード: レーダーの点数化）で `quant/radar_a{id}.json` を作る）→ `figs/a{id}_header.json` があり `prompt` が空でないか確認（なければ note-viz を再起動。ないと納品ページに画像生成AI用プロンプト欄が出ず、ビルドも警告する）→ 仮ビルド（`--mode paid`、`--prev-page` は付けない）。
+- `note-securities-analyst`（記事id、週末モード: `deep/paid_*.md` をすべて使う。「`plan.json` の `highlights` は全部本文に入れ、`extra` も反映すること」と伝える）→ `note-viz`（モード: 図の設計。図5〜6枚。うちグラフ4枚以上、目玉の図（型X）3〜4枚。`figure_requests` に型H があれば、先に `note-quant`（モード: レーダーの点数化）で `quant/radar_a{id}.json` を作る）→ `figs/a{id}_header.json` があり `prompt` が空でないか確認（なければ note-viz を再起動。ないと納品ページに画像生成AI用プロンプト欄が出ず、ビルドも警告する）→ 仮ビルド（`--mode paid`、`--prev-page` は付けない）。
 - 図と**同じメッセージで** `note-quant`（モード: 統計チェック）を起動し、下書きの数字の使い方を確かめさせる → `$WORK/review/quant.md`（失敗・時間切れならファイルなしで先へ進む）。
 - 同じく図と**同じメッセージで** `note-tech`（モード: 技術チェック）を起動し、技術の説明と型Fの図解の中身を確かめさせる → `$WORK/review/tech.md`（失敗・時間切れならファイルなしで先へ進む）。
 
+- 視覚化担当が終わったら、目玉の図の1回目を Codex に出す（`run_in_background`。`docs/figs/README.md`）:
+  `.venv/bin/python -m manga_pipeline.figreq --dir $WORK/figs/codex --date $D --slot paid --out $WORK/figs/codex/req.json` → `bash manga_pipeline/fig_run.sh $WORK/figs/codex $WORK/figs/codex/req.json 2359`
+  描いている間に統計・技術チェックとレビューを進める。
+
+## フェーズ3a: 目玉の図の作り込み（週末は時間に余裕があるので、納得いくまで）
+
+- 回が戻るたびに `note-viz`（モード: 図の確認）→ `fix.md` があれば `figreq` → `fig_run.sh` を繰り返す。1枚あたり最初の1回を含めて**5回まで**。
+- 構造図・断面図は、2回目以降の回で `note-tech`（モード: 技術チェック）にも画像を見せ、部品・つながりの誤りを `review/tech.md` に書かせる（視覚化担当が `fix.md` に入れる）。
+- 冒頭マンガ（フェーズ4.5）と Codex の列を共用する。順番待ちの run があるときは出さない（`fig_run.sh` は自動で待つ）。図と漫画の依頼を同時に出さない。
+- 目安として 18:30 までに全部の図を採用か代わりの図に決める。
+
 ## フェーズ4: レビュー（差戻し2回まで）
 
-- `note-pm`（レビュー n=1。`review/quant.md` があれば「統計担当の指摘も読むこと」と伝える）→ 差戻しがあれば担当を起動 → `note-pm`（レビュー n=2）→ 必要ならもう1回 → `note-pm`（最終精査）。
+- `note-pm`（レビュー n=1。`review/quant.md` があれば「統計担当の指摘も読むこと」と伝える。目玉の図は描けている最新の回も見せ、図の直しは note-viz 宛てに書かせる（フェーズ3a の次の回に入れる））→ 差戻しがあれば担当を起動 → `note-pm`（レビュー n=2）→ 必要ならもう1回 → `note-pm`（最終精査）。
 
 ## フェーズ4.5: 冒頭マンガ
 

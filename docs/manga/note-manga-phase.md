@@ -36,6 +36,8 @@
 
 ## 3. 描画を依頼する
 
+- **依頼の前に、順番待ちの run が無いことを確かめる**（2026-12-10〜、記事の図（`docs/figs/README.md`）も同じワークフローを使う。GitHub は待っている run を1つしか残さないので、順番待ちがあるときに出すと相手を押し出す）。動いている（`in_progress`）run だけなら出してよい:
+  `until [ "$(gh api 'repos/ts73103212-lang/Stock-briefing_public/actions/workflows/manga_render.yml/runs?per_page=10' --jq '[.workflow_runs[] | select(.status == "queued")] | length')" = 0 ]; do sleep 30; done`
 - 依頼の**直前に** `TZ=Asia/Tokyo date +%FT%T+09:00 > $WORK/manga/a{id}/t0_<run_id>`。
 - GitHub MCP の `actions_run_trigger`：`method: run_workflow`、`owner: ts73103212-lang`、`repo: Stock-briefing_public`、`workflow_id: manga_render.yml`、`ref: main`、
   `inputs: {"request": "<request.json を1行の文字列にしたもの>"}`。
