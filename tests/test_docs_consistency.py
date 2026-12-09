@@ -122,3 +122,14 @@ def test_render_dispatch_has_gh_api_fallback():
     for rel in ("docs/manga/note-manga-phase.md", "docs/manga/evening-task-prompt.md"):
         t = _t(rel)
         assert "actions/workflows/manga_render.yml/dispatches" in t and "actions/workflows/manga_render.yml/runs" in t, rel
+
+
+def test_manga_warnings_not_adopted_while_time_and_redraws_remain():
+    # 2026-12-09 ユーザー判断：時間と描き直しの回数が残る間は warnings を残したまま採用しない。
+    # 上限に来たら最後の組版を採用し、通知に「重なり残り」を書く。
+    t = _t("docs/manga/note-manga-phase.md")
+    assert "時間と描き直しの回数が残っている間は、`warnings` が1つでも残った漫画を採用してはいけない" in t
+    assert "17:40" in t and "20:00" in t and "重なり残り：3,4コマ" in t
+    assert "`warnings` は残ったまま採用してよい" not in t
+    assert "重なり残り" in _t("docs/note-pipeline/daily-task-prompt.md")
+    assert "重なり残り" in _t("docs/note-pipeline/weekly-paid-prompt.md")
