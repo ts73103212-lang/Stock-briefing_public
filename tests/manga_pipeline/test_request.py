@@ -220,3 +220,16 @@ def test_fig_rejects(mutate):
 def test_pubkey_only_for_fig():
     with pytest.raises(ValueError):
         load_request(_req(lambda r: r.update(pubkey=PUB)))
+
+
+def test_fig_part_kind_builds_image_job():
+    req = load_request(_fig(lambda r: r["panels"][1].update(kind="part", prompt="Cutaway of a turbofan")))
+    jobs = build_jobs(req, REPO)
+    assert [j["mode"] for j in jobs] == ["code", "part"]
+    assert "Absolutely no text" in jobs[1]["prompt"] and jobs[1]["prompt"].endswith("Cutaway of a turbofan")
+    assert jobs[1]["pubkey"] == PUB and jobs[1]["refs"] == []
+
+
+def test_fig_rejects_unknown_kind():
+    with pytest.raises(ValueError):
+        load_request(_fig(lambda r: r["panels"][0].update(kind="photo")))

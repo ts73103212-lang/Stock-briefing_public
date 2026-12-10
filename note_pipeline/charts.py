@@ -650,7 +650,7 @@ def chart_x(spec: dict, out: Path, number: int) -> Path:
         fb = spec.get("fallback")
         if fb:   # Codex の図が間に合わなかったときの代わり（型A〜I）。タイトルなどは fallback 側に書く
             return render(fb, out, number)
-        raise ValueError(f"型X: src の画像がありません: {src!r}（代わりの図 fallback もありません）")
+        raise ValueError(f"型{spec.get('type', 'X')}: src の画像がありません: {src!r}（代わりの図 fallback もありません）")
     W, H = 1920, 1080
     with Image.open(src) as im:
         im = im.convert("RGB")
@@ -666,11 +666,12 @@ def chart_x(spec: dict, out: Path, number: int) -> Path:
 
 
 _RENDERERS = {"A": chart_a, "B": chart_b, "C": chart_c, "D": chart_d, "E": chart_e, "F": chart_f,
-              "G": chart_g, "H": chart_h, "I": chart_i, "X": chart_x}
+              "G": chart_g, "H": chart_h, "I": chart_i, "X": chart_x,
+              "V": chart_x}  # 型V（視覚化担当が note_pipeline/visual.py で描いた図）も、画像の取り込みは型Xと同じ
 
 
 def render(spec: dict, out_path: Path, number: int) -> Path:
     kind = spec.get("type")
     if kind not in _RENDERERS:
-        raise ValueError(f"unknown chart type: {kind!r}（A〜I か X のいずれか）")
+        raise ValueError(f"unknown chart type: {kind!r}（A〜I か V・X のいずれか）")
     return _RENDERERS[kind](spec, Path(out_path), number)

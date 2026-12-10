@@ -1,7 +1,8 @@
 # 日次タスク 進行役プロンプト（平日 16:15 JST）
 
 > 2026-11-12 から「選んだネタだけ書く」運用。11:47 の候補出しタスク（`candidates-task-prompt.md`）がネタ選びページ `<PICKER_URL>`（https://claude.ai/artifact/9VFKNAzE2WiupWAPoj7bir ）に候補（5〜7本）を出し、ユーザーが 16:15 までに1〜3本を選ぶ。**このタスクは選ばれた分だけ書く。選ばれなければ何も書かない。**
-> 2026-12-10 から各記事に Codex が描く**目玉の図（型X）**が入る（`docs/figs/README.md`）。視覚化担当が依頼文を書き、進行役が全記事分をまとめて Codex に出し、視覚化担当が出来を確かめて描き直させる。Codex の使用量は気にしなくてよい（週の枠に十分な余裕がある。2026-12-09 ユーザー確認）。守るのは時間の上限だけ。
+> 2026-12-11 から各記事に**形で見せる主役の図（型V）**が入る（通常記事1〜2枚、長文2〜3枚。`docs/figs/visual-figure-style.md`）。流れ: 技術担当の「図の種」→ 視覚化担当が記事ごとに2〜3案 → PM が選ぶ → 断面図・分解図・3D の絵を Codex が部品として描く（画像生成）→ 視覚化担当が部品と名前・数字・データの図形をレイアウト。ユーザーの意図（2026-12-10）:「文字での説明は極力さけて、視覚的にうったえる図。説明は本文でいくらでもできる」「毎回、記事に合わせた案を断面図・解剖図・3D に起こす。絵は Codex、レイアウトは Claude」。
+> Codex が描く図（型X、`docs/figs/README.md`）は任意になった。視覚化担当が型X の依頼文を書いた日だけ、進行役が Codex に出す。
 > 2026-11-16 から候補に**見どころ**（記事に入れると面白い要素、出典付き）が付き、ユーザーが入れたい見どころと「これも入れて」を選ぶ。選ばれた見どころを柱に、裏取りと肉付けから始める（一から調べ直さない）。設計: `highlights-plan.md`
 
 > 定期タスク（毎回新しいセッション）に貼る本文。`<DELIVERY_URL>` は納品ページの固定URL。
@@ -88,19 +89,33 @@ PM は呼ばない（自由記述があるときだけ呼ぶ）。`picks.json` �
 
 - テーマ記事 → `note-market-analyst`（モード: 深掘り、記事id）
 - 注目銘柄記事 → `note-stock-analyst`（記事idと銘柄）を記事ごとに1体ずつ
-- **同じメッセージで** `note-tech`（モード: 会社と技術の解説）を1体だけ起動し、全記事で取り上げる銘柄（注目銘柄記事の銘柄と、テーマ記事の関連銘柄）の「どんな会社か・技術や製品の強み・なぜ今注目か」を調べさせる → `$WORK/deep/tech_a{id}.md`（記事ごと。編集ルール 4a の材料。失敗・時間切れなら、証券アナリストが `deep/` と `research/jp.md` の範囲で書く）
+- **同じメッセージで** `note-tech`（モード: 会社と技術の解説）を1体だけ起動し、全記事で取り上げる銘柄（注目銘柄記事の銘柄と、テーマ記事の関連銘柄）の「どんな会社か・技術や製品の強み・なぜ今注目か」と、型V の材料になる「図の種」（2〜4個）を調べさせる → `$WORK/deep/tech_a{id}.md`（記事ごと。編集ルール 4a の材料。失敗・時間切れなら、証券アナリストが `deep/` と `research/jp.md` の範囲で書く）
 
-## フェーズ4: 執筆（並列、記事ごと）
+## フェーズ4: 執筆と図の案（並列、記事ごと）
 
-- `note-securities-analyst`（記事id）を記事の数だけ。「`plan.json` の `highlights` は全部本文に入れ、`extra` も反映すること。銘柄の紹介（編集ルール 4a）は `deep/tech_a{id}.md` を使うこと。一人称は使わないこと（編集ルール 3）」と伝える。
+- `note-securities-analyst`（記事id）を記事の数だけ。「`plan.json` の `highlights` は全部本文に入れ、`extra` も反映すること。銘柄の紹介（編集ルール 4a）は `deep/tech_a{id}.md` を使うこと。一人称は使わないこと（編集ルール 3）。型V の図は `figs/visual/picks.json` があれば選ばれた案に合わせること」と伝える。
+- **同じメッセージで** `note-viz`（モード: 図の案、記事id）を記事の数だけ。「型V の図ごとに見せ方の違う2〜3案（`figs/visual/a{id}_f{n}/concepts.md`）と、Codex の部品が要る案の `part.md` を書くこと。絵は描かない。10分以内」と伝える（`docs/figs/visual-figure-style.md`。2026-12-10 ユーザー指示：毎回、記事に合わせた見せ方を提案し、断面図・解剖図・3D の絵は Codex に部品として描かせる）。
+- 図の案が全部返ったら（執筆の完了は待たない）、`note-pm`（モード: 図の案選び）を1体起動 → `$WORK/figs/visual/picks.json`。
+- `picks.json` ができたら、すぐに選ばれた案の部品を Codex に出す（`run_in_background` で実行し、終わりの通知を待つ。待つ間に次へ進む）:
+
+```bash
+D=$(TZ=Asia/Tokyo date +%F)
+.venv/bin/python -m manga_pipeline.figreq --dir $WORK/figs/codex --date $D --slot d --picks $WORK/figs/visual/picks.json --out $WORK/figs/codex/req.json
+bash manga_pipeline/fig_run.sh $WORK/figs/codex $WORK/figs/codex/req.json 1715
+```
+  - `figreq` が終了コード 3（送る部品が無い＝選ばれた案がどれも図形だけ）なら飛ばす。部品は画像生成で1枚数分。1回5枚まで（残りは次の回）。
+  - 終了コード 4（Codex の再ログインが必要）・3（打ち切り）なら、部品なしで進める（note-viz に「部品なし。図形だけの案か fallback で」と伝える）。漫画も同じ理由で見送りになることがある。
+  - 終了コード 5（`gh` が使えない）のときは、下のフェーズ5の型X と同じく GitHub MCP の `actions_run_trigger` で出して `FIG_DISPATCHED=1` で待つ。
 
 ## フェーズ5: 図（並列、記事ごと）
 
-- `note-viz`（モード: 図の設計、記事id）を記事の数だけ。型A〜I の図と、目玉の図（型X）の依頼文 `figs/codex/a{id}_f{n}/brief.md`・代わりの図（`fallback`）、見出し画像の提案（`figs/a{id}_header.json`）を作る。**仮ビルドの前に、記事の数だけ `figs/a{id}_header.json` があり `prompt` が空でないか確認する。なければ note-viz をその記事だけ再起動する**（ないと納品ページに画像生成AI用プロンプト欄が出ない。ビルドも警告する）。
+- **部品（フェーズ4の `fig_run.sh`）が終わってから** `note-viz`（モード: 図の設計、記事id）を記事の数だけ起動する。17:00 になっても終わらなければ待たずに起動し、「部品待ち。届いていない部品の案は、図形だけで描けるなら描き、だめなら concepts.md のほかの案か fallback で」と伝える（部品が後で届いたら、17:20 までに note-viz（図の確認）で貼り替えさせる）。
+- note-viz は**選ばれた案（`figs/visual/picks.json`）で型V（形で見せる主役の図）を1〜2枚、届いた部品の絵を貼って組み、採用まで済ませ**（`figs/visual/a{id}_f{n}/`）、型A〜I の図、代わりの図（`fallback`）、見出し画像の提案（`figs/a{id}_header.json`）を作る（型X の依頼文 `figs/codex/a{id}_f{n}/brief.md` は任意）。起動するときに「**締切 17:20**（それまでに返答する。組み切れない型V は fallback にする）」と伝える。
+- note-viz の返答に部品の描き直しの依頼（部品のフォルダの `fix.md`）があれば、17:00 までに限り、上の `figreq --picks` → `fig_run.sh`（打ち切り `1715`）をもう一度出す（日次は部品1つにつき描き直し1回まで）。戻ったら note-viz（図の確認）で貼り替えさせる。**仮ビルドの前に、記事の数だけ `figs/a{id}_header.json` があり `prompt` が空でないか確認する。なければ note-viz をその記事だけ再起動する**（ないと納品ページに画像生成AI用プロンプト欄が出ない。ビルドも警告する）。
 - `drafts/a{id}.json` の `figure_requests` に型H（レーダー）がある記事だけは、先に `note-quant`（モード: レーダーの点数化、記事id）を起動し、`quant/radar_a{id}.json` ができてからその記事の `note-viz` を起動する（ほかの記事の図は待たずに進める）。
 - **同じメッセージで** `note-quant`（モード: 統計チェック）を1体だけ起動し、全記事の下書きの数字の使い方を確かめさせる → `$WORK/review/quant.md`（図と並行なので待ち時間は増えない。失敗・時間切れならファイルなしで先へ進む）。
-- **同じメッセージで** `note-tech`（モード: 技術チェック）を1体だけ起動し、全記事の下書きの技術の説明と、型F（技術の仕組みの図解）の依頼の中身を確かめさせる → `$WORK/review/tech.md`（失敗・時間切れならファイルなしで先へ進む）。
-- 視覚化担当が終わったら、**すぐに目玉の図の1回目を Codex に出す**（統計・技術のチェックを待たない。`run_in_background` で実行し、終わりの通知を待つ）:
+- **同じメッセージで** `note-tech`（モード: 技術チェック）を1体だけ起動し、全記事の下書きの技術の説明と、型V（技術の仕組みの図）の依頼の中身を確かめさせる → `$WORK/review/tech.md`（失敗・時間切れならファイルなしで先へ進む）。
+- 視覚化担当が終わったら、**型X の依頼文（`figs/codex/*/brief.md`）があるときだけ**、すぐに1回目を Codex に出す（無ければ下の `figreq`・`fig_run.sh` は飛ばす。部品の描き直しと同時に出さない。統計・技術のチェックを待たない。`run_in_background` で実行し、終わりの通知を待つ）:
 
 ```bash
 D=$(TZ=Asia/Tokyo date +%F)
@@ -110,7 +125,7 @@ bash manga_pipeline/fig_run.sh $WORK/figs/codex $WORK/figs/codex/req.json 1745
   - 1回5枚まで（残りは次の回に回る）。1枚4〜5分なので、5枚で20分ほどかかる。描いている間にフェーズ6・7（文章のレビューと差戻し）を進める。
   - 終了コード 4（Codex の再ログインが必要）なら、その日は型Xをすべて代わりの図（`fallback`）にする。漫画も同じ理由で見送りになる。
   - 終了コード 5（このセッションで `gh` が使えない）なら、`actions_list` で manga_render.yml に順番待ち（queued）の run が無いことを確かめ、`D0=$(TZ=Asia/Tokyo date +%FT%T+09:00)` を控えてから `actions_run_trigger`（workflow `manga_render.yml`、ref `main`、inputs `{"request": <req.json の中身そのまま>}`）で出し、`FIG_DISPATCHED=1 FIG_T0=$D0 bash manga_pipeline/fig_run.sh ...`（引数は同じ）で待機と取り出しだけ行う。
-- 統計・技術のチェックも終わったら仮ビルド（型Xはまだ `src` が無いので代わりの図が入る）:
+- 統計・技術のチェックも終わったら仮ビルド（型V は採用した回の画像が入る。型Xはまだ `src` が無いので代わりの図が入る）:
 
 ```bash
 .venv/bin/python -m note_pipeline.assemble --work $WORK --out $WORK/day.json
@@ -119,7 +134,7 @@ bash manga_pipeline/fig_run.sh $WORK/figs/codex $WORK/figs/codex/req.json 1745
 
 ## フェーズ6: レビュー
 
-- `note-pm`（モード: レビュー、n=1）。17:20 を過ぎていたら「差戻し不可（時間切れ）」と伝える。目玉の図がまだ描画中なら「型Xの図は描画中。6・6c は代わりの図と `brief.md` で判断し、図の直しは note-viz 宛てに書くこと（図の確認のときに反映する）」と伝える。
+- `note-pm`（モード: レビュー、n=1）。17:20 を過ぎていたら「差戻し不可（時間切れ）」と伝える。「型V の図の直しは note-viz 宛てに書くこと（フェーズ7a で反映する）」と伝える。型X がまだ描画中なら「型Xの図は描画中。6・6c は代わりの図と `brief.md` で判断し、図の直しは note-viz 宛てに書くこと（図の確認のときに反映する）」と伝える。
 - `review/quant.md` があれば「統計担当の指摘も読むこと」と伝える。
 
 ## フェーズ7: 差戻し（1回まで、並列）
@@ -127,7 +142,10 @@ bash manga_pipeline/fig_run.sh $WORK/figs/codex $WORK/figs/codex/req.json 1745
 - `verdict.json` が `revise` の記事について、`r1.md` で指名された担当（証券アナリスト／視覚化）を記事ごとに起動。図の差戻しは視覚化の後に `figs` で描き直し済みであること。
 - 続けて `note-pm`（モード: 最終精査）。
 
-## フェーズ7a: 目玉の図の仕上げ（Codex の回が戻るたび。17:45 で打ち切り）
+## フェーズ7a: 主役の図の仕上げ（17:45 で打ち切り）
+
+- **型V**: PM の `review/r*.md` か技術担当の `review/tech.md` に型V の図への指摘がある記事だけ、`note-viz`（モード: 図の確認、記事id）を並列で起動し、「型V の指摘を反映して次の回を描き、良くなれば `src` を差し替えること。17:35 までに返答」と伝える。指摘が無ければ起動しない。部品の絵そのものの直し（構造の誤り）は、この時間からは Codex に出さない（その部品を指さない・案を図形だけにする・fallback のどれかで直す）。
+- 以下は型X（Codex）を出した日だけ。
 
 - `fig_run.sh` が終わったら、型Xのある記事ごとに `note-viz`（モード: 図の確認、記事id）を並列で起動する。PM の `review/r*.md` と技術担当の `review/tech.md` に図の指摘があれば「それも `fix.md` に入れること」と伝える。
 - `fix.md` ができた図があれば、上の `figreq` → `fig_run.sh` をもう一度（描き直し。1枚あたり最初の1回を含めて3回まで）。**新しい回は 17:30 までに出す**（それより後は出さず、最後の回を採用するか代わりの図にする）。
@@ -156,7 +174,7 @@ bash manga_pipeline/fig_run.sh $WORK/figs/codex $WORK/figs/codex/req.json 1745
   - `action: list, scope: files` で見た公開済みの画像のうち、`img_manifest.json` の `referenced` に**ない**ものだけ `null` で消す（14日を過ぎた日の画像）。`referenced` にある画像は消さない。
 - PushNotification:
   - 成功: `🐾 今日のnote <選ばれた本数>本ができました：①<タイトル> ②<タイトル> …`（選ばれた本数だけ）
-  - どの場合も、2行目に漫画の結果を1行入れる。3行目に目玉の図の結果を1行（例 `図：Codex 3枚（描き直し2枚）`／`図：Codex 2枚・代わりの図1枚（時間切れ）`）（例 `漫画：①に6コマ（描き直し1回・2コマ）`／`漫画：①に6コマ（描き直し2回・6コマ／重なり残り：3,4コマ）`（上限に来て警告が残ったまま採用したとき。`docs/manga/note-manga-phase.md` 手順5）／`漫画：見送り（時間切れ）`／`漫画：見送り（Codex の再ログインが必要。docs/manga/README.md）`）。
+  - どの場合も、2行目に漫画の結果を1行入れる。3行目に主役の図の結果を1行（例 `図：型V 3枚（①2枚・②1枚）`／`図：型V 2枚・代わりの図1枚（時間切れ）`／型X も出した日は `図：型V 2枚・Codex 1枚`）（例 `漫画：①に6コマ（描き直し1回・2コマ）`／`漫画：①に6コマ（描き直し2回・6コマ／重なり残り：3,4コマ）`（上限に来て警告が残ったまま採用したとき。`docs/manga/note-manga-phase.md` 手順5）／`漫画：見送り（時間切れ）`／`漫画：見送り（Codex の再ログインが必要。docs/manga/README.md）`）。
   - 本数不足: `🐾 今日のnote 2本ができました（1本は見送り）：①… ②…`
   - 全体失敗: `🐾 本日は失敗：<理由>`
 
@@ -166,8 +184,8 @@ bash manga_pipeline/fig_run.sh $WORK/figs/codex $WORK/figs/codex/req.json 1745
 
 - 作業ディレクトリ `WORK2=$WORK/paid`（`mkdir -p $WORK2/{inputs,research,deep,drafts,figs,review,out,quant}`）。`$WORK/inputs/*` と `$WORK/research/*.md` をコピーして使い回す（`digest.json` は不要）。
 - ネタ決定の代わりに `note-pm`（モード: 自由記述、長文）を起動し、`long` の候補（または自由記述）から `$WORK2/plan.json`（記事1本、`kind: "paid"`、`price`、`meta`、`facts_needed` を担当に割り振り）を作る。候補の `angle`・`facts_needed`・選ばれた `highlights`・`extra`、自由記述の `memo` を尊重する。平日の候補の見どころは3〜5点なので、7,000字に足りない分は PM が `facts_needed` に見どころ探しを足す（執筆側で見どころを足す）。
-- 深掘り（並列）→ 執筆（週末モード）→ 図5〜6枚（うち目玉の図＝型X 3〜4枚）と統計チェック（並行、`$WORK2/review/quant.md`）→ レビュー（差戻し1回まで。時間がなければ「差戻し不可」）→ 納品。
-- 目玉の図はフェーズ5・7a と同じ手順で、作業フォルダ `$WORK2/figs/codex`、`--slot long`、打ち切り `2000`、1枚あたり4回まで、新しい回は 19:45 までに出す。冒頭マンガ（8コマ）と朝マンガ（20:05〜）と Codex の列を共用するので、順番待ちの run があるときは出さない（`fig_run.sh` が自動で待つ）。
+- 深掘り（並列）→ 執筆（週末モード）と図の案（並行。フェーズ4と同じく note-viz の図の案 → PM の図の案選び → 部品を Codex に: `--dir $WORK2/figs/codex`、`--slot long`、`--picks $WORK2/figs/visual/picks.json`、打ち切り `1915`、部品の描き直しは1つにつき2回まで・19:00 までに出す）→ 図5〜6枚（うち型V 2〜3枚。部品が戻ってから note-viz を起動し、「締切 19:25」と伝える）と統計チェック（並行、`$WORK2/review/quant.md`）→ レビュー（差戻し1回まで。時間がなければ「差戻し不可」）→ 納品。
+- 型V は note-viz が組み上げる（1枚5回まで）。PM の指摘があればフェーズ7a と同じく note-viz（図の確認）で直す（19:45 まで）。型X の依頼文があるときだけ、フェーズ5・7a と同じ手順で Codex に出す: 作業フォルダ `$WORK2/figs/codex`、`--slot long`、打ち切り `2000`、1枚あたり4回まで、新しい回は 19:45 までに出す。冒頭マンガ（8コマ）と朝マンガ（20:05〜）と Codex の列を共用するので、順番待ちの run があるときは出さない（`fig_run.sh` が自動で待つ）。
 - **冒頭マンガ（8コマ）を付ける**：最終精査の後、`docs/manga/note-manga-phase.md` の手順で、`$WORK2/manga/a{id}/` を作業場所に、`"slot": "long"`・打ち切り **20:20**・描き直し2回・PM の `revise` なしで作る。
   朝マンガ（20:05 開始）の描画と重なることがあるので、順番待ちになることがある（手順4の `CHECK` のとおりに待つ・出し直す）。20:20 までに組版が終わらなければ漫画なしで納品する。
   組版の `warnings` は、20:00 を過ぎるか回数を使い切るまでは残したまま採用しない。上限に来たら最後の組版を採用して、通知に重なりの残ったコマを書く（`docs/manga/note-manga-phase.md` 手順5）。

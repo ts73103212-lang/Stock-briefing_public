@@ -194,3 +194,34 @@ def test_render_fig_code_job_encrypts_bundle(tmp_path):
     assert Image.open(opened / "p1.png").size == (1920, 1080)
     assert (opened / "fig.py").read_text().strip() == "print('draw')"
     assert "SECRET LABEL" in (opened / "codex.log").read_text()
+
+
+def test_render_fig_part_job_generates_and_encrypts(tmp_path):
+    key = tmp_path / "priv.pem"
+    pub = tmp_path / "pub.pem"
+    subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(key)],
+                   check=True, capture_output=True)
+    subprocess.run(["openssl", "pkey", "-in", str(key), "-pubout", "-out", str(pub)], check=True, capture_output=True)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    codex = bindir / "codex"
+    codex.write_text(STUB_OK)
+    codex.chmod(codex.stat().st_mode | stat.S_IEXEC)
+    home = tmp_path / "codex_home"
+    home.mkdir()
+    jf = tmp_path / "jobs.json"
+    jf.write_text(json.dumps([{"n": 1, "prompt": "cutaway", "refs": [], "out": "p1.png", "aspect": "fig",
+                               "mode": "part", "pubkey": pub.read_text()}]))
+    out = tmp_path / "out"
+    env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", CODEX_HOME=str(home), PYTHON=sys.executable,
+               MANGA_DATE="2026-12-11", MANGA_RUN_ID="r1")
+    r = subprocess.run(["bash", str(RENDER), str(jf), str(out)], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert json.loads((out / "status.json").read_text())["panels"] == {"1": "ok"}
+    calls = (home / "calls.txt").read_text()
+    assert "image_generation" in calls and "read-only" in calls
+    opened = tmp_path / "opened"
+    subprocess.run(["bash", str(REPO / "manga_pipeline" / "fig_open.sh"), str(out / "p1.png"), str(key), str(opened)],
+                   check=True, capture_output=True)
+    from PIL import Image
+    assert Image.open(opened / "p1.png").size == (1536, 1024)               # 生成されたままの大きさ
