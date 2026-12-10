@@ -398,7 +398,7 @@ def test_low_board_is_lifted_above_the_floor():
 
 
 # --- セリフの中の強調（**…** は同じ大きさの色付きの太字。2026-12-10） ---
-from manga_pipeline.compose_note import EMPH_COLOR, MAX_EMPH_PER_PANEL, _segments  # noqa: E402
+from manga_pipeline.compose_note import FONT_SIZE, MAX_EMPH_PER_PANEL, PAD_Y, _segments  # noqa: E402
 
 
 def test_segments_split_emphasis():
@@ -424,15 +424,16 @@ def test_too_many_emphasized_parts_rejected(tmp_path):
         compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")
 
 
-def test_emphasis_is_drawn_in_color_at_the_same_size(tmp_path):
+def test_emphasis_is_bold_underlined_at_the_same_size(tmp_path):
     plain, _ = _one_bubble_panel(text="あいうえおかきくけこ")
     marked, _ = _one_bubble_panel(text="**あいうえおかきくけこ**")
     hp = _bubble_box(_layout(_validate(plain)[0], _Fonts()))
     hm = _bubble_box(_layout(_validate(marked)[0], _Fonts()))
     assert hm[3] - hm[1] == hp[3] - hp[1]                    # 高さ（＝文字の大きさ）は同じ
-    out = compose_note(marked, _panels(tmp_path / "p"), tmp_path / "out")[0]
-    want = tuple(int(EMPH_COLOR[i:i + 2], 16) for i in (1, 3, 5))
-    l, t, r, b = hm
-    with Image.open(out) as im:
-        px = [im.getpixel((x, y)) for x in range(l, r, 2) for y in range(t, b, 2)]
-    assert any(all(abs(a - w) < 40 for a, w in zip(c, want)) for c in px)
+    def underline_dark(script, box, d):
+        out = compose_note(script, _panels(d / "p"), d / "out")[0]
+        l, t, r, b = box
+        y = t + PAD_Y + FONT_SIZE + 8                        # 文字の下・行間の帯（下線が引かれる高さ）
+        with Image.open(out) as im:
+            return sum(max(im.getpixel((x, y))) < 80 for x in range(l + 40, r - 40, 4))
+    assert underline_dark(marked, hm, tmp_path / "m") > 3 * underline_dark(plain, hp, tmp_path / "n") + 10

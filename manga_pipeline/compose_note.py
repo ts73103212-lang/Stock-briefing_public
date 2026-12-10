@@ -13,7 +13,7 @@ script.json:
      "narration": {"text": "11月27日・東証", "x": 0.02, "y": 0.03}}, …]}
   - n は 1..N をちょうど1回ずつ（N は 4／6／8）。bubbles 1〜3 個、cards 0〜2 枚、narration は任意。
   - 吹き出しは1つ4行・1行18字まで、1コマ合計100字まで。ナレーション30字まで。絵文字は使えない。
-  - セリフの中で **…** で囲んだ部分は、同じ大きさの色付きの太字になる（要の数字の強調。1コマ2か所まで、行をまたがない）。
+  - セリフの中で **…** で囲んだ部分は、同じ大きさの黒の太字に下線を付けて描く（要の数字の強調。1コマ2か所まで、行をまたがない）。
     ** は字数に数えない。
   - 2026-12-10 から台本ではカードを使わない（数字はセリフで言う）。cards は古い台本の組み直し用に残してある。
   - 吹き出しの x は話者の横位置（尻尾はその方向を短く指す）、y は吹き出しの上端（省略時は前の吹き出しの下に積む）。
@@ -77,7 +77,9 @@ MAX_PANEL_CHARS = 100
 # セリフの中の強調（**…** で囲んだ部分を、同じ大きさの色付きの太字にする。2026-12-10 ユーザー判断）
 # カードをやめて数字はセリフで言うので、要の数字だけを目立たせる。文字は大きくしない（吹き出しが大きくなり人物に掛かるため）。
 EMPH = "**"
-EMPH_COLOR = "#1D4ED8"         # 青。話者の色（橙・ピンク・緑・灰）と重ならない
+EMPH_COLOR = "black"           # 色は付けない（赤・緑は記事の図で上昇・下落の意味を持つため。2026-12-10 ユーザー判断で青から変更）
+EMPH_UNDERLINE = 4             # 下線の太さ（px）
+EMPH_UNDERLINE_GAP = 3         # 文字の下端から下線までの間
 EMPH_STROKE = 1                # 同じ色の縁取りで太く見せる（2 だと画数の多い漢字がつぶれる）
 MAX_EMPH_PER_PANEL = 2
 
@@ -448,6 +450,9 @@ def _draw_bubble(d: ImageDraw.ImageDraw, box: Box, b: dict, f: _Fonts) -> None:
                 x += EMPH_STROKE
                 d.text((x, cy), text, font=f.bubble, fill=EMPH_COLOR, anchor="lm",
                        stroke_width=EMPH_STROKE, stroke_fill=EMPH_COLOR)
+                uy = cy + FONT_SIZE // 2 + EMPH_UNDERLINE_GAP      # 行間（LINE_SPACING）の中に引く
+                d.rectangle((x - EMPH_STROKE, uy, x + _w(f.bubble, text) + EMPH_STROKE, uy + EMPH_UNDERLINE - 1),
+                            fill=EMPH_COLOR)
                 x += _w(f.bubble, text) + EMPH_STROKE
             else:
                 d.text((x, cy), text, font=f.bubble, fill="black", anchor="lm")
