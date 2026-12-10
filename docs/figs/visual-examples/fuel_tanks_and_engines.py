@@ -5,14 +5,99 @@
 
   .venv/bin/python docs/figs/visual-examples/fuel_tanks_and_engines.py /tmp/out.png
 """
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from note_pipeline import visual as v  # noqa: E402
 
+NAVY, MID, GOLD, GOLDT = v.NAVY, v.MID, v.GOLD, v.GOLDT
+
 TITLE = "新機材は旧型機比で燃料15〜25%減"
 SUB = "旧型機を100としたときの燃料の目安と、A321neoのエンジン候補（概念図）"
+# ---- この記事のためだけに SVG で手描きしたエンジンの断面（2026-12-11 からは、こうした「物」の絵は
+# Codex の画像生成に部品として描かせ、v.image() で貼る。docs/figs/visual-figure-style.md）
+
+def _half(s):
+    """上半分の輪郭 (x, 半径 r) を SVG の (x, -r) に直す（M L C Q Z のみ）。"""
+    out, k = [], 0
+    for t in re.findall(r"[MLCQZ]|-?\d+\.?\d*", s):
+        if t.isalpha():
+            out.append(t)
+            k = 0
+        else:
+            v = float(t)
+            out.append(f"{-v if k % 2 else v:g}")
+            k += 1
+    return " ".join(out)
+
+
+def _interp(pts, x):
+    for (x0, r0), (x1, r1) in zip(pts, pts[1:]):
+        if x0 <= x <= x1:
+            return r0 + (r1 - r0) * (x - x0) / (x1 - x0) if x1 != x0 else r0
+    return pts[-1][1]
+
+
+def turbofan(uid, geared=False):
+    """ジェットエンジン（ターボファン）の断面。左→右に空気が流れる。局所座標で中心線 y=0、x は -52〜876、
+    上下 ±114。`<g transform="translate(X,Y) scale(s)">` で置く。geared=True で減速ギア（金の箱）を描く。
+    部品の位置（局所座標）: ファン x≈128 r≈62／減速ギア x≈173 r≈24／圧縮機 x 178〜330／燃焼室 x 356〜448／タービン x 468〜630。"""
+    case = [(170, 40), (345, 31), (352, 36), (450, 39), (460, 36), (650, 39), (730, 29)]
+    hub = [(170, 14), (345, 25), (352, 18), (450, 17), (460, 15), (650, 11), (730, 6)]
+    H_ = _half
+    half = [f'<path d="{H_("M 104 92 L 250 92 C 450 90 620 68 768 50 L 768 0 L 104 0 Z")}" fill="url(#{uid}duct)"/>']
+    core = "M 38 0 C 56 5 86 17 108 32 L 150 41 C 220 49 320 53 420 50 C 520 48 640 44 730 32 C 750 29 770 17 792 0 Z"
+    half.append(f'<path d="{H_(core)}" fill="url(#{uid}core)" stroke="{NAVY}" stroke-width="3" stroke-linejoin="round"/>')
+    half.append(f'<g clip-path="url(#{uid}clip)">')
+    up = " L".join(f"{x} {-r}" for x, r in case)
+    dn = " L".join(f"{x} {-r}" for x, r in reversed(hub))
+    half.append(f'<path d="M{up} L{dn} Z" fill="#fff" opacity=".92"/>')
+    for i in range(8):
+        x = 178 + i * 21
+        h, c = _interp(hub, x), _interp(case, x)
+        half.append(f'<path d="{H_(f"M {x} {h} L {x + 7} {h} L {x + 5.5} {c - 1} L {x + 1.5} {c - 1} Z")}" fill="{NAVY}"/>')
+        half.append(f'<path d="{H_(f"M {x + 12} {h + 3} L {x + 14.5} {h + 3} L {x + 14.5} {c} L {x + 12} {c} Z")}" fill="#8D99AA"/>')
+    half.append(f'<path d="{H_("M 356 18 L 448 17 L 448 39 L 356 36 Z")}" fill="url(#{uid}fire)"/>')
+    for x in (468, 490, 526, 550, 574, 598, 622):
+        h, c = _interp(hub, x), _interp(case, x)
+        half.append(f'<path d="{H_(f"M {x} {h} L {x + 7} {h} L {x + 6} {c - 1} L {x + 1} {c - 1} Z")}" fill="{NAVY}"/>')
+        half.append(f'<path d="{H_(f"M {x + 11} {h + 3} L {x + 13.5} {h + 3} L {x + 13.5} {c} L {x + 11} {c} Z")}" fill="#8D99AA"/>')
+    half.append('</g>')
+    half.append(f'<path d="{H_("M 100 0 L 100 32 C 106 39 144 42 150 40 L 150 0 Z")}" fill="{NAVY}"/>')
+    half.append(f'<path d="{H_("M 38 0 C 56 5 86 17 108 32 L 108 0 Z")}" fill="url(#{uid}spin)" stroke="{NAVY}" stroke-width="3" stroke-linejoin="round"/>')
+    half.append(f'<path d="{H_("M 118 35 L 132 35 L 154 88 L 139 90 Z")}" fill="#9DB8DD" opacity=".75"/>')
+    half.append(f'<path d="{H_("M 108 34 L 123 34 L 142 88 L 127 90 Z")}" fill="url(#{uid}blade)" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>')
+    nac = "M 34 98 C 50 114 110 114 250 111 C 450 108 620 84 768 60 L 768 48 C 620 68 450 90 250 92 L 62 90 C 46 90 36 93 34 98 Z"
+    half.append(f'<path d="{H_(nac)}" fill="url(#{uid}nac)" stroke="{NAVY}" stroke-width="3.5" stroke-linejoin="round"/>')
+    s = f'''<defs>
+  <linearGradient id="{uid}duct" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#EAF2FB"/><stop offset="1" stop-color="#C9DCF2"/></linearGradient>
+  <linearGradient id="{uid}core" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#C3CEDD"/><stop offset="1" stop-color="#E6ECF4"/></linearGradient>
+  <linearGradient id="{uid}nac" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#C8D1DD"/><stop offset=".55" stop-color="#F6F8FB"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient>
+  <linearGradient id="{uid}blade" x1="0" x2="1"><stop offset="0" stop-color="{NAVY}"/><stop offset="1" stop-color="{MID}"/></linearGradient>
+  <linearGradient id="{uid}fire" x1="0" x2="1"><stop offset="0" stop-color="#F7D77A"/><stop offset=".55" stop-color="#F59E2B"/><stop offset="1" stop-color="#E8702A"/></linearGradient>
+  <radialGradient id="{uid}spin" cx=".3" cy=".75" r=".9"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#B9C6D8"/></radialGradient>
+  <clipPath id="{uid}clip"><path d="{H_(core)}"/></clipPath>
+  <g id="{uid}half">{"".join(half)}</g>
+</defs>
+{v.ground_shadow(420, 136, 400, 11)}
+<use href="#{uid}half"/><use href="#{uid}half" transform="scale(1,-1)"/>
+<ellipse cx="402" cy="0" rx="52" ry="26" fill="#F59E2B" opacity=".35" filter="url(#blur6)"/>'''
+    if geared:
+        s += (f'<rect x="196" y="-4.5" width="456" height="9" rx="3" fill="{MID}" stroke="#fff" stroke-width="1.4"/>'
+              f'<rect x="146" y="-26" width="54" height="52" rx="10" fill="{GOLD}" stroke="{GOLDT}" stroke-width="3"/>' + v.gear(173, 0))
+    else:
+        s += f'<rect x="120" y="-4.5" width="532" height="9" rx="3" fill="{MID}" stroke="#fff" stroke-width="1.4"/>'
+    for r in (-70, -26, 26, 70):
+        s += v.arrow(-52, r, 22, r, v.AIR, 7)
+    for sg in (-1, 1):
+        s += v.arrow(214, sg * 68, 716, sg * 41, v.AIR, 8, curve=(400, sg * 66, 560, sg * 56))
+        s += v.arrow(790, sg * 40, 876, sg * 40, v.AIR, 8)
+    s += v.arrow(806, 0, 874, 0, v.HEAT, 8, "mkHeat")
+    return s
+
+
 SRC = "出典：JAL発表（2024年3月・7月）、国土交通省資料（JAL事業適応計画）、Flightglobal（エンジンは概念図）"
 
 
@@ -46,7 +131,7 @@ def engine_block(ox, cy, s, uid, geared, name, tag):
     X = lambda lx: ox + s * lx  # noqa: E731
     out = [v.T(X(-30), 686, name, 42, 700, v.NAVY)]
     out.append(v.pill(X(-30) + v.tw(name, 42) + 22, 686, tag, 28)[0])
-    out.append(f'<g transform="translate({ox},{cy}) scale({s})">{v.turbofan(uid, geared)}</g>')
+    out.append(f'<g transform="translate({ox},{cy}) scale({s})">{turbofan(uid, geared)}</g>')
     out.append(v.leader(X(128), cy - s * 62, X(128) + 10, 742, "ファン", anchor="end"))
     if geared:
         out.append(v.leader(X(173), cy - s * 24, X(173) - 8, 742, "減速ギア", anchor="start"))

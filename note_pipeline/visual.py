@@ -254,83 +254,120 @@ def leader(px, py, tx, ty, text, size=30, anchor="middle", color=NAVY):
             + f'<circle cx="{px:.1f}" cy="{py:.1f}" r="5.5" fill="#fff" stroke="{color}" stroke-width="3"/>')
 
 
-def _half(s):
-    """上半分の輪郭 (x, 半径 r) を SVG の (x, -r) に直す（M L C Q Z のみ）。"""
-    out, k = [], 0
-    for t in re.findall(r"[MLCQZ]|-?\d+\.?\d*", s):
-        if t.isalpha():
-            out.append(t)
-            k = 0
-        else:
-            v = float(t)
-            out.append(f"{-v if k % 2 else v:g}")
-            k += 1
-    return " ".join(out)
+def callout(px, py, tx, ty, text, size=30, color=NAVY, weight=700):
+    """横に置いた名前から、点 (px, py) へ折れ線で引き出す。tx > px なら名前は右（左寄せ）、tx < px なら左（右寄せ）。
+    線は名前の高さで水平に出て、点の手前で斜めに折れる。部品の絵（image）の中の点を指すのに使う。"""
+    right = tx >= px
+    ex = tx - 14 if right else tx + 14
+    kx = px + (ex - px) * 0.35
+    return (T(tx, ty, text, size, weight, color, "start" if right else "end")
+            + f'<path d="M{ex:.1f} {ty:.1f} L{kx:.1f} {ty:.1f} L{px:.1f} {py:.1f}" fill="none" stroke="{color}" '
+              f'stroke-width="2.5" stroke-linejoin="round"/>'
+            + f'<circle cx="{px:.1f}" cy="{py:.1f}" r="5.5" fill="#fff" stroke="{color}" stroke-width="3"/>')
 
 
-def _interp(pts, x):
-    for (x0, r0), (x1, r1) in zip(pts, pts[1:]):
-        if x0 <= x <= x1:
-            return r0 + (r1 - r0) * (x - x0) / (x1 - x0) if x1 != x0 else r0
-    return pts[-1][1]
+# ---------------------------------------------------------------- Codex の部品（画像生成の絵）を貼る
+
+def cutout(src: str | Path, dst: str | Path, tol: int = 22, pad: int = 16) -> tuple[int, int]:
+    """Codex が描いた部品の絵（無地の背景）の背景を透明にし、物の周りだけに切り詰めて PNG で保存する。
+
+    背景＝縁から続いている、縁の色に近い画素（物の中の白い部分は残る）。返り値は保存した絵の (幅, 高さ)。"""
+    import numpy as np
+    from PIL import Image, ImageFilter
+
+    im = Image.open(src).convert("RGB")
+    a = np.asarray(im).astype(np.int16)
+    border = np.concatenate([a[0], a[-1], a[:, 0], a[:, -1]])
+    bg = np.median(border, axis=0)
+    near = np.abs(a - bg).max(axis=2) <= tol
+    # 縁から続く背景だけを選ぶ（1/4 に縮めて塗りつぶし、元の大きさに戻す）
+    k = 4
+    small = near[::k, ::k]
+    hs, ws = small.shape
+    seen = np.zeros_like(small)
+    stack = [(y, x) for y in range(hs) for x in (0, ws - 1) if small[y, x]]
+    stack += [(y, x) for x in range(ws) for y in (0, hs - 1) if small[y, x]]
+    while stack:
+        y, x = stack.pop()
+        if seen[y, x] or not small[y, x]:
+            continue
+        seen[y, x] = True
+        for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+            if 0 <= yy < hs and 0 <= xx < ws and not seen[yy, xx] and small[yy, xx]:
+                stack.append((yy, xx))
+    region = np.kron(seen, np.ones((k, k), dtype=bool))[: a.shape[0], : a.shape[1]]
+    bgmask = region & near
+    alpha = Image.fromarray(np.where(bgmask, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
+    out = im.convert("RGBA")
+    out.putalpha(alpha)
+    ys, xs = np.nonzero(~bgmask)
+    if len(xs):
+        box = (max(0, xs.min() - pad), max(0, ys.min() - pad), min(im.width, xs.max() + pad + 1),
+               min(im.height, ys.max() + pad + 1))
+        out = out.crop(box)
+    Path(dst).parent.mkdir(parents=True, exist_ok=True)
+    out.save(dst, "PNG")
+    return out.size
 
 
-def turbofan(uid, geared=False):
-    """ジェットエンジン（ターボファン）の断面。左→右に空気が流れる。局所座標で中心線 y=0、x は -52〜876、
-    上下 ±114。`<g transform="translate(X,Y) scale(s)">` で置く。geared=True で減速ギア（金の箱）を描く。
-    部品の位置（局所座標）: ファン x≈128 r≈62／減速ギア x≈173 r≈24／圧縮機 x 178〜330／燃焼室 x 356〜448／タービン x 468〜630。"""
-    case = [(170, 40), (345, 31), (352, 36), (450, 39), (460, 36), (650, 39), (730, 29)]
-    hub = [(170, 14), (345, 25), (352, 18), (450, 17), (460, 15), (650, 11), (730, 6)]
-    H_ = _half
-    half = [f'<path d="{H_("M 104 92 L 250 92 C 450 90 620 68 768 50 L 768 0 L 104 0 Z")}" fill="url(#{uid}duct)"/>']
-    core = "M 38 0 C 56 5 86 17 108 32 L 150 41 C 220 49 320 53 420 50 C 520 48 640 44 730 32 C 750 29 770 17 792 0 Z"
-    half.append(f'<path d="{H_(core)}" fill="url(#{uid}core)" stroke="{NAVY}" stroke-width="3" stroke-linejoin="round"/>')
-    half.append(f'<g clip-path="url(#{uid}clip)">')
-    up = " L".join(f"{x} {-r}" for x, r in case)
-    dn = " L".join(f"{x} {-r}" for x, r in reversed(hub))
-    half.append(f'<path d="M{up} L{dn} Z" fill="#fff" opacity=".92"/>')
-    for i in range(8):
-        x = 178 + i * 21
-        h, c = _interp(hub, x), _interp(case, x)
-        half.append(f'<path d="{H_(f"M {x} {h} L {x + 7} {h} L {x + 5.5} {c - 1} L {x + 1.5} {c - 1} Z")}" fill="{NAVY}"/>')
-        half.append(f'<path d="{H_(f"M {x + 12} {h + 3} L {x + 14.5} {h + 3} L {x + 14.5} {c} L {x + 12} {c} Z")}" fill="#8D99AA"/>')
-    half.append(f'<path d="{H_("M 356 18 L 448 17 L 448 39 L 356 36 Z")}" fill="url(#{uid}fire)"/>')
-    for x in (468, 490, 526, 550, 574, 598, 622):
-        h, c = _interp(hub, x), _interp(case, x)
-        half.append(f'<path d="{H_(f"M {x} {h} L {x + 7} {h} L {x + 6} {c - 1} L {x + 1} {c - 1} Z")}" fill="{NAVY}"/>')
-        half.append(f'<path d="{H_(f"M {x + 11} {h + 3} L {x + 13.5} {h + 3} L {x + 13.5} {c} L {x + 11} {c} Z")}" fill="#8D99AA"/>')
-    half.append('</g>')
-    half.append(f'<path d="{H_("M 100 0 L 100 32 C 106 39 144 42 150 40 L 150 0 Z")}" fill="{NAVY}"/>')
-    half.append(f'<path d="{H_("M 38 0 C 56 5 86 17 108 32 L 108 0 Z")}" fill="url(#{uid}spin)" stroke="{NAVY}" stroke-width="3" stroke-linejoin="round"/>')
-    half.append(f'<path d="{H_("M 118 35 L 132 35 L 154 88 L 139 90 Z")}" fill="#9DB8DD" opacity=".75"/>')
-    half.append(f'<path d="{H_("M 108 34 L 123 34 L 142 88 L 127 90 Z")}" fill="url(#{uid}blade)" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>')
-    nac = "M 34 98 C 50 114 110 114 250 111 C 450 108 620 84 768 60 L 768 48 C 620 68 450 90 250 92 L 62 90 C 46 90 36 93 34 98 Z"
-    half.append(f'<path d="{H_(nac)}" fill="url(#{uid}nac)" stroke="{NAVY}" stroke-width="3.5" stroke-linejoin="round"/>')
-    s = f'''<defs>
-  <linearGradient id="{uid}duct" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#EAF2FB"/><stop offset="1" stop-color="#C9DCF2"/></linearGradient>
-  <linearGradient id="{uid}core" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#C3CEDD"/><stop offset="1" stop-color="#E6ECF4"/></linearGradient>
-  <linearGradient id="{uid}nac" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#C8D1DD"/><stop offset=".55" stop-color="#F6F8FB"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient>
-  <linearGradient id="{uid}blade" x1="0" x2="1"><stop offset="0" stop-color="{NAVY}"/><stop offset="1" stop-color="{MID}"/></linearGradient>
-  <linearGradient id="{uid}fire" x1="0" x2="1"><stop offset="0" stop-color="#F7D77A"/><stop offset=".55" stop-color="#F59E2B"/><stop offset="1" stop-color="#E8702A"/></linearGradient>
-  <radialGradient id="{uid}spin" cx=".3" cy=".75" r=".9"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#B9C6D8"/></radialGradient>
-  <clipPath id="{uid}clip"><path d="{H_(core)}"/></clipPath>
-  <g id="{uid}half">{"".join(half)}</g>
-</defs>
-{ground_shadow(420, 136, 400, 11)}
-<use href="#{uid}half"/><use href="#{uid}half" transform="scale(1,-1)"/>
-<ellipse cx="402" cy="0" rx="52" ry="26" fill="#F59E2B" opacity=".35" filter="url(#blur6)"/>'''
-    if geared:
-        s += (f'<rect x="196" y="-4.5" width="456" height="9" rx="3" fill="{MID}" stroke="#fff" stroke-width="1.4"/>'
-              f'<rect x="146" y="-26" width="54" height="52" rx="10" fill="{GOLD}" stroke="{GOLDT}" stroke-width="3"/>' + gear(173, 0))
-    else:
-        s += f'<rect x="120" y="-4.5" width="532" height="9" rx="3" fill="{MID}" stroke="#fff" stroke-width="1.4"/>'
-    for r in (-70, -26, 26, 70):
-        s += arrow(-52, r, 22, r, AIR, 7)
-    for sg in (-1, 1):
-        s += arrow(214, sg * 68, 716, sg * 41, AIR, 8, curve=(400, sg * 66, 560, sg * 56))
-        s += arrow(790, sg * 40, 876, sg * 40, AIR, 8)
-    s += arrow(806, 0, 874, 0, HEAT, 8, "mkHeat")
-    return s
+def grid_preview(src: str | Path, dst: str | Path, step: int = 100) -> str:
+    """部品の絵に、画素の座標の目盛り（step ごと）を重ねた確認用の絵を作る。
+    これを見て、引き出し線を当てる点（例：ファンの先端）を絵の画素の座標で読み取り、Placed.at() で図の座標に直す。"""
+    from PIL import Image, ImageDraw
+
+    im = Image.open(src).convert("RGBA")
+    bgc = Image.new("RGBA", im.size, (250, 248, 243, 255))
+    bgc.alpha_composite(im)
+    d = ImageDraw.Draw(bgc)
+    for x in range(0, im.width, step):
+        d.line([(x, 0), (x, im.height)], fill=(220, 38, 38, 140), width=1)
+        d.text((x + 3, 3), str(x), fill=(220, 38, 38, 255))
+    for y in range(0, im.height, step):
+        d.line([(0, y), (im.width, y)], fill=(220, 38, 38, 140), width=1)
+        d.text((3, y + 3), str(y), fill=(220, 38, 38, 255))
+    bgc.convert("RGB").save(dst, "PNG")
+    return str(dst)
+
+
+class Placed:
+    """図に置いた部品の絵。.svg を本文に足し、.at(px, py) で絵の画素の座標を図の座標に直す。"""
+
+    def __init__(self, svg: str, x: float, y: float, scale: float, size: tuple[int, int]):
+        self.svg, self.x, self.y, self.scale, self.size = svg, x, y, scale, size
+
+    def at(self, px: float, py: float) -> tuple[float, float]:
+        return self.x + px * self.scale, self.y + py * self.scale
+
+    @property
+    def box(self) -> tuple[float, float, float, float]:
+        """図の上での (左, 上, 右, 下)。"""
+        return self.x, self.y, self.x + self.size[0] * self.scale, self.y + self.size[1] * self.scale
+
+
+def image(src: str | Path, x: float, y: float, w: float | None = None, h: float | None = None,
+          anchor: str = "start", shadow: bool = False) -> Placed:
+    """部品の絵（cutout した PNG）を図に貼る。幅 w か高さ h の片方（両方なら収まる方）で大きさを決め、縦横比は保つ。
+    anchor="middle" なら x は絵の中心。絵は HTML に埋め込む（data URI）ので、HTML だけで描き直せる。
+    shadow=True で足元に薄い影を敷く。"""
+    import base64
+    from PIL import Image
+
+    data = Path(src).read_bytes()
+    with Image.open(src) as im:
+        size = im.size
+    scales = [s for s in ((w / size[0]) if w else None, (h / size[1]) if h else None) if s]
+    if not scales:
+        raise ValueError("image(): w か h を指定する")
+    s = min(scales)
+    dw, dh = size[0] * s, size[1] * s
+    if anchor == "middle":
+        x -= dw / 2
+    uri = "data:image/png;base64," + base64.b64encode(data).decode()
+    svg = ""
+    if shadow:
+        svg += ground_shadow(x + dw / 2, y + dh * 0.97, dw * 0.42, max(8, dh * 0.035))
+    svg += f'<image href="{uri}" x="{x:.1f}" y="{y:.1f}" width="{dw:.1f}" height="{dh:.1f}"/>'
+    return Placed(svg, x, y, s, size)
 
 
 # ---------------------------------------------------------------- 描画と自己チェック

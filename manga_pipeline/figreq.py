@@ -5,12 +5,16 @@
     a1_f2/brief.md   視覚化担当が書いた依頼文（必須）
     a1_f2/fix.md     描き直しの指示（あれば。次の回で送る）
     a1_f2/r1/        描いた結果（fig_run.sh が置く: p.png, fig.py, codex.log, 送った fix.md）
+    a1_f1b_p1/part.md  型V の図の部品（記事1・図①・案b・部品1）。画像生成で描く文字のない絵の依頼文
+                       （docs/figs/visual-figure-style.md）。案が選ばれたものだけ送る（--picks）
 
 送るもの:
 - まだ1回も描いていない図 → brief.md をそのまま
 - fix.md がある図 → 最後の回の fig.py と fix.md から「描き直し」の依頼文を作る
+- 部品 → part.md（描き直しは part.md に fix.md の直す点を足す）。--picks の picks.json（{"a1_f1": "b"}）で
+  選ばれた案の部品か、--only で名指しした部品だけ
 
-CLI: python -m manga_pipeline.figreq --dir $WORK/figs/codex --date 2026-12-09 --slot d --out req.json
+CLI: python -m manga_pipeline.figreq --dir $WORK/figs/codex --date 2026-12-09 --slot d --out req.json [--picks picks.json]
      → req.json と map.json（{"1": "a1_f2", ...}）を書く。送るものが無ければ終了コード 3。
 """
 from __future__ import annotations
@@ -25,6 +29,7 @@ from .request import FIG_MAX_PROMPT, FIG_RUN_IDS, load_request
 
 MAX_PANELS = 5          # 1回の依頼で描く図の数（1枚4〜5分。ワークフローの 40 分に収める）
 _ITEM = re.compile(r"a[0-9a-z]{1,4}_f\d{1,2}")
+_PART = re.compile(r"(a[0-9a-z]{1,4}_f\d{1,2})([a-c])_p\d")
 _ROUND = re.compile(r"r(\d)")
 
 REVISION = """REVISION of a figure you drew earlier. Below is the script `fig.py` you wrote last time (it already
@@ -41,6 +46,14 @@ Previous fig.py:
 ```
 """
 
+PART_REVISION = """{brief}
+
+# Corrections
+
+This part was drawn once before and had these problems. Draw it again from scratch and fix them:
+{fix}
+"""
+
 
 def rounds(item: Path) -> list[int]:
     """描き終えた回の番号（r1→1）を昇順で。"""
@@ -48,19 +61,35 @@ def rounds(item: Path) -> list[int]:
                   and (p / "p.png").exists())
 
 
-def pending(root: Path) -> list[tuple[str, str]]:
-    """送る図の (名前, 依頼文) を名前順で。"""
+def pending(root: Path, picks: dict | None = None, only: list[str] | None = None) -> list[tuple[str, str, str]]:
+    """送る図の (名前, 依頼文, 種類 "code"|"part") を名前順で。部品は選ばれた案のもの（picks）か only で名指ししたものだけ。"""
     out = []
-    for item in sorted(p for p in Path(root).iterdir() if p.is_dir() and _ITEM.fullmatch(p.name)):
+    for item in sorted(p for p in Path(root).iterdir() if p.is_dir()):
         done = rounds(item)
         fix = item / "fix.md"
+        has_fix = fix.exists() and fix.read_text(encoding="utf-8").strip()
+        if m := _PART.fullmatch(item.name):
+            chosen = (picks or {}).get(m.group(1)) == m.group(2) or item.name in (only or [])
+            brief = item / "part.md"
+            if not chosen or not brief.exists():
+                continue
+            text = brief.read_text(encoding="utf-8").strip()
+            if not done:
+                out.append((item.name, text, "part"))
+            elif has_fix:
+                out.append((item.name, PART_REVISION.format(brief=text, fix=fix.read_text(encoding="utf-8").strip()),
+                            "part"))
+            continue
+        if not _ITEM.fullmatch(item.name):
+            continue
         if not done:
             brief = item / "brief.md"
             if brief.exists():
-                out.append((item.name, brief.read_text(encoding="utf-8").strip()))
-        elif fix.exists() and fix.read_text(encoding="utf-8").strip():
+                out.append((item.name, brief.read_text(encoding="utf-8").strip(), "code"))
+        elif has_fix:
             code = (item / f"r{done[-1]}" / "fig.py").read_text(encoding="utf-8")
-            out.append((item.name, REVISION.format(fix=fix.read_text(encoding="utf-8").strip(), code=code)))
+            out.append((item.name, REVISION.format(fix=fix.read_text(encoding="utf-8").strip(), code=code), "code"))
+    out.sort(key=lambda x: x[2] != "part")   # 部品を先に（型V の組み立てが待っている）
     return out
 
 
@@ -87,20 +116,22 @@ def ensure_key(root: Path) -> str:
     return pub.read_text()
 
 
-def build(root: Path, date: str, slot: str, only: list[str] | None = None) -> tuple[dict, dict]:
-    items = [(name, text) for name, text in pending(root) if not only or name in only]
+def build(root: Path, date: str, slot: str, only: list[str] | None = None,
+          picks: dict | None = None) -> tuple[dict, dict]:
+    items = [(name, text, kind) for name, text, kind in pending(root, picks, only) if not only or name in only]
     if not items:
-        raise LookupError("送る図がありません（brief.md が無いか、描き直しの fix.md がありません）")
+        raise LookupError("送る図がありません（brief.md・選ばれた案の part.md が無いか、描き直しの fix.md がありません）")
     if len(items) > MAX_PANELS:
         items = items[:MAX_PANELS]   # 残りは次の回で送る（返答に出す）
-    for name, text in items:
+    for name, text, _ in items:
         if len(text) > FIG_MAX_PROMPT:
             raise ValueError(f"{name}: 依頼文が {len(text)} 字（上限 {FIG_MAX_PROMPT}）。データや説明を削ってください")
     req = {"date": date, "run_id": next_run_id(root), "track": "fig", "aspect": "fig", "slot": slot,
            "pubkey": ensure_key(root),
-           "panels": [{"n": n, "prompt": text} for n, (_, text) in enumerate(items, 1)]}
+           "panels": [{"n": n, "prompt": text, **({"kind": "part"} if kind == "part" else {})}
+                      for n, (_, text, kind) in enumerate(items, 1)]}
     load_request(json.dumps(req))   # ワークフローと同じ検証
-    return req, {str(n): name for n, (name, _) in enumerate(items, 1)}
+    return req, {str(n): name for n, (name, _, _) in enumerate(items, 1)}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -109,16 +140,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--date", required=True)
     ap.add_argument("--slot", required=True, help="置き場所（日次 d、日次の長文 long、週末の有料 paid）")
     ap.add_argument("--only", help="この図だけ送る（カンマ区切り。例 a1_f2,a2_f1）")
+    ap.add_argument("--picks", type=Path, help="選ばれた案（picks.json、{\"a1_f1\": \"b\"}）。その案の部品を送る")
     ap.add_argument("--out", required=True, type=Path)
     a = ap.parse_args(argv)
+    only = a.only.split(",") if a.only else None
+    picks = json.loads(a.picks.read_text(encoding="utf-8")) if a.picks and a.picks.exists() else None
     try:
-        req, mp = build(a.dir, a.date, a.slot, a.only.split(",") if a.only else None)
+        req, mp = build(a.dir, a.date, a.slot, only, picks)
     except LookupError as e:
         print(e)
         return 3
     a.out.write_text(json.dumps(req, ensure_ascii=False), encoding="utf-8")
     a.out.with_name("map.json").write_text(json.dumps(mp, ensure_ascii=False), encoding="utf-8")
-    left = [n for n, _ in pending(a.dir) if n not in mp.values() and (not a.only or n in a.only.split(","))]
+    left = [n for n, _, _ in pending(a.dir, picks, only) if n not in mp.values() and (not only or n in only)]
     print(f"{req['run_id']}: " + ", ".join(f"{k}={v}" for k, v in mp.items())
           + (f"（次の回に回す: {', '.join(left)}）" if left else ""))
     return 0

@@ -39,12 +39,16 @@ ArtifactData で `<WEEKEND_PICKER_URL>` を読む（今日 = JST の実行日）
 ## フェーズ2: 深掘り（並列）
 
 - plan.json の `assignee` に入っている担当をすべて並列起動。全員に「**選ばれた見どころ（`highlights`）のうち自分の担当分野のものの裏取りと肉付けから始めること。`extra` も調べること**」と伝える。出力は `deep/paid_market.md`（相場分析）、`deep/paid_jp.md`（日本株）、`deep/paid_us.md`（米国株）、`deep/paid_<コード>.md`（個別株分析）。
-- **同じメッセージで** `note-tech`（モード: 会社と技術の解説）を起動し、記事で取り上げる銘柄（日本株・米国株の深掘りなら主役の1社を厚く、ほかは関連銘柄）の会社と技術の解説を書かせる → `deep/tech_paid.md`（編集ルール 4a。図にできる仕組みがあれば型V（断面図・分解図）の中身の案も）。
+- **同じメッセージで** `note-tech`（モード: 会社と技術の解説）を起動し、記事で取り上げる銘柄（日本株・米国株の深掘りなら主役の1社を厚く、ほかは関連銘柄）の会社と技術の解説を書かせる → `deep/tech_paid.md`（編集ルール 4a。型V の材料になる「図の種」を3〜4個、必ず）。
 - **米国株の深掘り**（`genre: "米国株の深掘り"`）は、`note-us-equity` に `deep/paid_us.md` として株価（Yahoo!ファイナンスの時系列ページ、`{ティッカー}`）・業績（報道で出典を確認できたもの）・同業比較・日本の関連銘柄への波及を任せる。SEC の資料はこの環境では取れない（編集ルール 2a）。
 
-## フェーズ3: 執筆 → 図
+## フェーズ3: 執筆と図の案 → 部品 → 図
 
-- `note-securities-analyst`（記事id、週末モード: `deep/paid_*.md` をすべて使う。「`plan.json` の `highlights` は全部本文に入れ、`extra` も反映すること」と伝える）→ `note-viz`（モード: 図の設計。図5〜6枚。うちグラフ4枚以上、**形で見せる主役の図（型V）2〜3枚を自分で描いて採用まで済ませる**（`docs/figs/visual-figure-style.md`。ユーザーの意図: 図は文字で説明せず視覚でうったえる。説明は本文で）。型X（Codex）は任意で1枚まで。`figure_requests` に型H があれば、先に `note-quant`（モード: レーダーの点数化）で `quant/radar_a{id}.json` を作る）→ `figs/a{id}_header.json` があり `prompt` が空でないか確認（なければ note-viz を再起動。ないと納品ページに画像生成AI用プロンプト欄が出ず、ビルドも警告する）→ 仮ビルド（`--mode paid`、`--prev-page` は付けない）。
+- `note-securities-analyst`（記事id、週末モード: `deep/paid_*.md` をすべて使う。「`plan.json` の `highlights` は全部本文に入れ、`extra` も反映すること。型V の図は `figs/visual/picks.json` があれば選ばれた案に合わせること」と伝える）。
+- **同じメッセージで** `note-viz`（モード: 図の案）。「型V 2〜3枚の図ごとに見せ方の違う2〜3案と、Codex の部品が要る案の `part.md` を書くこと。絵は描かない」と伝える（`docs/figs/visual-figure-style.md`。2026-12-10 ユーザー指示：毎回、記事に合わせた見せ方を提案し、断面図・解剖図・3D の絵は Codex に部品として描かせ、レイアウトは視覚化担当が考える）。
+- 図の案が返ったら `note-pm`（モード: 図の案選び）→ `figs/visual/picks.json`。すぐに選ばれた案の部品を Codex に出す（`run_in_background`）:
+  `.venv/bin/python -m manga_pipeline.figreq --dir $WORK/figs/codex --date $D --slot paid --picks $WORK/figs/visual/picks.json --out $WORK/figs/codex/req.json` → `bash manga_pipeline/fig_run.sh $WORK/figs/codex $WORK/figs/codex/req.json 2359`（終了コード 3＝送る部品が無いなら飛ばす）
+- 執筆と部品が終わったら → `note-viz`（モード: 図の設計。図5〜6枚。うちグラフ4枚以上、**形で見せる主役の図（型V）2〜3枚を、選ばれた案で、部品の絵を貼って組み、採用まで済ませる**（ユーザーの意図: 図は文字で説明せず視覚でうったえる。説明は本文で）。部品の描き直し（`fix.md`）を頼まれたら、`figreq --picks` → `fig_run.sh` をもう一度（部品1つにつき3回まで）。型X（Codex）は任意で1枚まで。`figure_requests` に型H があれば、先に `note-quant`（モード: レーダーの点数化）で `quant/radar_a{id}.json` を作る）→ `figs/a{id}_header.json` があり `prompt` が空でないか確認（なければ note-viz を再起動。ないと納品ページに画像生成AI用プロンプト欄が出ず、ビルドも警告する）→ 仮ビルド（`--mode paid`、`--prev-page` は付けない）。
 - 図と**同じメッセージで** `note-quant`（モード: 統計チェック）を起動し、下書きの数字の使い方を確かめさせる → `$WORK/review/quant.md`（失敗・時間切れならファイルなしで先へ進む）。
 - 同じく図と**同じメッセージで** `note-tech`（モード: 技術チェック）を起動し、技術の説明と型V の仕組みの図の中身を確かめさせる → `$WORK/review/tech.md`（失敗・時間切れならファイルなしで先へ進む）。
 
@@ -54,7 +58,7 @@ ArtifactData で `<WEEKEND_PICKER_URL>` を読む（今日 = JST の実行日）
 
 ## フェーズ3a: 主役の図の作り込み（週末は時間に余裕があるので、納得いくまで）
 
-- **型V**: 仕組みの図（断面図・分解図）ができたら `note-tech`（モード: 技術チェック）にも画像を見せ、部品・つながりの誤りを `review/tech.md` に書かせる。指摘やレビューの直しは `note-viz`（モード: 図の確認）で反映する（1枚5回まで）。
+- **型V**: 仕組みの図（断面図・分解図）ができたら `note-tech`（モード: 技術チェック）にも画像と部品の絵を見せ、部品・つながりの誤りを `review/tech.md` に書かせる。指摘やレビューの直しは `note-viz`（モード: 図の確認）で反映する（1枚5回まで）。部品の絵の直しは `fix.md` → `figreq --picks` → `fig_run.sh`（部品1つにつき3回まで）。
 - 以下は型X（Codex）を出したときだけ。
 
 - 回が戻るたびに `note-viz`（モード: 図の確認）→ `fix.md` があれば `figreq` → `fig_run.sh` を繰り返す。1枚あたり最初の1回を含めて**5回まで**。

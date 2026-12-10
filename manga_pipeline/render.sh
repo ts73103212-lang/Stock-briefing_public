@@ -23,6 +23,7 @@
 #   公開リポジトリなので、出力（PNG・fig.py・Codex のログ）は tar にまとめ、依頼の公開鍵で暗号化して
 #   <outdir>/p{n}.png という名前で置く（中身は PNG ではなく暗号化した tar。ワークフローが p*.png を公開するため）。
 #   ログには Codex の出力を出さない（図の文字やデータを公開ログに残さない）。
+# 図の部品（job の mode が "part"）: 型V の図に貼る文字のない絵を画像生成で描かせ、同じく暗号化して置く。
 #
 # 秘密情報を出さないため、コマンドのトレース（xtrace）は使わない。ログイン情報（auth.json）の中身にも触れない。
 set -euo pipefail
@@ -117,6 +118,12 @@ PY
     echo "$n failed" >> "$RESULTS"
     return
   fi
+  encrypt_bundle "$n" "$out_name" "$jd" "$log"
+}
+
+# 出力（p{n}.png・fig.py・Codex のログ）を tar にまとめ、依頼の公開鍵で暗号化して $OUT/<out_name> に置く
+encrypt_bundle() {  # encrypt_bundle <n> <out_name> <作業フォルダ> <log>
+  local n=$1 out_name=$2 jd=$3 log=$4
   local b="$WORK/bundle_$n"
   mkdir -p "$b"
   cp "$jd/p$n.png" "$b/"
@@ -130,6 +137,59 @@ PY
   rm -f "$WORK/key_$n" "$WORK/plain_$n.tar"
   tar -cf "$OUT/$out_name" -C "$WORK" "bundle_$n.key.enc" "bundle_$n.data.enc"
   echo "$n ok" >> "$RESULTS"
+}
+
+# 図の部品: 文字のない絵（断面図・分解図・3D の物）を画像生成で1枚描かせる。大きさは生成されたまま（切り抜かない）。
+# 型V の図に視覚化担当が貼り込む（docs/figs/visual-figure-style.md）。出力は作図コードと同じく暗号化する。
+render_part_job() {  # render_part_job <index> <n> <out_name>
+  local i=$1 n=$2 out_name=$3
+  local jd="$WORK/fig_$n" log="$WORK/codex_$n.log"
+  if [ $(( $(date +%s) - START_ALL )) -ge "$FIG_BUDGET" ]; then
+    echo "part $n: skipped (time budget used up; send it again in the next run)" >&2
+    echo "$n failed" >> "$RESULTS"
+    return
+  fi
+  mkdir -p "$jd"
+  {
+    echo "Generate exactly ONE image with the built-in image generation tool."
+    echo "Do not run shell commands and do not write any files; just generate the image."
+    echo
+    job_field "$i" prompt
+  } > "$WORK/prompt_$n.txt"
+  job_field "$i" pubkey > "$WORK/pub_$n.pem"
+  local marker="$WORK/marker_$n"
+  touch "$marker"
+  echo "::group::part $n"
+  set +e
+  timeout "$PANEL_TIMEOUT" codex exec --skip-git-repo-check --enable image_generation \
+    -s read-only -C "$jd" --color never < "$WORK/prompt_$n.txt" > "$log" 2>&1
+  local rc=$?
+  set -e
+  echo "codex exited $rc (log is kept in the encrypted bundle only)"
+  echo "::endgroup::"
+  if [ "$rc" -ne 0 ]; then
+    if is_login_error "$log"; then
+      echo "part $n: login error -> auth=expired" >&2
+      auth=expired
+    fi
+    echo "$n failed" >> "$RESULTS"
+    return
+  fi
+  local newest
+  newest=$(find "$GEN" -type f -name '*.png' -newer "$marker" -printf '%T@ %p\n' 2>/dev/null \
+           | sort -n | tail -n 1 | cut -d' ' -f2-)
+  if [ -z "$newest" ] || ! "$PY" - "$newest" "$jd/p$n.png" <<'PY'
+import sys
+from PIL import Image
+with Image.open(sys.argv[1]) as im:
+    im.convert("RGB").save(sys.argv[2], "PNG")
+PY
+  then
+    echo "part $n: no readable generated image" >&2
+    echo "$n failed" >> "$RESULTS"
+    return
+  fi
+  encrypt_bundle "$n" "$out_name" "$jd" "$log"
 }
 
 FONT_REGULAR="" FONT_BOLD=""
@@ -150,6 +210,10 @@ for ((i = 0; i < count; i++)); do
   fi
   if [ "$mode" = code ]; then
     render_code_job "$i" "$n" "$out_name"
+    continue
+  fi
+  if [ "$mode" = part ]; then
+    render_part_job "$i" "$n" "$out_name"
     continue
   fi
 

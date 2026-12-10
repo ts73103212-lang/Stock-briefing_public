@@ -26,6 +26,9 @@ RUN_IDS = {"r1", "r2", "r3", "r4"}  # 初回＋描き直し最大3回（2026-12-
 # 記事の図（track "fig"）: Codex が作図コードを書いて PNG にする（docs/figs/README.md）。
 # 図の依頼文はデータと注記を含むので長く、描き直しも多めに許す。出力は依頼の公開鍵で暗号化して置く。
 FIG_MAX_PROMPT = 12000
+# 図の部品（kind "part"）: 型V の図に貼る、文字のない絵（断面図・分解図・3D の物）を画像生成で描く（docs/figs/visual-figure-style.md）
+FIG_KINDS = {"code", "part"}
+PART_COMMON_FILE = "docs/figs/codex-part-style.md"
 FIG_RUN_IDS = {f"r{i}" for i in range(1, 10)}
 _PUBKEY = re.compile(r"-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]+-----END PUBLIC KEY-----\n?")
 MAX_SETTING = 300
@@ -90,6 +93,8 @@ def load_request(text: str) -> dict:
         if track == "fig":
             if p.setdefault("refs", []):
                 raise ValueError(f"panel {n}: fig requests take no refs")
+            if p.setdefault("kind", "code") not in FIG_KINDS:
+                raise ValueError(f"panel {n}: kind must be one of {sorted(FIG_KINDS)}")
             continue
         refs = p.get("refs")
         if (not isinstance(refs, list) or (not refs and track != "sheet")
@@ -122,6 +127,12 @@ def build_jobs(req: dict, repo: Path) -> list[dict]:
                 raise FileNotFoundError(path)
             refs.append(str(path))
         if req.get("track") == "fig":
+            if p.get("kind", "code") == "part":
+                part_common = (repo / PART_COMMON_FILE).read_text(encoding="utf-8").strip()
+                jobs.append({"n": p["n"], "prompt": f"{part_common}\n\n# Part brief\n\n{p['prompt'].strip()}",
+                             "refs": [], "out": f"p{p['n']}.png", "aspect": aspect, "mode": "part",
+                             "pubkey": req["pubkey"]})
+                continue
             jobs.append({"n": p["n"], "prompt": f"{common}\n\n# Figure brief\n\n{p['prompt'].strip()}",
                          "refs": [], "out": f"p{p['n']}.png", "aspect": aspect, "mode": "code",
                          "pubkey": req["pubkey"]})

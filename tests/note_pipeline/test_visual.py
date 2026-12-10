@@ -29,7 +29,28 @@ def test_parts_are_proportional():
     w2 = v.waffle(0, 0, 75, 10)
     assert w2.count('url(#hNavy)') == 10 and w2.count('stroke-dasharray="6 5"') == 15
     assert v.iso_bar(0, 100, 50, 40).count("<path") == 2
-    assert 'id="e1half"' in v.turbofan("e1", True) and v.turbofan("e2", False).count(v.GOLD) == 0
+    assert not hasattr(v, "turbofan")      # 物の絵は Codex の部品で描く（手本のエンジンは見本のファイルの中だけ）
+
+
+def test_cutout_and_image_place_codex_part(tmp_path):
+    from PIL import Image, ImageDraw
+    src = tmp_path / "part.png"
+    im = Image.new("RGB", (600, 400), (250, 248, 243))
+    d = ImageDraw.Draw(im)
+    d.rectangle([200, 100, 399, 299], fill=(30, 58, 95))
+    d.rectangle([280, 180, 319, 219], fill=(250, 248, 243))      # 物の中の白い部分（透明にしない）
+    im.save(src)
+    size = v.cutout(src, tmp_path / "cut.png", pad=10)
+    assert size == (220, 220)
+    cut = Image.open(tmp_path / "cut.png")
+    assert cut.mode == "RGBA" and cut.getpixel((2, 2))[3] == 0 and cut.getpixel((110, 110))[3] == 255
+    part = v.image(tmp_path / "cut.png", 960, 300, h=440, anchor="middle")
+    assert part.scale == 2 and part.box == (740, 300, 1180, 740)
+    assert part.at(110, 110) == (960, 520)
+    assert part.svg.startswith('<image href="data:image/png;base64,')
+    assert v.grid_preview(tmp_path / "cut.png", tmp_path / "grid.png") and (tmp_path / "grid.png").exists()
+    c = v.callout(500, 400, 700, 300, "ファン")
+    assert 'text-anchor="start"' in c and "M686.0 300.0" in c
 
 
 def test_type_v_uses_src_like_type_x(tmp_path):

@@ -3,10 +3,27 @@
   .venv/bin/python docs/figs/visual-examples/parts_sampler.py /tmp/parts.png
 """
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from note_pipeline import visual as v  # noqa: E402
+
+
+def fake_part(path: Path) -> Path:
+    """Codex の部品の代わり（見本用）：無地の背景に立体の円柱を描いた絵。本番は画像生成の絵が来る。"""
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (1200, 800), (250, 248, 243))
+    d = ImageDraw.Draw(im)
+    for i in range(500):                         # 左から右へ明るくなる胴
+        c = int(60 + 120 * (1 - abs(i - 180) / 320))
+        d.line([(350 + i, 230), (350 + i, 590)], fill=(30, 58 + c // 3, 95 + c // 2))
+    d.ellipse([350, 540, 850, 640], fill=(30, 58, 95))
+    d.ellipse([350, 180, 850, 280], fill=(214, 226, 240), outline=(30, 58, 95), width=6)
+    d.rectangle([560, 140, 640, 230], fill=(212, 160, 23))       # 端子（強調する部品）
+    d.ellipse([560, 120, 640, 160], fill=(248, 220, 133))
+    im.save(path)
+    return path
 
 
 def build() -> str:
@@ -25,8 +42,15 @@ def build() -> str:
     b.append(v.waffle(1300, 262, 72, 8, tile=26, gap=5))
     b.append(v.waffle(1640, 262, 60, 0, tile=17, gap=3, color="up"))
     b.append(v.card(60, 612, 1060, 410))
-    b.append(v.T(90, 650, "turbofan（断面）／ arrow ／ leader", 30, 700, v.NAVY))
-    b.append(f'<g transform="translate(140,840) scale(0.95)">{v.turbofan("t1", True)}</g>')
+    b.append(v.T(90, 650, "Codex の部品を貼る：cutout → image → callout", 30, 700, v.NAVY))
+    tmp = Path(tempfile.mkdtemp())
+    v.cutout(fake_part(tmp / "part.png"), tmp / "part_cut.png")
+    part = v.image(tmp / "part_cut.png", 330, 690, h=300, anchor="middle", shadow=True)
+    b.append(part.svg)
+    tx, ty = part.at(266, 60)                     # 端子（切り詰めた絵の画素の座標。grid_preview で読む）
+    b.append(v.callout(tx, ty, 640, 720, "端子（強調）", color=v.GOLDT))
+    bx, by = part.at(500, 300)                    # 胴の右
+    b.append(v.callout(bx, by, 640, 880, "電池の胴"))
     b.append(v.card(1140, 612, 720, 410))
     b.append(v.T(1170, 650, "pill ／ spin_icon ／ gear ／ arrow", 30, 700, v.NAVY))
     b.append(v.pill(1180, 720, "約15%減", 40)[0])
