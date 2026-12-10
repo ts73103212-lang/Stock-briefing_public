@@ -10,7 +10,8 @@
 - 見どころ下調べ（`highlights-plan.md`）: 各候補に `highlights`（出典付きの見どころ。平日3〜5点、週末5〜10点）を書き足し、ユーザーがページのチェックボックスで入れるものを選び、「これも入れて」を書く。`picks` に `highlights`・`extra` として保存され、執筆チームは選ばれた見どころの裏取りと肉付けから始める
 - 見どころの視点分担（2026-11-19〜、平日）: 数字・需給（note-jp-equity）／歴史・アノマリー（note-market-analyst）／海外・マクロ（note-us-equity）／統計（note-quant）／技術（note-tech、2026-11-22〜）の5体が、PM の `highlight_plan` で割り当てられた項目だけを調べる。各候補に「数字＋歴史か比較＋意外か反対」をそろえ、`python -m note_pipeline.highlights --work WORK --cap 8 --min-points 5 --min-keep 5` で検査・並べ替えして8点まで。見どころ5点未満の候補は PM の順位の低いものから外す（最低5本は残す）。note-quant は16:15の日次タスクで統計チェック（`review/quant.md`）も行う。
 - 平日の流れ: 11:47 候補7本（相場・市場・話題など3＋個別銘柄4。見どころ5点未満は外れて5〜7本）＋見どころ → 16:15 までにユーザーが「通常1〜3本・長文（有料）1本まで・自由記述1枠」と見どころを選ぶ → 16:15 選ばれた分だけ書く（通常は18:10まで、長文は20:30までに通知。どちらも冒頭マンガ付き。選ばれなければお休み）
-- 目玉の図（型X、2026-12-10〜）: 各記事に1枚以上、Codex が作図コードで描く図を入れる。手順 `docs/figs/README.md`
+- 形で見せる主役の図（型V、2026-12-11〜）: 日次は1記事1〜2枚、長文・有料は2〜3枚。視覚化担当が `note_pipeline/visual.py` で SVG を描く（立体・断面図・100マスなど。文字は名前と数字だけ）。手順 `docs/figs/visual-figure-style.md`
+- 型X（Codex の作図、2026-12-10〜。2026-12-11 から任意）: 型V で描けない点の多いデータの図だけ。手順 `docs/figs/README.md`
 - 役割定義: `.claude/agents/note-*.md`（PM・相場分析・日本株・米国株・個別株分析・証券アナリスト・視覚化）
 - 全員が読む編集ルール: `editorial-rules.md`
 
@@ -83,7 +84,7 @@ python3 -m venv .venv && .venv/bin/python -m pip install -r requirements-note.tx
 
 共通キー: `title`（結論を一言で）, `subtitle`, `source`, 任意 `web_search: true`（出典に「Web検索値」）, 任意 `alt`
 
-**グラフ＝A・B・E・G・H・I、文字中心の図＝C・D・F**（`charts.GRAPH_TYPES` / `charts.TEXT_TYPES`）。型X はデータを描くものはグラフ、構造図・断面図は技術の図解として数える。記事に入れる比率は `editorial-rules.md` の 8。
+**グラフ＝A・B・E・G・H・I、文字中心の図＝C・D・F**（`charts.GRAPH_TYPES` / `charts.TEXT_TYPES`）。型V・型X はグラフとして数える。型F は 2026-12-11 から使わない（仕組みの図解は型V）。記事に入れる比率は `editorial-rules.md` の 8。
 
 | 型 | 用途 | キー |
 |---|---|---|
@@ -96,7 +97,8 @@ python3 -m venv .venv && .venv/bin/python -m pip install -r requirements-note.tx
 | G | 折れ線の比較（2〜4本）。右端に最後の値のラベル、イベントの縦線 | `dates`(ISO), `series: [{label, values}]`（欠損は null、1本目が主役で太線）, 任意 `normalize: true`（起点＝100にそろえる。ラベルは起点からの騰落率）, `annotations: [{date, text}]`（2つまで）, `unit`（指数化しないときの単位）, `hlines` |
 | H | レーダーチャート（2〜3銘柄 × 5〜6項目、0〜100点） | `axes: [{label, raw?}]`（`raw` は点数の元になった実際の値。項目名の下に小さく出る）, `series: [{label, scores}]`, 任意 `note`（右下の注記） |
 | I | 縦棒（時系列・カテゴリ）。正負で緑・赤、強調1本はゴールド、値ラベル付き | `labels`, `values`（欠損は null）, `highlight`(ゴールドにする1本のラベル), 任意 `unit`（既定 "%"）, `decimals`, `signed`, `color_by_sign`（false で全部ネイビー。売上など正の値だけの推移向け）, `hlines`（平均線など） |
-| X | **目玉の図（Codex が作図）**。型A〜I にない形（ドットプロット・ヘアチャート・断面図など）。視覚化担当が依頼文を書き、進行役が Codex に出す（`docs/figs/README.md`） | `src`（採用した PNG の絶対パス。1920×1080 にそろえて使う。タイトル等は画像の中）, `fallback`（間に合わなかったときの型A〜I の spec）, `title`, `alt` |
+| V | **形で見せる主役の図（視覚化担当が SVG で描く）**。立体のタンク・100マス・立体の柱・断面図・分解図・流れ。文字は名前と数字だけ（`docs/figs/visual-figure-style.md`、部品は `note_pipeline/visual.py`） | `src`（`visual.render` の PNG の絶対パス）, `fallback`（描けなかったときの型A〜I の spec）, `title`, `alt` |
+| X | **Codex の作図（任意）**。型A〜I にない形（ドットプロット・ヘアチャート・断面図など）。視覚化担当が依頼文を書き、進行役が Codex に出す（`docs/figs/README.md`） | `src`（採用した PNG の絶対パス。1920×1080 にそろえて使う。タイトル等は画像の中）, `fallback`（間に合わなかったときの型A〜I の spec）, `title`, `alt` |
 
 ### 型A の追加オプション
 

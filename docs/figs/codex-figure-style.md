@@ -41,4 +41,5 @@ or "fill in" data. If the brief marks something as uncertain, draw it the way th
 - Minimal chart junk: no 3D, no shadows on data, no heavy borders; thin light gridlines only where
   they help reading values. Direct labels next to the data instead of legends whenever possible.
 - No logos, no characters, no emoji. No buy/sell wording.
+- Keep words to a minimum: names and numbers only. No explanatory sentences, no "point" boxes, no scattered notes (at most one short caveat line). The article text does the explaining; the figure must work as a picture.
 - Japanese text is written horizontally. Use full-width Japanese punctuation as in the brief.
