@@ -398,7 +398,8 @@ def test_low_board_is_lifted_above_the_floor():
 
 
 # --- セリフの中の強調（**…** は同じ大きさの色付きの太字。2026-12-10） ---
-from manga_pipeline.compose_note import FONT_SIZE, MAX_EMPH_PER_PANEL, PAD_Y, _segments  # noqa: E402
+from manga_pipeline.compose_note import (EMPH_UNDERLINE, EMPH_UNDERLINE_GAP, FONT_SIZE,  # noqa: E402
+                                         MAX_EMPH_PER_PANEL, PAD_Y, _segments)
 
 
 def test_segments_split_emphasis():
@@ -433,7 +434,7 @@ def test_emphasis_is_bold_underlined_at_the_same_size(tmp_path):
     def underline_dark(script, box, d):
         out = compose_note(script, _panels(d / "p"), d / "out")[0]
         l, t, r, b = box
-        y = t + PAD_Y + FONT_SIZE + 8                        # 文字の下・行間の帯（下線が引かれる高さ）
+        y = t + PAD_Y + FONT_SIZE + EMPH_UNDERLINE_GAP + EMPH_UNDERLINE // 2   # 下線が引かれる高さ
         with Image.open(out) as im:
             return sum(max(im.getpixel((x, y))) < 80 for x in range(l + 40, r - 40, 4))
     assert underline_dark(marked, hm, tmp_path / "m") > 3 * underline_dark(plain, hp, tmp_path / "n") + 10
