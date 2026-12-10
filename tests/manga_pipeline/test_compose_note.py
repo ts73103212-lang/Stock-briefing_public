@@ -395,3 +395,44 @@ def test_low_board_is_lifted_above_the_floor():
     p["cards"][0].update(y=0.62)                           # そのままだと板の下端が 0.9 近くまで下がる
     (_, _, _, b), = [box for kind, box, _ in _layout(_validate(s)[1], _Fonts()) if kind == "board"]
     assert b <= round(BOARD_MAX_BOTTOM * PANEL_H)
+
+
+# --- セリフの中の強調（**…** は同じ大きさの色付きの太字。2026-12-10） ---
+from manga_pipeline.compose_note import EMPH_COLOR, MAX_EMPH_PER_PANEL, _segments  # noqa: E402
+
+
+def test_segments_split_emphasis():
+    assert _segments("燃料は**15〜25%減**だ") == [("燃料は", False), ("15〜25%減", True), ("だ", False)]
+    assert _segments("ふつうの行") == [("ふつうの行", False)]
+
+
+@pytest.mark.parametrize("text", ["**閉じていない", "空の****強調"])
+def test_bad_emphasis_rejected(tmp_path, text):
+    s, p = _one_bubble_panel(text=text)
+    with pytest.raises(ValueError, match="panel 1"):
+        compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")
+
+
+def test_emphasis_markers_do_not_count_as_characters(tmp_path):
+    s, p = _one_bubble_panel(text="**" + "あ" * 18 + "**")    # 表示は18字ちょうど
+    assert len(compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")) == 3
+
+
+def test_too_many_emphasized_parts_rejected(tmp_path):
+    s, p = _one_bubble_panel(text="\n".join(f"**{k}**" for k in range(MAX_EMPH_PER_PANEL + 1)))
+    with pytest.raises(ValueError, match="emphasized"):
+        compose_note(s, _panels(tmp_path / "p"), tmp_path / "out")
+
+
+def test_emphasis_is_drawn_in_color_at_the_same_size(tmp_path):
+    plain, _ = _one_bubble_panel(text="あいうえおかきくけこ")
+    marked, _ = _one_bubble_panel(text="**あいうえおかきくけこ**")
+    hp = _bubble_box(_layout(_validate(plain)[0], _Fonts()))
+    hm = _bubble_box(_layout(_validate(marked)[0], _Fonts()))
+    assert hm[3] - hm[1] == hp[3] - hp[1]                    # 高さ（＝文字の大きさ）は同じ
+    out = compose_note(marked, _panels(tmp_path / "p"), tmp_path / "out")[0]
+    want = tuple(int(EMPH_COLOR[i:i + 2], 16) for i in (1, 3, 5))
+    l, t, r, b = hm
+    with Image.open(out) as im:
+        px = [im.getpixel((x, y)) for x in range(l, r, 2) for y in range(t, b, 2)]
+    assert any(all(abs(a - w) < 40 for a, w in zip(c, want)) for c in px)

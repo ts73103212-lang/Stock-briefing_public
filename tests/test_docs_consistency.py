@@ -98,9 +98,13 @@ def test_no_cutesy_sentence_endings():
         assert "〜ワン" not in t and "ワン？" not in t and "…にゃ" not in t, rel
 
 
-def test_scene_prompts_leave_plain_background_for_cards():
+def test_note_manga_uses_spoken_numbers_not_cards():
+    # 2026-12-10 ユーザー判断：カードは使わず数字はセリフで言い、要の数字だけ **…** で色付きの太字にする。
+    # カードの場所を空けさせる指示が背景の途切れを生んでいたので、その指示も書かない。
     t = _t(".claude/agents/note-manga.md")
-    assert "plain empty board" not in t and "白板はプログラムが描く" in t
+    assert "数字カードは使わない" in t and "`**…**`" in t and "何もない場所を空けさせる指示は書かない" in t
+    assert "the right third of the panel is plain empty wall" not in t
+    assert "`**…**`" in _t("docs/manga/note-manga-phase.md")
 
 
 def test_common_prompts_state_relative_heights():
@@ -111,7 +115,7 @@ def test_common_prompts_state_relative_heights():
 
 def test_manga_docs_cover_setting_board_styles_and_warnings():
     m = _t(".claude/agents/note-manga.md")
-    assert '"setting"' in m and '"black"' in m and '"monitor"' in m
+    assert '"setting"' in m
     ph = _t("docs/manga/note-manga-phase.md")
     assert "warnings" in ph and "r4" in ph
     assert '"setting"' in _t("docs/manga/evening-task-prompt.md")

@@ -13,6 +13,9 @@ script.json:
      "narration": {"text": "11月27日・東証", "x": 0.02, "y": 0.03}}, …]}
   - n は 1..N をちょうど1回ずつ（N は 4／6／8）。bubbles 1〜3 個、cards 0〜2 枚、narration は任意。
   - 吹き出しは1つ4行・1行18字まで、1コマ合計100字まで。ナレーション30字まで。絵文字は使えない。
+  - セリフの中で **…** で囲んだ部分は、同じ大きさの色付きの太字になる（要の数字の強調。1コマ2か所まで、行をまたがない）。
+    ** は字数に数えない。
+  - 2026-12-10 から台本ではカードを使わない（数字はセリフで言う）。cards は古い台本の組み直し用に残してある。
   - 吹き出しの x は話者の横位置（尻尾はその方向を短く指す）、y は吹き出しの上端（省略時は前の吹き出しの下に積む）。
     吹き出しの枠と塗りは話者ごとに色分けする（BUBBLE_STYLES。先生は橙・ミライはピンク・ダイスケは緑・クロは濃い灰色）。
     カード・ナレーションの x・y は左上。どれも 0〜1（コマの幅・高さに対する割合）。
@@ -71,7 +74,14 @@ MAX_LINES, MAX_CHARS = 4, 18          # note のコマは大きいので朝マ�
 MAX_BUBBLES = 3
 MAX_PANEL_CHARS = 100
 
-# 数字カード（図の型 D に合わせる）
+# セリフの中の強調（**…** で囲んだ部分を、同じ大きさの色付きの太字にする。2026-12-10 ユーザー判断）
+# カードをやめて数字はセリフで言うので、要の数字だけを目立たせる。文字は大きくしない（吹き出しが大きくなり人物に掛かるため）。
+EMPH = "**"
+EMPH_COLOR = "#1D4ED8"         # 青。話者の色（橙・ピンク・緑・灰）と重ならない
+EMPH_STROKE = 1                # 同じ色の縁取りで太く見せる（2 だと画数の多い漢字がつぶれる）
+MAX_EMPH_PER_PANEL = 2
+
+# 数字カード（図の型 D に合わせる。2026-12-10 から台本では使わない。古い台本の組み直し用に残す）
 MAX_CARDS = 2
 CARD_LABEL, CARD_VALUE, CARD_SUB = 40, 84, 36   # value は 100→84（板を小さくして床まで下げない。2026-12-07）
 CARD_PAD = 32
@@ -135,6 +145,27 @@ def _plain(text, what: str) -> None:
         raise ValueError(f"{what} must not contain emoji: {text!r}")
 
 
+def _strip_emph(text):
+    """強調の印 ** を外した、実際に表示される文字（字数の数え方・旧名の確認に使う）。"""
+    return text.replace(EMPH, "") if isinstance(text, str) else text
+
+
+def _segments(line: str) -> list[tuple[str, bool]]:
+    """1行を [(文字, 強調か)] に分ける。** の数は行ごとに偶数（強調は行をまたがない）。"""
+    parts = line.split(EMPH)
+    if len(parts) % 2 == 0:
+        raise ValueError(f"unbalanced {EMPH} in line: {line!r}")
+    if any(not parts[i] for i in range(1, len(parts), 2)):
+        raise ValueError(f"empty {EMPH}{EMPH} in line: {line!r}")
+    return [(t, i % 2 == 1) for i, t in enumerate(parts) if t]
+
+
+def _bubble_lines(text: str) -> list[list[tuple[str, bool]]]:
+    """吹き出しのセリフを、字数の決まりを確かめたうえで行ごとの [(文字, 強調か)] にする。"""
+    wrap_lines(_strip_emph(text), MAX_LINES, MAX_CHARS)          # 字数・行数は ** を除いて数える
+    return [_segments(line) for line in text.split("\n")]
+
+
 def _num(v, what: str) -> float:
     if not isinstance(v, (int, float)) or isinstance(v, bool) or not 0 <= v <= 1:
         raise ValueError(f"{what} must be 0..1: {v!r}")
@@ -157,7 +188,7 @@ def _validate(script: dict) -> list[dict]:
         bubbles = p.get("bubbles")
         if not isinstance(bubbles, list) or not 1 <= len(bubbles) <= MAX_BUBBLES:
             raise ValueError(f"panel {n}: bubbles must have 1..{MAX_BUBBLES} items")
-        total = 0
+        total = emph = 0
         for b in bubbles:
             if not isinstance(b, dict):
                 raise ValueError(f"panel {n}: each bubble must be an object")
@@ -167,9 +198,18 @@ def _validate(script: dict) -> list[dict]:
             _num(b.get("x"), f"panel {n}: bubble x")
             if "y" in b:
                 _num(b["y"], f"panel {n}: bubble y")
-            total += sum(len(line) for line in wrap_lines(b.get("text"), MAX_LINES, MAX_CHARS))
-            for msg in old_name_problems(b.get("text")):
+            if not isinstance(b.get("text"), str):
+                raise ValueError(f"panel {n}: bubble text must be a string")
+            try:
+                segs = _bubble_lines(b["text"])
+            except ValueError as e:
+                raise ValueError(f"panel {n}: {e}") from None
+            total += sum(len(t) for line in segs for t, _ in line)
+            emph += sum(em for line in segs for _, em in line)
+            for msg in old_name_problems(_strip_emph(b["text"])):
                 raise ValueError(f"panel {n}: {msg}")
+        if emph > MAX_EMPH_PER_PANEL:
+            raise ValueError(f"panel {n}: {emph} emphasized parts > {MAX_EMPH_PER_PANEL}")
         if total > MAX_PANEL_CHARS:
             raise ValueError(f"panel {n}: {total} chars > {MAX_PANEL_CHARS}")
         cards = p.get("cards", [])
@@ -213,6 +253,11 @@ class _Fonts:
 
 def _w(font: ImageFont.FreeTypeFont, text: str) -> int:
     return round(font.getlength(text))
+
+
+def _line_w(font: ImageFont.FreeTypeFont, segs: list[tuple[str, bool]]) -> int:
+    """強調を含む1行の幅（強調は縁取りのぶん左右に広がる）。"""
+    return sum(_w(font, t) + (EMPH_STROKE * 2 if em else 0) for t, em in segs)
 
 
 def _busy_map(img: Image.Image) -> np.ndarray:
@@ -286,8 +331,8 @@ def _layout(panel: dict, f: _Fonts, busy: np.ndarray | None = None) -> list[tupl
     items: list[tuple[str, Box, dict]] = []
     top = round(DEFAULT_Y * PANEL_H)
     for b in panel["bubbles"]:
-        lines = wrap_lines(b["text"], MAX_LINES, MAX_CHARS)
-        w = max(_w(f.bubble, line) for line in lines) + PAD_X * 2
+        lines = _bubble_lines(b["text"])
+        w = max(_line_w(f.bubble, line) for line in lines) + PAD_X * 2
         h = FONT_SIZE * len(lines) + LINE_SPACING * (len(lines) - 1) + PAD_Y * 2
         if "y" in b:
             top = round(b["y"] * PANEL_H)
@@ -395,9 +440,18 @@ def _draw_bubble(d: ImageDraw.ImageDraw, box: Box, b: dict, f: _Fonts) -> None:
               fill=st["fill"], outline=st["outline"], width=BORDER)
     d.rounded_rectangle(box, radius=RADIUS, fill=st["fill"], outline=st["outline"], width=BORDER)
     d.rectangle((base_c - TAIL_HALF + BORDER, btm - BORDER - 1, base_c + TAIL_HALF - BORDER, btm), fill=st["fill"])
-    for i, line in enumerate(wrap_lines(b["text"], MAX_LINES, MAX_CHARS)):
+    for i, segs in enumerate(_bubble_lines(b["text"])):
         cy = t + PAD_Y + i * (FONT_SIZE + LINE_SPACING) + FONT_SIZE // 2
-        d.text((l + PAD_X, cy), line, font=f.bubble, fill="black", anchor="lm")
+        x = l + PAD_X
+        for text, em in segs:
+            if em:
+                x += EMPH_STROKE
+                d.text((x, cy), text, font=f.bubble, fill=EMPH_COLOR, anchor="lm",
+                       stroke_width=EMPH_STROKE, stroke_fill=EMPH_COLOR)
+                x += _w(f.bubble, text) + EMPH_STROKE
+            else:
+                d.text((x, cy), text, font=f.bubble, fill="black", anchor="lm")
+                x += _w(f.bubble, text)
 
 
 def _draw_card(d: ImageDraw.ImageDraw, box: Box, c: dict, f: _Fonts) -> None:
