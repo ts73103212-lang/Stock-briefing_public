@@ -41,7 +41,24 @@ def test_build_paid_mode(tmp_path):
     rc = build.main(["--input", str(_write(tmp_path, day)), "--out", str(tmp_path / "o"), "--mode", "paid"])
     tmp_path = tmp_path / "o"
     assert rc == 0
-    assert sorted(p.name for p in (tmp_path / "img").iterdir()) == ["fig1.jpg", "fig2.jpg", "header.jpg"]
+    imgs = sorted(p.relative_to(tmp_path / "img").as_posix() for p in (tmp_path / "img").rglob("*.jpg"))
+    assert imgs == [f"{day['date']}/{n}.jpg" for n in ("fig1", "fig2", "header")]
+
+
+def test_build_paid_keeps_past_days(tmp_path):
+    day = json.loads((FIX / "paid_sample.json").read_text(encoding="utf-8"))
+    day["articles"][0]["header_proposal"] = {"concept": "狙い", "prompt": "3パターン作ってください。"}
+    build.main(["--input", str(_write(tmp_path, day)), "--out", str(tmp_path / "p1"), "--mode", "paid"])
+    d1 = day["date"]
+    day["date"] = "2026-11-08"
+    day["articles"][0]["titles"][0] = "次の有料記事"
+    assert build.main(["--input", str(_write(tmp_path, day)), "--out", str(tmp_path / "p2"), "--mode", "paid",
+                       "--prev-page", str(tmp_path / "p1" / "index.html")]) == 0
+    html = (tmp_path / "p2" / "index.html").read_text(encoding="utf-8")
+    assert 'data-day-tab="2026-11-08"' in html and f'data-day-tab="{d1}"' in html
+    manifest = json.loads((tmp_path / "p2" / "img_manifest.json").read_text(encoding="utf-8"))
+    assert all(p.startswith("img/2026-11-08/") for p in manifest["publish"])
+    assert f"img/{d1}/header.jpg" in manifest["referenced"]
 
 
 def test_build_paid_missing_header_proposal_warns(tmp_path, capsys):
@@ -133,3 +150,11 @@ def test_build_copies_manga_images(tmp_path):
     for k in (1, 2, 3):
         assert f"img/2026-11-04/a1_manga{k}.jpg" in m["publish"]
         assert f"img/2026-11-04/a1_manga{k}.jpg" in m["referenced"]
+
+
+def test_build_refuses_wrong_prev_page(tmp_path, capsys):
+    build.main(["--input", str(_write(tmp_path, _daily_with_proposals())), "--out", str(tmp_path / "d1")])
+    day = json.loads((FIX / "paid_sample.json").read_text(encoding="utf-8"))
+    rc = build.main(["--input", str(_write(tmp_path, day)), "--out", str(tmp_path / "p"), "--mode", "paid",
+                     "--prev-page", str(tmp_path / "d1" / "index.html")])
+    assert rc == 1 and "日次" in capsys.readouterr().err

@@ -1,8 +1,13 @@
-"""材料の前提チェック: 東証休場日と、引けJSONの鮮度（設計書 §4.1・§8）。"""
+"""材料の前提チェック: 東証休場日と、引けJSONの鮮度（設計書 §4.1・§8）。
+
+  TZ=Asia/Tokyo python -m note_pipeline.market [YYYY-MM-DD]
+  → {"date": …, "closed": 休場日か, "next_open": 次の営業日}（週末・祝日タスクの起動判定に使う）
+"""
 from __future__ import annotations
 
 import json
-from datetime import date
+import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import jpholiday
@@ -21,6 +26,14 @@ def is_tse_closed(d: date) -> bool:
     if (d.month, d.day) in {(12, 31), (1, 1), (1, 2), (1, 3)}:
         return True
     return bool(jpholiday.is_holiday(d))
+
+
+def next_open(d: date) -> date:
+    """d の翌日以降で最初の東証の営業日。"""
+    d += timedelta(days=1)
+    while is_tse_closed(d):
+        d += timedelta(days=1)
+    return d
 
 
 def check_closing_freshness(repo_dir: Path, today: date) -> dict[str, str]:
@@ -46,3 +59,14 @@ def check_closing_freshness(repo_dir: Path, today: date) -> dict[str, str]:
         else:
             result[name] = "ok"
     return result
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    d = date.fromisoformat(args[0]) if args else date.today()
+    print(json.dumps({"date": d.isoformat(), "closed": is_tse_closed(d), "next_open": next_open(d).isoformat()}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

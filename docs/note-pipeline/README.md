@@ -4,9 +4,10 @@
 実装計画: `docs/superpowers/plans/2026-11-04-note-content-pipeline.md`
 
 体制（サブエージェント）: `docs/superpowers/plans/2026-11-08-note-subagent-organization.md`
-- 進行役プロンプト: `candidates-task-prompt.md`（平日11:47、ネタ候補7本を12:10ごろ掲載 → 見どころを遅くとも12:30に書き足して通知（昼休みに選ぶ前提））、`daily-task-prompt.md`（平日16:15、選ばれた分だけ執筆）、`weekend-candidates-prompt.md`（土日8:05、有料記事のテーマ候補5本を8:35ごろ掲載 → 見どころを9:30までに書き足し）、`weekly-paid-prompt.md`（土日16:30、選ばれた1本を執筆）
+- 進行役プロンプト: `candidates-task-prompt.md`（平日11:47、ネタ候補7本を12:10ごろ掲載 → 見どころを遅くとも12:30に書き足して通知（昼休みに選ぶ前提））、`daily-task-prompt.md`（平日16:15、選ばれた分だけ執筆）、`weekend-candidates-prompt.md`（東証休場日＝土日・祝日・年末年始の8:05、有料記事のテーマ候補5本を8:35ごろ掲載 → 見どころを9:30までに書き足し）、`weekly-paid-prompt.md`（東証休場日の16:30、選ばれた1本を執筆）。休場日の2タスクは毎日起動し、`python -m note_pipeline.market` の判定で営業日なら何もせず終わる
 - ネタ選びページ: `picker.html`（公開先 https://claude.ai/artifact/9VFKNAzE2WiupWAPoj7bir 。データベース `days/<日付>`＝候補、`picks/<日付>`＝選択、`notes/<日付>`＝12時の調査メモ。本人だけが読み書きできる）
-- 週末のネタ選びページ: `weekend-picker.html`（公開先 https://claude.ai/artifact/CFwy1xxH6MQMp5V64fHHP1 。`days`・`picks`・`notes` の構造は平日と同じ。土日とも 16:00 締切、1日1本）
+- 週末のネタ選びページ: `weekend-picker.html`（公開先 https://claude.ai/artifact/CFwy1xxH6MQMp5V64fHHP1 。`days`・`picks`・`notes` の構造は平日と同じ。土日・祝日とも 16:00 締切、1日1本）
+- 有料記事の納品ページ（2026-12-11〜）: 1つの固定URLに、週末・祝日の有料記事と平日の長文（有料）記事を日付タブで直近7日分残す（`build --mode paid --prev-page 前回ページ`）。公開先 https://claude.ai/artifact/BJqrJgw8bgBmouRAEMF7hs （定期タスクのプロンプトの `<PAID_DELIVERY_URL>`）
 - 見どころ下調べ（`highlights-plan.md`）: 各候補に `highlights`（出典付きの見どころ。平日3〜5点、週末5〜10点）を書き足し、ユーザーがページのチェックボックスで入れるものを選び、「これも入れて」を書く。`picks` に `highlights`・`extra` として保存され、執筆チームは選ばれた見どころの裏取りと肉付けから始める
 - 見どころの視点分担（2026-11-19〜、平日）: 数字・需給（note-jp-equity）／歴史・アノマリー（note-market-analyst）／海外・マクロ（note-us-equity）／統計（note-quant）／技術（note-tech、2026-11-22〜）の5体が、PM の `highlight_plan` で割り当てられた項目だけを調べる。各候補に「数字＋歴史か比較＋意外か反対」をそろえ、`python -m note_pipeline.highlights --work WORK --cap 8 --min-points 5 --min-keep 5` で検査・並べ替えして8点まで。見どころ5点未満の候補は PM の順位の低いものから外す（最低5本は残す）。note-quant は16:15の日次タスクで統計チェック（`review/quant.md`）も行う。
 - 平日の流れ: 11:47 候補7本（相場・市場・話題など3＋個別銘柄4。見どころ5点未満は外れて5〜7本）＋見どころ → 16:15 までにユーザーが「通常1〜3本・長文（有料）1本まで・自由記述1枠」と見どころを選ぶ → 16:15 選ばれた分だけ書く（通常は18:10まで、長文は20:30までに通知。どちらも冒頭マンガ付き。選ばれなければお休み）
@@ -32,9 +33,9 @@ python3 -m venv .venv && .venv/bin/python -m pip install -r requirements-note.tx
 .venv/bin/python -m note_pipeline.build --input day.json --out out/ [--mode daily|paid] [--prev-page prev.html]
 ```
 
-- `out/index.html` と `out/img/*.jpg`（JPEG 品質90）ができる。日次は `<日付>/a{記事id}_header.jpg` / `<日付>/a{記事id}_fig{n}.jpg`（日次ページは日付タブで直近14日分を残すため日付のフォルダに分ける。公開用の一覧は `out/img_manifest.json`）、有料は `header.jpg` / `fig{n}.jpg`。
+- `out/index.html` と `out/img/*.jpg`（JPEG 品質90）ができる。日次は `<日付>/a{記事id}_header.jpg` / `<日付>/a{記事id}_fig{n}.jpg`（日次ページは日付タブで直近14日分を残すため日付のフォルダに分ける。公開用の一覧は `out/img_manifest.json`）、有料は `<日付>/header.jpg` / `<日付>/fig{n}.jpg`（有料のページも日付タブで直近7日分を残す）。
 - 終了コード: 0＝OK、2＝警告あり（推奨表現・X投稿文の字数/タグ数・免責文の欠落。出力は作られる）、1＝入力エラー。
-- `--prev-page`: 前回の納品ページ HTML。埋め込まれた銘柄履歴（`<meta name="note-pipeline:history">`）を引き継ぎ、14日より古い分を消して今日の `codes` を足す。
+- `--prev-page`: 前回の納品ページ HTML（日次なら日次の、有料なら有料のページ。取り違えると終了コード1）。過去の日を日付タブで引き継ぐ（日次14日・有料7日）。埋め込まれた銘柄履歴（`<meta name="note-pipeline:history">`）を引き継ぎ、14日より古い分を消して今日の `codes` を足す。
 
 ### サブエージェントの成果物をまとめる
 
@@ -135,3 +136,9 @@ python3 -m venv .venv && .venv/bin/python -m pip install -r requirements-note.tx
 - 週末の候補5本は、w1 日本株1社の深掘り・w2 米国株1社の深掘り（今週〜週末に話題性の高いもの）＋広い範囲から3本。週末の調査に米国株担当を加えた。
 - 技術担当 `note-tech` を追加（見どころの「技術」視点、会社と技術の解説 `deep/tech_*.md`、技術チェック `review/tech.md`、技術の図解の中身）。
 - 文体: 一人称「私」を原則使わない。AIっぽい言い回しを禁止。個別株は「どんな会社か（事業・技術の強み・なぜ今注目か）」を必須に（編集ルール 3・4a）。技術の仕組みの図解は、文字中心の図の枚数に数えない。
+
+## 2026-12-11 の変更
+
+- 有料記事を1つの固定URLのページにまとめ、日付タブで直近7日分を残す（週末・祝日の有料記事と平日の長文記事の両方）。
+- 週末の2タスク（候補出し・有料記事）を東証の休場日（土日・祝日・振替休日・12/31〜1/3）に動かす。定期タスクは毎日起動し、営業日は何もせず終わる。
+- 週末・祝日の候補5本を「来週の日本株に効く材料」軸に変更: w1・w2 来週に効くニュースの深掘り、w3 来週の予定とシナリオ（必須）、w4 日本株1社（来週の材料つき）、w5 米国株1社（日本の関連株への波及つき）。調査の3体が直前の営業日の引け後〜今朝の日米ニュースを広く拾い、『来週に効くニュース』の表を作る。

@@ -60,3 +60,4 @@ article hr{border:none;border-top:1px solid var(--line);margin:32px 0}
 .days button{flex:0 0 auto;border-radius:999px;padding:6px 14px}
 .days button[aria-selected="true"]{background:var(--navy);color:var(--paper)}
 .day > .eyebrow{margin-top:8px}
+.paid-title{font-family:var(--display);font-size:clamp(20px,4.2vw,27px);line-height:1.45;color:var(--navy);text-wrap:balance;margin:6px 0 12px}

@@ -2,6 +2,8 @@
 
   python -m note_pipeline.build --input day.json --out OUTDIR [--mode daily|paid] [--prev-page prev.html]
 
+日次・有料とも、--prev-page（前回の同じ種類の納品ページ）から過去の日を日付タブで引き継ぐ。
+
 OUTDIR に index.html と img/*.jpg を出力する。推奨表現・X投稿文の形式・免責文の
 欠落を検出したら stderr に出して終了コード 2（出力はそのまま行う）。
 """
@@ -65,7 +67,7 @@ def build(day: dict, out: Path, mode: str, prev_page: Path | None = None) -> lis
     dig = history.update_digest(history.parse_meta(prev_html, history.DIGEST_META), today, items)
     meta = "\n".join(t for t in (history.meta_tag(hist) if hist else "",
                                   history.meta_tag(dig, name=history.DIGEST_META) if dig else "") if t)
-    past = archive.parse_days(prev_html) if mode == "daily" else None
+    past = archive.parse_days(prev_html)
     html_text = page.render(day, mode, names, meta, past)
     (out / "index.html").write_text(html_text, encoding="utf-8")
     manifest = {"publish": sorted(p.relative_to(out).as_posix() for p in img_dir.rglob("*.jpg")),
@@ -86,6 +88,12 @@ def main(argv: list[str] | None = None) -> int:
     if not day.get("articles"):
         print("articles が空です", file=sys.stderr)
         return 1
+    if args.prev_page:   # 日次と有料のページの取り違え（過去のタブが混ざる・消える）を止める
+        is_paid_page = page.PAID_PAGE_MARK in args.prev_page.read_text(encoding="utf-8")
+        if is_paid_page != (mode == "paid"):
+            print(f"--prev-page が{'有料記事' if is_paid_page else '日次'}のページです（--mode {mode} と合いません）",
+                  file=sys.stderr)
+            return 1
     problems = build(day, args.out, mode, args.prev_page)
     for p in problems:
         print(f"警告: {p}", file=sys.stderr)

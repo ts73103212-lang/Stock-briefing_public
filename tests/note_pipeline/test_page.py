@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from note_pipeline import page
+from note_pipeline import archive, page
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -57,8 +57,37 @@ def test_paid_has_paywall_and_disclaimer_kept():
     html = page.render_paid(day, names(day, "paid"))
     assert 'class="paywall"' in html
     assert "🐾投資判断はご自身で🐾" in html
-    assert 'src="img/header.jpg"' in html and 'src="img/fig2.jpg"' in html
+    d = day["date"]
+    assert f'src="img/{d}/header.jpg"' in html and f'src="img/{d}/fig2.jpg"' in html
     assert "300円（案）" in html
+
+
+def test_paid_page_keeps_past_days_as_tabs():
+    day = load("paid_sample.json")
+    d = day["date"]
+    first = page.render_paid(day, names(day, "paid"))
+    assert f'data-day-tab="{d}"' in first and f'id="body{d.replace("-", "")}-' in first
+    from datetime import date, timedelta
+    nxt = (date.fromisoformat(d) + timedelta(days=1)).isoformat()
+    day2 = dict(day, date=nxt)
+    day2["articles"] = [dict(day["articles"][0], titles=["翌日の有料記事", "b", "c"])]
+    html = page.render_paid(day2, names(day2, "paid"), past_days=archive.parse_days(first))
+    assert html.index(f'data-day-tab="{nxt}"') < html.index(f'data-day-tab="{d}"')
+    assert f'id="d-{d}" data-day="{d}" hidden' in html
+    assert "翌日の有料記事" in html and html.count('class="paywall"') == 2
+
+
+def test_paid_page_keeps_seven_days():
+    day = load("paid_sample.json")
+    from datetime import date, timedelta
+    old = (date.fromisoformat(day["date"]) - timedelta(days=7)).isoformat()
+    html = page.render_paid(day, names(day, "paid"), past_days={old: "<p>old</p>"})
+    assert f'data-day-tab="{old}"' not in html
+
+
+def test_empty_paid_page():
+    html = page.render_paid_archive({})
+    assert "まだ記事はありません" in html and "role=\"tab\"" not in html
 
 
 def test_no_bulk_download():
@@ -115,7 +144,7 @@ def test_daily_manga_names():
 def test_paid_manga_names():
     day = load("paid_sample.json")
     day["articles"][0]["manga"] = {"lead": "まずは8コマで", "src": ["/x/manga1.jpg"], "alt": ["漫画 1〜2コマ目"]}
-    assert names(day, "paid")[day["articles"][0]["id"]]["manga"] == ["manga1.jpg"]
+    assert names(day, "paid")[day["articles"][0]["id"]]["manga"] == [f"{day['date']}/manga1.jpg"]
 
 
 def test_manga_at_top_of_article():
