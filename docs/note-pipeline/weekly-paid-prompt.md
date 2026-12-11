@@ -1,9 +1,10 @@
-# 週末タスク 進行役プロンプト（有料記事、土日 16:30 JST）
+# 週末・祝日タスク 進行役プロンプト（有料記事、東証休場日 16:30 JST）
 
-> 2026-11-14 から「週末のネタ選びページで選ばれた1本だけを書く」運用。土日 8:05 の候補出しタスク（`weekend-candidates-prompt.md`）が `<WEEKEND_PICKER_URL>` に候補5本を出し、ユーザーが 16:00 までに1本（または自由記述）を選ぶ。**このタスクは選ばれた1本だけを書く。選ばれなければ何も書かない。**
+> 2026-12-11 から**東証の休場日（土日・祝日・振替休日・年末年始 12/31〜1/3）**に動く。定期タスクは毎日 16:30 に起動し、営業日はフェーズ-1で `days` が無いので何もせず終わる。
+> 2026-11-14 から「週末のネタ選びページで選ばれた1本だけを書く」運用。休場日 8:05 の候補出しタスク（`weekend-candidates-prompt.md`）が `<WEEKEND_PICKER_URL>` に候補5本を出し、ユーザーが 16:00 までに1本（または自由記述）を選ぶ。**このタスクは選ばれた1本だけを書く。選ばれなければ何も書かない。**
 > 候補には**見どころ**（5〜10点、出典付き）が付き、ユーザーが入れたい見どころと「これも入れて」を選ぶ。選ばれた見どころを柱に、裏取りと肉付けから始める。設計: `highlights-plan.md`
 
-> 定期タスク（毎回新しいセッション）に貼る本文。`<DELIVERY_URL>` は日次の納品ページの固定URL。有料記事は毎週**新しいアーティファクト**として公開する（記事ごとにURLを分けて残す）。
+> 定期タスク（毎回新しいセッション）に貼る本文。`<DELIVERY_URL>` は日次の納品ページの固定URL、`<PAID_DELIVERY_URL>` は**有料記事の納品ページの固定URL**（2026-12-11〜。日付タブで直近7日分を残し、最新の1本が加わっていく。平日の長文（有料）記事も同じページに入る）。
 > 体制: `docs/superpowers/plans/2026-11-08-note-subagent-organization.md`
 > 基準: 初回（中間選挙）の納品ページ https://claude.ai/artifact/JB4vSK8bM71sDAjsM4K6he
 
@@ -19,13 +20,14 @@ ArtifactData で `<WEEKEND_PICKER_URL>` を読む（今日 = JST の実行日）
 1. `action: get`, `collection: days`, `doc_id: <今日>` — 候補5本
 2. `action: get`, `collection: picks`, `doc_id: <今日>` — 選択 `{"id": "w3" | null, "free": {"title", "memo", "mode": "long"} | null, "highlights": ["h1", "h2"], "extra": "自由記述"}`（`highlights`・`extra` は無いこともある）
 
-- `days` がない → **何もせず終了**（通知なし）。
+- `days` がない（東証の営業日、または候補出しが失敗した日）→ **何もせず終了**（通知なし）。
 - `picks` がない、または `id` も `free` も null → PushNotification `🐾 本日の有料記事はネタの選択がなかったのでお休みです` を送って**終了**。
 - 選択がある → `$WORK/inputs/pick.json` に選ばれた候補（または自由記述）を保存して以降へ。候補の `highlights` は **`picks.highlights` に入っている id のものだけ**を残し（`picks.highlights` が無ければ全部残す。`[]` なら見どころなし）、`picks.extra` を `extra`（無ければ ""）として付ける。`notes/<今日>` の `market`・`jp`・`mail`・`digest` も `$WORK/research/market.md`, `jp.md`, `$WORK/inputs/mail.md`, `digest.json` に書き出す（フェーズ0の同じ項目は省略できる）。
 
 ## フェーズ0: 準備
 
 - 日次プロンプトのフェーズ0のうち、コード取得・pip install・ディレクトリ作成・引けJSONのコピーを行う（休場日判定はしない）。
+- Artifact で `<PAID_DELIVERY_URL>` を read し、`$WORK/inputs/prev_paid.html` に保存（フェーズ5の `--prev-page`。**読めなければ納品しないで止めて通知する**。空のまま作ると過去のタブが消える）。
 - Artifact で `<DELIVERY_URL>` を read し、`$WORK/inputs/prev.html` に保存。今週の記事一覧を取り出す:
   `.venv/bin/python -c "import json,sys; from note_pipeline.history import parse_meta, DIGEST_META; json.dump(parse_meta(open(sys.argv[1]).read(), DIGEST_META), sys.stdout, ensure_ascii=False, indent=1)" $WORK/inputs/prev.html > $WORK/inputs/digest.json`
 - 今週のメルマガ（話題の語句・銘柄名だけ）を `$WORK/inputs/mail.md` に。
@@ -79,8 +81,11 @@ ArtifactData で `<WEEKEND_PICKER_URL>` を読む（今日 = JST の実行日）
 
 ```bash
 .venv/bin/python -m note_pipeline.assemble --work $WORK --out $WORK/day.json
-.venv/bin/python -m note_pipeline.build --input $WORK/day.json --out $WORK/out --mode paid
+.venv/bin/python -m note_pipeline.build --input $WORK/day.json --out $WORK/out --mode paid --prev-page $WORK/inputs/prev_paid.html
 ```
 
-- Artifact で `$WORK/out/index.html` と `img/*.jpg`（`files`）を**新規に** publish する（`url` は付けない）。`icon` は "article"。
-- PushNotification: `🐾 今日の有料記事ができました：<タイトル> <URL>`（失敗時は `🐾 有料記事は失敗：<理由>`）。目安は 19:00 JST まで。2行目に漫画の結果を1行（例 `漫画：8コマ（描き直し2回・5コマ）`／`漫画：8コマ（描き直し3回・12コマ／重なり残り：3,4コマ）`（回数を使い切って警告が残ったまま採用したとき。`docs/manga/note-manga-phase.md` 手順5）／`漫画：見送り（<理由>）`）。
+- Artifact で `$WORK/out/index.html` を `url: <PAID_DELIVERY_URL>` に publish（新規には作らない）。ページは日付タブつきで、前回ページ（`--prev-page`）から直近7日分の有料記事を引き継ぐ。**`--prev-page` を必ず付ける**（付け忘れると過去の日が消える。日次のページを渡すとビルドが終了コード1で止まる）。
+  - `files` には `$WORK/out/img_manifest.json` の `publish`（今日の画像、例 `img/2026-12-12/fig1.jpg`）をすべて載せる。過去の日の画像は公開済みのまま残るので載せない。
+  - `action: list, scope: files` で見た公開済みの画像のうち、`img_manifest.json` の `referenced` に**ない**ものだけ `null` で消す（7日を過ぎた日の画像）。
+  - 公開が競合（version の不一致）したら、`<PAID_DELIVERY_URL>` を読み直して `prev_paid.html` を作り直し、ビルドからやり直す。
+- PushNotification: `🐾 今日の有料記事ができました：<タイトル> <PAID_DELIVERY_URL>`（失敗時は `🐾 有料記事は失敗：<理由>`）。目安は 19:00 JST まで。2行目に漫画の結果を1行（例 `漫画：8コマ（描き直し2回・5コマ）`／`漫画：8コマ（描き直し3回・12コマ／重なり残り：3,4コマ）`（回数を使い切って警告が残ったまま採用したとき。`docs/manga/note-manga-phase.md` 手順5）／`漫画：見送り（<理由>）`）。

@@ -1,7 +1,8 @@
 <title>週末の有料記事 ネタ選び</title>
+<meta name="claude:search" content="週末・祝日の有料記事のテーマ候補5本から1本を選び、入れたい見どころにチェックして締切までに確定するページ。深紅を基調にしたカードの一覧で、自由記述の枠もある。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
-/* レイアウト：土曜・日曜の候補5本を1列のカードで並べ、1本を選んで確定する。配色は有料記事らしい深紅 */
+/* レイアウト：土日・祝日の候補5本を1列のカードで並べ、1本を選んで確定する。配色は有料記事らしい深紅 */
 :root{
   --bg:#F6F4F2; --card:#FFFFFF; --ink:#1D1A1C; --muted:#6B6166; --line:#E2DCDF;
   --main:#7E1A2C; --main-soft:#F8E9EC; --gold:#B8860B; --gold-soft:#FBF2DC;
@@ -81,7 +82,7 @@ h2{font-size:15px;margin:22px 0 8px;color:var(--muted);letter-spacing:.04em}
 <div class="wrap">
   <header>
     <h1>週末の有料記事 ネタ選び</h1>
-    <p class="sub">土曜・日曜の8:35ごろに、その日の候補5本が届き、9:30までに各候補の「見どころ」（記事に入れると面白い要素）が書き足されます。16:00までに1本を選び、入れたい見どころにチェックして確定すると、その日の有料記事（7,000字級・図5〜6枚）を書きます。自由記述の枠も1つあります。選ばなければその日はお休みです。</p>
+    <p class="sub">土日・祝日の8:35ごろに、その日の候補5本が届き、9:30までに各候補の「見どころ」（記事に入れると面白い要素）が書き足されます。16:00までに1本を選び、入れたい見どころにチェックして確定すると、その日の有料記事（7,000字級・図5〜6枚）を書きます。自由記述の枠も1つあります。選ばなければその日はお休みです。</p>
     <div class="days" id="days" aria-label="日付"></div>
     <div class="status" id="status"></div>
   </header>
@@ -177,7 +178,7 @@ h2{font-size:15px;margin:22px 0 8px;color:var(--muted);letter-spacing:.04em}
     b.addEventListener("click", () => {
       if (!isOpen(current)) return;
       if (selId === c.id) selId = null;
-      else if (count() >= MAX) { $("msg").textContent = "週末の有料記事は1日1本です。外してから選んでください。"; return; }
+      else if (count() >= MAX) { $("msg").textContent = "有料記事は1日1本です。外してから選んでください。"; return; }
       else { selId = c.id; hl = null; ex = ""; loadHlDraft(current.date); }
       $("msg").textContent = ""; render();
     });
@@ -197,7 +198,7 @@ h2{font-size:15px;margin:22px 0 8px;color:var(--muted);letter-spacing:.04em}
     const bu = el("button",null, free.use ? "✓ この枠を記事にする" : "この枠を記事にする"); bu.type = "button"; bu.setAttribute("aria-pressed", String(free.use)); bu.disabled = !open;
     bu.addEventListener("click", () => {
       if (free.use) { free.use = false; }
-      else if (count() >= MAX) { $("msg").textContent = "週末の有料記事は1日1本です。候補の選択を外してから選んでください。"; return; }
+      else if (count() >= MAX) { $("msg").textContent = "有料記事は1日1本です。候補の選択を外してから選んでください。"; return; }
       else free.use = true;
       $("msg").textContent = ""; saveDraft(); render();
     });
@@ -220,7 +221,7 @@ h2{font-size:15px;margin:22px 0 8px;color:var(--muted);letter-spacing:.04em}
   function draw(){
     renderDays(); renderStatus();
     const main = $("main"); main.textContent = "";
-    if (!current){ main.appendChild(el("div","empty","まだ候補がありません。土曜・日曜の8:35ごろに、その日の候補5本がここに届きます。")); $("bar").hidden = true; return; }
+    if (!current){ main.appendChild(el("div","empty","まだ候補がありません。土日・祝日の8:35ごろに、その日の候補5本がここに届きます。")); $("bar").hidden = true; return; }
     const cands = Array.isArray(current.candidates) ? current.candidates : [];
     main.appendChild(el("h2",null,`今日の候補（${cands.length}）`)); const g = el("div","grid"); cands.forEach(c => g.appendChild(card(c))); main.appendChild(g);
     main.appendChild(el("h2",null,"自由記述（1枠）")); main.appendChild(freeCard());

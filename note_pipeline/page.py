@@ -37,12 +37,12 @@ def jp_date(iso: str) -> str:
 
 
 def image_names(day: dict, mode: str) -> dict[str, dict]:
-    """記事 id → {"header": ファイル名, "figs": [ファイル名…]}。有料は試作と同じ header.jpg / fig{n}.jpg。
+    """記事 id → {"header": ファイル名, "figs": [ファイル名…]}。
 
-    日次は過去の日もタブで残すため、日付のフォルダに分ける（例 2026-11-25/a1_header.jpg）。"""
+    過去の日もタブで残すため、日付のフォルダに分ける（日次 2026-11-25/a1_header.jpg、有料 2026-11-25/header.jpg）。"""
     out = {}
     for a in day["articles"]:
-        prefix = "" if mode == "paid" else f"{day['date']}/a{a['id']}_"
+        prefix = f"{day['date']}/" if mode == "paid" else f"{day['date']}/a{a['id']}_"
         out[str(a["id"])] = {
             "header": f"{prefix}header.jpg",
             "figs": [f"{prefix}fig{n}.jpg" for n in range(1, len(a.get("figures", [])) + 1)],
@@ -158,6 +158,7 @@ def _document(title: str, history_meta: str, content: str) -> str:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{_e(title)}</title>
+<meta name="claude:search" content="note 記事の納品ページ。上の日付タブで日を切り替え、記事ごとにタイトル案・見出し画像・本文・図・X投稿文をコピーや長押しで持ち出す。白地にネイビーの見出しのカード型ページ。">
 {history_meta}
 {FONTS_LINK}
 <style>
@@ -174,19 +175,6 @@ def _document(title: str, history_meta: str, content: str) -> str:
 </body>
 </html>
 """
-
-
-def render_paid(day: dict, img_names: dict, history_meta: str = "") -> str:
-    a = day["articles"][0]
-    names = img_names[str(a["id"])]
-    eyebrow = f"有料記事 ・ {_e(day.get('price', '100〜300円'))} ・ {jp_date(day['date'])}作成"
-    meta = f'<p class="meta">{_e(day["meta"])}図はタップ（スマホは長押し）で保存し、本文の［図○］の位置に貼ってください。</p>' \
-        if day.get("meta") else ""
-    content = f"""<div class="eyebrow">{eyebrow}</div>
-<h1>{_e(a['header'].get('title') or a['titles'][0])}</h1>
-{meta}
-{_article_block(a, names)}"""
-    return _document(a["header"].get("title") or a["titles"][0], history_meta, content)
 
 
 def _uid(day_iso: str, aid) -> str:
@@ -242,10 +230,54 @@ def render_daily(day: dict, img_names: dict, history_meta: str, past_days: dict[
     return _document(f"今日のnote {jp_date(day['date'])}", history_meta, content)
 
 
+def render_paid_day(day: dict, img_names: dict) -> str:
+    """有料記事1日分のブロックの中身（1日1本）。"""
+    a = day["articles"][0]
+    d = day["date"]
+    names = img_names[str(a["id"])]
+    eyebrow = f"有料記事 ・ {_e(day.get('price', '100〜300円'))} ・ {jp_date(d)}作成"
+    meta = f'<p class="meta">{_e(day["meta"])}図はタップ（スマホは長押し）で保存し、本文の［図○］の位置に貼ってください。</p>' \
+        if day.get("meta") else ""
+    return f"""<div class="eyebrow">{eyebrow}</div>
+<h2 class="paid-title">{_e(a['header'].get('title') or a['titles'][0])}</h2>
+{meta}
+{_article_block(a, names, heading_tag='h3', uid=_uid(d, a['id']))}"""
+
+
+PAID_PAGE_MARK = "<h1>有料記事</h1>"
+
+
+def render_paid_archive(days: dict[str, str], history_meta: str = "") -> str:
+    """日付タブつきの有料記事ページ。days は {日付: ブロックの中身}（新しい順）。記事が無ければ空のページ。"""
+    if not days:
+        content = '<h1>有料記事</h1>\n<p class="meta">まだ記事はありません。週末・祝日と平日の長文（有料）記事が、できた日ごとにここへタブで加わります。</p>'
+        return _document("有料記事", history_meta, content)
+    latest = next(iter(days))
+    tabs = "\n".join(
+        f'<button type="button" role="tab" data-day-tab="{k}" aria-controls="d-{k}" '
+        f'aria-selected="{"true" if k == latest else "false"}">{archive.tab_label(k)}</button>'
+        for k in days)
+    blocks = "\n".join(archive.wrap(k, v, hidden=(k != latest)) for k, v in days.items())
+    content = f"""<h1>有料記事</h1>
+<p class="meta">上の日付を選ぶと、その日の有料記事が出ます（直近{archive.PAID_KEEP_DAYS}日分）。「本文をコピー」で note に貼り付け、図は［図○］の位置に差し込んでください。画像は長押し（PCは右クリック）で保存できます。</p>
+<nav class="days" role="tablist" aria-label="日付">
+{tabs}
+</nav>
+{blocks}"""
+    return _document(f"有料記事 {jp_date(latest)}", history_meta, content)
+
+
+def render_paid(day: dict, img_names: dict, history_meta: str = "", past_days: dict[str, str] | None = None) -> str:
+    """有料記事のページ。past_days は前回ページから取り出した {日付: ブロックの中身}。"""
+    days = archive.merge_days(past_days or {}, day["date"], render_paid_day(day, img_names),
+                              keep_days=archive.PAID_KEEP_DAYS)
+    return render_paid_archive(days, history_meta)
+
+
 def render(day: dict, mode: str, img_names: dict, history_meta: str = "",
            past_days: dict[str, str] | None = None) -> str:
     if mode == "paid":
-        return render_paid(day, img_names, history_meta)
+        return render_paid(day, img_names, history_meta, past_days)
     return render_daily(day, img_names, history_meta, past_days)
 
 

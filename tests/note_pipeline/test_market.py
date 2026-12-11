@@ -48,3 +48,17 @@ def test_freshness_broken_json(tmp_path):
     _write(tmp_path)
     (tmp_path / "screening_result_closing.json").write_text("{broken", encoding="utf-8")
     assert market.check_closing_freshness(tmp_path, date(2026, 11, 4))["screening_result_closing.json"] == "error"
+
+
+@pytest.mark.parametrize("d,nxt", [
+    (date(2026, 12, 12), date(2026, 12, 14)),   # 土曜 → 月曜
+    (date(2026, 12, 31), date(2027, 1, 4)),     # 年末年始 → 大発会
+    (date(2027, 1, 9), date(2027, 1, 12)),      # 3連休（成人の日）→ 火曜
+])
+def test_next_open(d, nxt):
+    assert market.next_open(d) == nxt
+
+
+def test_cli_prints_closed_and_next_open(capsys):
+    assert market.main(["2026-12-12"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"date": "2026-12-12", "closed": True, "next_open": "2026-12-14"}

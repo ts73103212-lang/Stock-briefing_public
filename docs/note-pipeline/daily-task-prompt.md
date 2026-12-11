@@ -5,7 +5,7 @@
 > Codex が描く図（型X、`docs/figs/README.md`）は任意になった。視覚化担当が型X の依頼文を書いた日だけ、進行役が Codex に出す。
 > 2026-11-16 から候補に**見どころ**（記事に入れると面白い要素、出典付き）が付き、ユーザーが入れたい見どころと「これも入れて」を選ぶ。選ばれた見どころを柱に、裏取りと肉付けから始める（一から調べ直さない）。設計: `highlights-plan.md`
 
-> 定期タスク（毎回新しいセッション）に貼る本文。`<DELIVERY_URL>` は納品ページの固定URL。
+> 定期タスク（毎回新しいセッション）に貼る本文。`<DELIVERY_URL>` は納品ページの固定URL。`<PAID_DELIVERY_URL>` は有料記事の納品ページの固定URL（長文記事の納品先、フェーズ9）。
 > 体制: `docs/superpowers/plans/2026-11-08-note-subagent-organization.md`
 
 ---
@@ -189,8 +189,8 @@ bash manga_pipeline/fig_run.sh $WORK/figs/codex $WORK/figs/codex/req.json 1745
 - **冒頭マンガ（8コマ）を付ける**：最終精査の後、`docs/manga/note-manga-phase.md` の手順で、`$WORK2/manga/a{id}/` を作業場所に、`"slot": "long"`・打ち切り **20:20**・描き直し2回・PM の `revise` なしで作る。
   朝マンガ（20:05 開始）の描画と重なることがあるので、順番待ちになることがある（手順4の `CHECK` のとおりに待つ・出し直す）。20:20 までに組版が終わらなければ漫画なしで納品する。
   組版の `warnings` は、20:00 を過ぎるか回数を使い切るまでは残したまま採用しない。上限に来たら最後の組版を採用して、通知に重なりの残ったコマを書く（`docs/manga/note-manga-phase.md` 手順5）。
-- 納品は `--mode paid` でビルドし、Artifact で**新規に** publish（`url` なし、`icon` は "article"）。
-- PushNotification: `🐾 長文記事ができました：<タイトル> <URL>`（失敗時は `🐾 長文記事は失敗：<理由>`）。2行目に漫画の結果を1行。通常記事の通知（フェーズ8）とは別に送る。
+- 納品は**有料記事の納品ページ `<PAID_DELIVERY_URL>`**（週末・祝日の有料記事と同じ固定URL、日付タブで直近7日分。2026-12-11〜）。`<PAID_DELIVERY_URL>` を read して `$WORK2/inputs/prev_paid.html` に保存し（読めなければ納品しないで止めて通知）、`--mode paid --prev-page $WORK2/inputs/prev_paid.html` でビルドして `url: <PAID_DELIVERY_URL>` に publish する。`files`・古い画像の削除・競合時のやり直しは `weekly-paid-prompt.md` フェーズ5と同じ。
+- PushNotification: `🐾 長文記事ができました：<タイトル> <PAID_DELIVERY_URL>`（失敗時は `🐾 長文記事は失敗：<理由>`）。2行目に漫画の結果を1行。通常記事の通知（フェーズ8）とは別に送る。
 
 ## 失敗時の動き（設計書 §8）
 
