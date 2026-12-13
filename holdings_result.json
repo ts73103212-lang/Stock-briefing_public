@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-11 15:52 JST",
+  "fetched_at": "2026-12-14 06:35 JST",
   "status": "OK",
   "holdings": [
     {
@@ -9,7 +9,7 @@
       "volume": 3353100,
       "vol_ratio": 1.9,
       "turnover_mil": 5100.1,
-      "market_cap_bil": 645.5,
+      "market_cap_bil": 653.9,
       "rsi": 39.6,
       "vwap": 1544.7,
       "ema5": 1557.7,
