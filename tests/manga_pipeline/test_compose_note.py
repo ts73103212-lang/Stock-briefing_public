@@ -40,7 +40,7 @@ def test_six_panels_make_three_images(tmp_path):
             assert im.size == (PANEL_W, IMAGE_H) == (1920, 2184)
     meta = json.loads((tmp_path / "out/manga.json").read_text(encoding="utf-8"))
     assert meta == {"lead": "まずは6コマで要点をどうぞ🐾", "images": ["manga1.jpg", "manga2.jpg", "manga3.jpg"],
-                    "panels": 6, "warnings": []}
+                    "panels": 6, "warnings": [], "mask": False}
 
 
 @pytest.mark.parametrize("k", [4, 8])
@@ -163,10 +163,23 @@ def test_cli(tmp_path):
     sf = tmp_path / "s.json"
     sf.write_text(json.dumps(_script(6), ensure_ascii=False), encoding="utf-8")
     r = subprocess.run([sys.executable, "-m", "manga_pipeline.compose_note", "--script", str(sf),
-                        "--panels", str(_panels(tmp_path / "p")), "--out", str(tmp_path / "out")],
-                       cwd=REPO, capture_output=True, text=True)
+                        "--panels", str(_panels(tmp_path / "p")), "--out", str(tmp_path / "out"), "--no-mask"],
+                       cwd=REPO, capture_output=True, text=True)       # テストではモデル（約170MB）を落とさない
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "out/manga3.jpg").exists()
+    assert json.loads((tmp_path / "out/manga.json").read_text(encoding="utf-8"))["mask"] is False
+
+
+def test_cli_uses_the_character_mask_by_default(tmp_path, monkeypatch):
+    import manga_pipeline.figure_mask as fm
+    from manga_pipeline.compose_note import main
+    seen = []
+    monkeypatch.setattr(fm, "character_mask", lambda img: seen.append(img.size) or np.zeros((1080, 1920), bool))
+    sf = tmp_path / "s.json"
+    sf.write_text(json.dumps(_script(6), ensure_ascii=False), encoding="utf-8")
+    main(["--script", str(sf), "--panels", str(_panels(tmp_path / "p")), "--out", str(tmp_path / "out")])
+    assert len(seen) == 6
+    assert json.loads((tmp_path / "out/manga.json").read_text(encoding="utf-8"))["mask"] is True
 
 
 def test_default_narration_position_is_valid(tmp_path):
@@ -438,3 +451,89 @@ def test_emphasis_is_bold_underlined_at_the_same_size(tmp_path):
         with Image.open(out) as im:
             return sum(max(im.getpixel((x, y))) < 80 for x in range(l + 40, r - 40, 4))
     assert underline_dark(marked, hm, tmp_path / "m") > 3 * underline_dark(plain, hp, tmp_path / "n") + 10
+
+
+# --- 吹き出しは人物だけを避け、背景には重なってよい（2026-12-16） ---
+from manga_pipeline.compose_note import _mask_map, _overlaps, _with_tail  # noqa: E402
+
+FIGURE = (560, 400, 900, 1080)                                  # 人物（頭はコマの上から 37%）
+
+
+def _rect_masker(*boxes):
+    def masker(img):
+        m = np.zeros((img.size[1], img.size[0]), bool)
+        for l, t, r, b in boxes:
+            m[t:b, l:r] = True
+        return m
+    return masker
+
+
+def _busy_background(path: Path):
+    """窓や街並みのように、コマ全体に描き込みがある背景（以前は「人物」と区別できなかった）。"""
+    return _striped(path, (0, 0, PANEL_W, PANEL_H))
+
+
+def test_bubble_stays_above_the_speaker_over_a_busy_background(tmp_path):
+    d = tmp_path / "p"
+    _panels(d)
+    _busy_background(d / "p1.png")
+    s, p = _one_bubble_panel(x=0.38, y=0.04)                    # 話者は人物（x≒730）
+    compose_note(s, d, tmp_path / "out", masker=_rect_masker(FIGURE))
+    meta = json.loads((tmp_path / "out" / "manga.json").read_text(encoding="utf-8"))
+    assert meta["warnings"] == [] and meta["mask"] is True
+    img = Image.open(d / "p1.png")
+    items = _layout(_validate(s)[0], _Fonts(), _busy_map(img), _mask_map(_rect_masker(FIGURE)(img)))
+    (_, box, b), = [it for it in items if it[0] == "bubble"]
+    assert not _overlaps(_with_tail(box, b), FIGURE)            # 人物には掛からない
+    assert box[1] < 0.15 * PANEL_H                              # 背景の描き込みを避けて床へ下りない（上に残る）
+
+
+def test_todays_case_bubbles_do_not_drop_to_the_floor(tmp_path):
+    """2026-12-16 の1コマ目：上の背景（窓・街並み）が描き込みで埋まり、床だけが無地。人物2人の横の床へ下りていた。"""
+    im = Image.new("RGB", (PANEL_W, PANEL_H), (235, 235, 240))  # 床（無地）
+    d = ImageDraw.Draw(im)
+    for x in range(0, PANEL_W, 8):
+        d.line((x, 0, x, 500), fill=(20, 20, 20), width=3)      # 上半分は窓と街並み
+    figs = [(640, 438, 825, 1050), (1035, 435, 1315, 1045)]
+    for f in figs:
+        d.rectangle(f, fill=(30, 30, 30))
+    s = _script(6)
+    s["panels"][0]["bubbles"] = [
+        {"speaker": "mirai", "text": "日経平均が下げた日に\nオハラが**+22.95%**…？", "x": 0.30, "y": 0.04},
+        {"speaker": "gonda", "text": "ストップ高っしょ！\n明日も上がるって！", "x": 0.70, "y": 0.04}]
+    items = _layout(_validate(s)[0], _Fonts(), _busy_map(im), _mask_map(_rect_masker(*figs)(im)))
+    for _, box, b in [it for it in items if it[0] == "bubble"]:
+        assert not any(_overlaps(_with_tail(box, b), f) for f in figs)
+        assert box[3] < 435                                     # 頭より上
+
+
+def test_warning_when_a_bubble_must_cover_a_character(tmp_path):
+    d = tmp_path / "p"
+    _panels(d)
+    compose_note(_script(6), d, tmp_path / "out", masker=_rect_masker((0, 0, PANEL_W, PANEL_H)))
+    meta = json.loads((tmp_path / "out" / "manga.json").read_text(encoding="utf-8"))
+    w = [x for x in meta["warnings"] if x["panel"] == 1]
+    assert w and w[0]["what"].startswith("bubble") and w[0]["overlap"] > 0.5
+
+
+def test_no_mask_warning_for_busy_background_alone(tmp_path):
+    d = tmp_path / "p"
+    _panels(d)
+    for n in range(1, 7):
+        _busy_background(d / f"p{n}.png")
+    compose_note(_script(6), d, tmp_path / "out", masker=_rect_masker())   # 人物なし・背景だけ描き込み
+    assert json.loads((tmp_path / "out" / "manga.json").read_text(encoding="utf-8"))["warnings"] == []
+
+
+def test_mask_failure_falls_back_to_the_old_measure(tmp_path, capsys):
+    def broken(img):
+        raise RuntimeError("onnxruntime is not installed")
+    compose_note(_script(6), _panels(tmp_path / "p"), tmp_path / "out", masker=broken)
+    meta = json.loads((tmp_path / "out" / "manga.json").read_text(encoding="utf-8"))
+    assert meta["mask"] is False and meta["warnings"] == []
+    assert "character mask unavailable" in capsys.readouterr().err
+
+
+def test_without_masker_the_old_measure_is_used(tmp_path):
+    compose_note(_script(6), _panels(tmp_path / "p"), tmp_path / "out")
+    assert json.loads((tmp_path / "out" / "manga.json").read_text(encoding="utf-8"))["mask"] is False

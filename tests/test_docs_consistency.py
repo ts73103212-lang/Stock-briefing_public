@@ -137,3 +137,13 @@ def test_manga_warnings_not_adopted_while_time_and_redraws_remain():
     assert "`warnings` は残ったまま採用してよい" not in t
     assert "重なり残り" in _t("docs/note-pipeline/daily-task-prompt.md")
     assert "重なり残り" in _t("docs/note-pipeline/weekly-paid-prompt.md")
+
+
+def test_note_manga_bubbles_avoid_characters_not_background():
+    # 2026-12-16：背景は上の端まで描かせ、吹き出しは人物だけを避ける（背景には重なってよい）
+    wide = _t("docs/manga/prompt-common-wide.md")
+    assert "simple background for speech bubbles" not in wide and "plain background" not in wide
+    assert "continues naturally up to the top edge" in wide
+    ph = _t("docs/manga/note-manga-phase.md")
+    assert "figure_mask" in ph and '"mask"' in ph and "as plain background" not in ph
+    assert "onnxruntime" in _t("requirements-note.txt")

@@ -119,6 +119,12 @@ PLACE_DIST_WEIGHT = 0.03       # 台本の位置から離れることへの小�
 TAIL_REACH = 360               # 尻尾の先を吹き出しの左右の外へ斜めに伸ばせる距離（話者の横の壁に置くため）
 TAIL_SLANT_WEIGHT = 0.01       # 尻尾が斜めになることへの小さなペナルティ（真下に出せるならその方がよい）
 
+# 人物の切り出し（figure_mask）を使う配置（2026-12-16 ユーザー判断：吹き出しは背景には重なってよく、人物にだけ掛けない）
+# 輪郭の多さでは窓・街並みと人物を見分けられず、吹き出しが無地の床へ逃げて人物に掛かったため。
+MASK_PAD = 16                  # 人物の外形をこれだけ太らせて避ける（尻尾の先が頭に触れない・切り出しの縁の誤差）
+MASK_WEIGHT = 100.0            # 人物に掛かることへのペナルティ（掛からない候補があれば必ずそちらを選ぶ）
+MASK_WARN = 0.002              # 吹き出し（尻尾まで）の面積のうち、人物に掛かった割合がこれを超えたら警告
+
 # ナレーション枠
 NARRATION_FONT = 44
 NARRATION_MAX = 30
@@ -290,8 +296,20 @@ def _overlaps(a: Box, b: Box) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-def _place(items, sat, f) -> None:
-    """吹き出しを、輪郭の少ない場所へ寄せる（items を書き換える）。ほかの要素と重ならない位置だけを候補にする。"""
+def _mask_map(mask: np.ndarray) -> np.ndarray:
+    """人物の範囲（コマと同じ大きさの bool）を 1/BUSY_SCALE に縮め、MASK_PAD だけ太らせる（True が人物）。"""
+    m = np.asarray(mask, dtype=bool)
+    if m.shape != (PANEL_H, PANEL_W):
+        m = np.asarray(Image.fromarray(m.astype(np.uint8) * 255).resize((PANEL_W, PANEL_H), Image.NEAREST)) > 0
+    m = m.reshape(PANEL_H // BUSY_SCALE, BUSY_SCALE, PANEL_W // BUSY_SCALE, BUSY_SCALE).any(axis=(1, 3))
+    k = 2 * math.ceil(MASK_PAD / BUSY_SCALE) + 1
+    return np.asarray(Image.fromarray(m.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(k))) > 0
+
+
+def _place(items, sat, f, msat=None) -> None:
+    """吹き出しを、空いた場所へ寄せる（items を書き換える）。ほかの要素と重ならない位置だけを候補にする。
+    msat（人物の地図の累積和）があれば、人物（尻尾の先まで）に掛からない場所のうち台本の位置に近い所へ置く。
+    背景の描き込みは気にしない（窓・街並み・棚の上に置いてよい）。無ければ、輪郭の少ない場所へ寄せる（旧方式）。"""
     num_box = _num_box()
     for i, (kind, box, b) in enumerate(items):
         if kind != "bubble" or b.get("fixed"):
@@ -315,7 +333,11 @@ def _place(items, sat, f) -> None:
                     continue
                 dist = (abs(left - l0) + abs(top - t0)) / PANEL_W
                 slant = max(0, left + RADIUS + TAIL_HALF - sx, sx - (left + w - RADIUS - TAIL_HALF)) / TAIL_REACH
-                score = _busy(sat, cand) + PLACE_DIST_WEIGHT * dist + TAIL_SLANT_WEIGHT * slant
+                if msat is not None:
+                    cover = MASK_WEIGHT * _busy(msat, _with_tail(cand, b))
+                else:
+                    cover = _busy(sat, cand)
+                score = cover + PLACE_DIST_WEIGHT * dist + TAIL_SLANT_WEIGHT * slant
                 if best_score is None or score < best_score - 1e-9:
                     best, best_score = cand, score
         items[i] = (kind, best, b)
@@ -326,9 +348,11 @@ def _num_box() -> Box:
             PANEL_W - FRAME - NUM_INSET, PANEL_H - FRAME - NUM_INSET)
 
 
-def _layout(panel: dict, f: _Fonts, busy: np.ndarray | None = None) -> list[tuple[str, Box, dict]]:
+def _layout(panel: dict, f: _Fonts, busy: np.ndarray | None = None,
+            mask: np.ndarray | None = None) -> list[tuple[str, Box, dict]]:
     """コマの中の要素の矩形を返す [(種類, (l,t,r,b), 元の dict)]。はみ出し・重なりは ValueError。
-    busy（絵の輪郭の地図）を渡すと、吹き出しを空いた場所へ寄せる。"""
+    busy（絵の輪郭の地図）を渡すと、吹き出しを空いた場所へ寄せる。mask（_mask_map の人物の地図）も渡すと、
+    人物を避けて置く（背景には重なってよい）。"""
     n = panel["n"]
     items: list[tuple[str, Box, dict]] = []
     top = round(DEFAULT_Y * PANEL_H)
@@ -365,7 +389,7 @@ def _layout(panel: dict, f: _Fonts, busy: np.ndarray | None = None) -> list[tupl
         if l < MARGIN or t < MARGIN or r > PANEL_W - MARGIN or btm + tail > PANEL_H - MARGIN:
             raise ValueError(f"panel {n}: {kind} is outside the panel: {(l, t, r, btm)}")
     if busy is not None:
-        _place(items, _sat(busy), f)
+        _place(items, _sat(busy), f, None if mask is None else _sat(mask))
     num_box = _num_box()
     boxes = [(k, _with_tail(box, obj) if k == "bubble" else box, obj) for k, box, obj in items]
     boxes.append(("number", num_box, {}))
@@ -516,8 +540,10 @@ def _panel_image(path: Path, panel: dict, items, f: _Fonts) -> Image.Image:
     return img
 
 
-def compose_note(script: dict, panel_dir: Path, out_dir: Path) -> list[Path]:
-    """コマを縦2コマずつ重ねて manga1.jpg… と manga.json を書き、画像のパスを返す。"""
+def compose_note(script: dict, panel_dir: Path, out_dir: Path, masker=None) -> list[Path]:
+    """コマを縦2コマずつ重ねて manga1.jpg… と manga.json を書き、画像のパスを返す。
+    masker（絵 → 人物の範囲の bool 配列。CLI は figure_mask.character_mask）を渡すと、吹き出しは人物だけを避ける。
+    masker が無い・失敗したときは、輪郭の多さで避ける旧方式にして、manga.json の "mask" を false にする。"""
     panels = _validate(script)
     f = _Fonts()
     for p in panels:
@@ -528,18 +554,32 @@ def compose_note(script: dict, panel_dir: Path, out_dir: Path) -> list[Path]:
         if not path.exists():
             raise FileNotFoundError(path)
     layouts, warnings = {}, []
+    use_mask = masker is not None
     for p in panels:                                        # 絵を見て吹き出しを空いた場所へ寄せる
-        busy = _busy_map(_fit_16_9(paths[p["n"]]))
-        layouts[p["n"]] = _layout(p, f, busy)
-        sat, k = _sat(busy), 0
-        for kind, box, _ in layouts[p["n"]]:
+        img = _fit_16_9(paths[p["n"]])
+        busy, mask = _busy_map(img), None
+        if use_mask:
+            try:
+                mask = _mask_map(masker(img))
+            except Exception as e:                          # モデルが無い・壊れている：旧方式で続ける
+                print(f"WARN character mask unavailable ({type(e).__name__}: {e}); "
+                      "falling back to the edge measure", file=sys.stderr)
+                use_mask = False
+        layouts[p["n"]] = _layout(p, f, busy, mask)
+        sat, msat, k = _sat(busy), None if mask is None else _sat(mask), 0
+        for kind, box, obj in layouts[p["n"]]:
             if kind not in ("bubble", "board"):
                 continue
             k += kind == "bubble"
-            score = _busy(sat, box)
-            if score > BUSY_WARN:
-                warnings.append({"panel": p["n"], "what": f"bubble {k}" if kind == "bubble" else "board",
-                                 "busy": round(score, 3)})
+            what = f"bubble {k}" if kind == "bubble" else "board"
+            if msat is not None:                            # 人物に掛かった割合（尻尾の先まで）
+                score = _busy(msat, _with_tail(box, obj) if kind == "bubble" else box)
+                if score > MASK_WARN:
+                    warnings.append({"panel": p["n"], "what": what, "overlap": round(score, 3)})
+            else:
+                score = _busy(sat, box)
+                if score > BUSY_WARN:
+                    warnings.append({"panel": p["n"], "what": what, "busy": round(score, 3)})
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "manga.json").unlink(missing_ok=True)   # 途中で失敗したら古い manga.json で新旧の画像を混ぜないように
     outs = []
@@ -551,7 +591,8 @@ def compose_note(script: dict, panel_dir: Path, out_dir: Path) -> list[Path]:
         out = out_dir / f"manga{k + 1}.jpg"
         _save_jpeg(page, out, quality=JPEG_QUALITY, max_bytes=MAX_BYTES, min_quality=MIN_QUALITY)
         outs.append(out)
-    meta = {"lead": script["lead"], "images": [p.name for p in outs], "panels": len(panels), "warnings": warnings}
+    meta = {"lead": script["lead"], "images": [p.name for p in outs], "panels": len(panels), "warnings": warnings,
+            "mask": use_mask}
     (out_dir / "manga.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     return outs
 
@@ -561,11 +602,19 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--script", required=True, type=Path)
     ap.add_argument("--panels", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--no-mask", action="store_true", help="人物の切り出しを使わず、輪郭の多さで避ける（旧方式）")
     a = ap.parse_args(argv)
-    for p in compose_note(json.loads(a.script.read_text(encoding="utf-8")), a.panels, a.out):
+    masker = None
+    if not a.no_mask:
+        from manga_pipeline.figure_mask import character_mask
+        masker = character_mask
+    for p in compose_note(json.loads(a.script.read_text(encoding="utf-8")), a.panels, a.out, masker=masker):
         print(p)
     for w in json.loads((a.out / "manga.json").read_text(encoding="utf-8"))["warnings"]:
-        print(f"WARN panel {w['panel']}: {w['what']} covers drawn content (busy {w['busy']})", file=sys.stderr)
+        if "overlap" in w:
+            print(f"WARN panel {w['panel']}: {w['what']} covers a character (overlap {w['overlap']})", file=sys.stderr)
+        else:
+            print(f"WARN panel {w['panel']}: {w['what']} covers drawn content (busy {w['busy']})", file=sys.stderr)
 
 
 if __name__ == "__main__":
