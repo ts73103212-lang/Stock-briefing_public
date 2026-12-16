@@ -113,6 +113,26 @@ cat $A/panels/status.json
   ```
   何も出なければ、重なりの残りは無い（通知に書かない）。
 
+### 描画の設定と点検（2026-12-17〜）
+
+コマの絵を描く Codex のモデルと推論の強さは、`manga_pipeline/request.py` の `IMAGE_DEFAULTS["note"]` で決まる（`{}` なら何も指定せず Codex の既定で描く。2026-12-15〜の既定は `gpt-6.3-astra`・推論の強さ `none`）。
+毎日の依頼（`request.json`）には `"model"`・`"reasoning_effort"` を**書かない**（書くと既定より優先される。比べるときだけ、test 系の slot で使う）。
+
+Actions は、実際に使われたモデル・推論の強さ（Codex のログの先頭から読む）、1コマにかかった秒数、生成された画像の枚数を `p{n}.json` と `status.json` の `"render"` に残す。組版はそれを `manga.json` の `"render"` に写す。
+組版（手順6）のあとで、次を出して見る:
+
+```bash
+.venv/bin/python -c "import json,sys; m=json.load(open(sys.argv[1])); r=m.get('render') or {}; [print(n, (v or {}).get('run_id'), (v or {}).get('model'), (v or {}).get('reasoning_effort'), (v or {}).get('secs'), (v or {}).get('images')) for n, v in sorted(r.items(), key=lambda kv: int(kv[0]))]" $A/out/manga.json
+```
+
+- **設定の確認：** モデルと推論の強さが、どのコマも `IMAGE_DEFAULTS["note"]` のとおり（`{}` の日は Codex の既定のとおり）か。違うコマがあれば、通知の漫画の行に `／描画：3コマが gpt-x・none` のように書く（描き直しはしない）。`null` のコマ（記録が無い）も同じく書く。
+- **目視の確認（手順5の1〜8に加えて）：**
+  9. 人物が小さく全身で、頭が上 40% に入っていない（共通文の指示どおり）
+  10. 背景が上の端まで描き込まれ、`"setting"` の部屋らしい物（窓・棚・植物など）がある
+  11. 前のコマと同じ部屋・明るさで、人物の服・色・顔が設定画どおりにそろっている
+- **時間と失敗の目安：** 1コマ **240秒**を超えたコマ、`images` が 2 以上（Codex が描き直した）のコマ、`failed` になったコマがあれば、通知の漫画の行に書く（例 `／描画：遅い 3コマ（310秒）`）。その日の扱いは変えない（打ち切りの時刻と描き直しの上限は手順5のとおり）。
+  2日続けて書くことがあった、または1日の描画（`run` の開始から終了まで）が 6コマで **20分**、8コマで **27分**を超えた（ワークフローの持ち時間 40 分の約3分の2）ときは、ユーザーに報告して、設定を戻すかを決めてもらう（戻し方は下の「戻し方（描画の設定）」）。
+
 ## 6. 組版
 
 ```bash
@@ -155,3 +175,8 @@ cat $A/panels/status.json
   git revert --no-edit -m 1 "$M" && git push origin main
   ```
   データの取得（`chore: ... fetch`）のコミットはそのまま残る。打ち消したあとで `git diff 50247f438abb3be75a5312d5d6231cbae78e93f6 HEAD -- manga_pipeline docs/manga .claude/agents/note-manga.md requirements-note.txt` が空なら、漫画まわりは変更前と同じに戻っている。
+
+## 戻し方（描画の設定）
+
+`manga_pipeline/request.py` の `IMAGE_DEFAULTS["note"]` の値を1つ戻す（変更前の `{}` にすると、モデルも推論の強さも指定しない元の動きに戻る）。main に入れた翌回の描画から効く。
+その日だけ戻したいときは、その日の `request.json` に `"reasoning_effort": "none"` を書いて依頼し直してもよい（依頼の指定が既定より優先される）。
