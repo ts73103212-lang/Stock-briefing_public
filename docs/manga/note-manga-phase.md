@@ -141,3 +141,17 @@ cat $A/panels/status.json
 | 描き直しても重い問題が残る | 漫画なしで納品 |
 
 - 漫画なしにするときは、`$A/out/` を消す（`rm -rf $A/out`）。残っていると `assemble` が拾ってしまう。
+
+## 戻し方（2026-12-16 の吹き出しの置き方の変更）
+
+2026-12-17 から、吹き出しは人物を切り出して避ける方式（手順6）、絵の共通文は「人物は小さく全身で下 60%、背景は上の端まで」で動かしている。
+重大な問題が見つかったら、ユーザーの指示で次のどちらかをする。
+
+- **組版だけ旧方式に戻す（その日だけ・すぐ）：** 手順6のコマンドに `--no-mask` を付けて組み直す（輪郭の多さで避ける旧方式）。
+- **変更をまるごと戻す：** main の上で、この変更のマージコミットを打ち消す。変更前の main には目印のタグ `restore/before-figure-mask-2026-12-16` が付いている。
+  ```bash
+  git fetch origin main && git checkout main && git reset --hard origin/main
+  M=$(git log --merges --format=%H --grep='note manga: bubbles avoid characters' -1)
+  git revert --no-edit -m 1 "$M" && git push origin main
+  ```
+  データの取得（`chore: ... fetch`）のコミットはそのまま残る。打ち消したあとで `git diff restore/before-figure-mask-2026-12-16 HEAD -- manga_pipeline docs/manga .claude/agents/note-manga.md requirements-note.txt` が空なら、漫画まわりは変更前と同じに戻っている。
