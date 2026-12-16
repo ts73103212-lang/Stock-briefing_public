@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       request:
-        description: 'render 依頼 JSON {"date":"YYYY-MM-DD","run_id":"r1","track":"morning|note|sheet","aspect":"square|wide|sheet","panels":[{"n":1,"prompt":"...","refs":["corgi"]}]}'
+        description: 'render 依頼 JSON {"date":"YYYY-MM-DD","run_id":"r1","track":"morning|note|sheet","aspect":"square|wide|sheet","model":"(任意)","reasoning_effort":"(任意) none|low|medium|high","panels":[{"n":1,"prompt":"...","refs":["corgi"]}]}'
         required: true
         type: string
       persist_check:
@@ -129,6 +129,8 @@ jobs:
           fi
           mkdir -p "$PUB/$MANGA_SUBDIR"
           cp "$RUNNER_TEMP"/panels/p*.png "$PUB/$MANGA_SUBDIR/" 2>/dev/null || true
+          # コマごとの描画の記録（モデル・推論の強さ・秒数。render.sh）。組版が manga.json に写す
+          cp "$RUNNER_TEMP"/panels/p*.json "$PUB/$MANGA_SUBDIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/panels/status.json" "$PUB/$MANGA_SUBDIR/status.json"
           python -m manga_pipeline.publish_prune "$PUB"
           rm -rf "$PUB/.git"

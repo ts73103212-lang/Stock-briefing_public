@@ -40,7 +40,8 @@ def test_six_panels_make_three_images(tmp_path):
             assert im.size == (PANEL_W, IMAGE_H) == (1920, 2184)
     meta = json.loads((tmp_path / "out/manga.json").read_text(encoding="utf-8"))
     assert meta == {"lead": "まずは6コマで要点をどうぞ🐾", "images": ["manga1.jpg", "manga2.jpg", "manga3.jpg"],
-                    "panels": 6, "warnings": [], "mask": False}
+                    "panels": 6, "warnings": [], "mask": False,
+                    "render": {str(n): None for n in range(1, 7)}}
 
 
 @pytest.mark.parametrize("k", [4, 8])
@@ -562,3 +563,15 @@ def test_large_character_cut_by_a_desk_is_still_a_character():
     m = np.zeros((PANEL_H, PANEL_W), bool)
     m[250:700, 600:1100] = True                                 # 机の後ろの上半身（下端 65%・面積 11%）
     assert _mask_map(m)[500 // 4, 800 // 4] == 2
+
+
+def test_manga_json_carries_render_records(tmp_path):
+    """p{n}.json（render.sh の描画の記録）があれば manga.json の "render" に写す。無いコマは null。"""
+    _panels(tmp_path / "panels")
+    rec = {"n": 1, "run_id": "r1", "result": "ok", "model": "gpt-6.3-astra", "reasoning_effort": "medium",
+           "requested": {"model": "gpt-6.3-astra", "reasoning_effort": "medium"}, "secs": 95, "images": 1}
+    (tmp_path / "panels" / "p1.json").write_text(json.dumps(rec))
+    compose_note(_script(), tmp_path / "panels", tmp_path / "out")
+    meta = json.loads((tmp_path / "out" / "manga.json").read_text())
+    assert meta["render"]["1"]["reasoning_effort"] == "medium" and meta["render"]["1"]["secs"] == 95
+    assert "result" not in meta["render"]["1"] and meta["render"]["2"] is None
