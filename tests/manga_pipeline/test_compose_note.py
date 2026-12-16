@@ -537,3 +537,28 @@ def test_mask_failure_falls_back_to_the_old_measure(tmp_path, capsys):
 def test_without_masker_the_old_measure_is_used(tmp_path):
     compose_note(_script(6), _panels(tmp_path / "p"), tmp_path / "out")
     assert json.loads((tmp_path / "out" / "manga.json").read_text(encoding="utf-8"))["mask"] is False
+
+
+def test_floating_props_do_not_raise_warnings(tmp_path):
+    """切り出しは人物のほかに、目立つ小物（吊るした鉢植え・棚の上の物）も拾うことがある（2026-12-16 の試し描き）。
+    床まで届かない小さな塊は人物ではないとみなし、重なっても警告しない（なるべく避けはする）。"""
+    d = tmp_path / "p"
+    _panels(d)
+    plant = (800, 26, 1050, 300)                                # 上の方に浮いた小物（下端はコマの 28%・面積 3.3%）
+    compose_note(_script(6), d, tmp_path / "out", masker=_rect_masker(plant))
+    meta = json.loads((tmp_path / "out" / "manga.json").read_text(encoding="utf-8"))
+    assert meta["warnings"] == []
+
+
+def test_mask_map_separates_characters_from_props():
+    m = np.zeros((PANEL_H, PANEL_W), bool)
+    m[400:1080, 560:900] = True                                 # 床に立つ人物
+    m[100:300, 1400:1500] = True                                # 浮いた小物
+    mm = _mask_map(m)
+    assert mm[700 // 4, 700 // 4] == 2 and mm[200 // 4, 1450 // 4] == 1 and mm[50 // 4, 50 // 4] == 0
+
+
+def test_large_character_cut_by_a_desk_is_still_a_character():
+    m = np.zeros((PANEL_H, PANEL_W), bool)
+    m[250:700, 600:1100] = True                                 # 机の後ろの上半身（下端 65%・面積 11%）
+    assert _mask_map(m)[500 // 4, 800 // 4] == 2

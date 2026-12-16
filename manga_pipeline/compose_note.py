@@ -124,6 +124,12 @@ TAIL_SLANT_WEIGHT = 0.01       # 尻尾が斜めになることへの小さな�
 MASK_PAD = 16                  # 人物の外形をこれだけ太らせて避ける（尻尾の先が頭に触れない・切り出しの縁の誤差）
 MASK_WEIGHT = 100.0            # 人物に掛かることへのペナルティ（掛からない候補があれば必ずそちらを選ぶ）
 MASK_WARN = 0.002              # 吹き出し（尻尾まで）の面積のうち、人物に掛かった割合がこれを超えたら警告
+# 切り出しは人物のほかに、目立つ小物（吊るした鉢植え・棚の上の物）も拾う。人物は床に立つか、コマの下で切れるので、
+# 下端が CHAR_MIN_BOTTOM に届かない小さな塊（CHAR_MIN_AREA 未満）は小物とみなす（過去62コマで、人物はすべて下端 0.9 以上、
+# 届かない塊はすべて小物で面積 3.1% 以下だった）。小物は少しだけ避け、重なっても警告しない。
+CHAR_MIN_BOTTOM = 0.88
+CHAR_MIN_AREA = 0.04
+PROP_WEIGHT = 0.2              # 小物に掛かることへの小さなペナルティ（空いた背景があればそちらを選ぶ）
 
 # ナレーション枠
 NARRATION_FONT = 44
@@ -296,17 +302,50 @@ def _overlaps(a: Box, b: Box) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
+def _components(m: np.ndarray) -> list[tuple[np.ndarray, np.ndarray]]:
+    """bool 配列の4近傍の塊ごとに、(行の配列, 列の配列) を返す。"""
+    seen = np.zeros(m.shape, bool)
+    h, w = m.shape
+    out = []
+    for y0, x0 in zip(*np.nonzero(m)):
+        if seen[y0, x0]:
+            continue
+        seen[y0, x0] = True
+        stack, ys, xs = [(y0, x0)], [], []
+        while stack:
+            y, x = stack.pop()
+            ys.append(y)
+            xs.append(x)
+            for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= yy < h and 0 <= xx < w and m[yy, xx] and not seen[yy, xx]:
+                    seen[yy, xx] = True
+                    stack.append((yy, xx))
+        out.append((np.array(ys), np.array(xs)))
+    return out
+
+
 def _mask_map(mask: np.ndarray) -> np.ndarray:
-    """人物の範囲（コマと同じ大きさの bool）を 1/BUSY_SCALE に縮め、MASK_PAD だけ太らせる（True が人物）。"""
+    """切り出し（コマと同じ大きさの bool）を 1/BUSY_SCALE に縮め、塊ごとに人物（2）と小物（1）に分けて、
+    MASK_PAD だけ太らせる（0 は背景）。"""
     m = np.asarray(mask, dtype=bool)
     if m.shape != (PANEL_H, PANEL_W):
         m = np.asarray(Image.fromarray(m.astype(np.uint8) * 255).resize((PANEL_W, PANEL_H), Image.NEAREST)) > 0
     m = m.reshape(PANEL_H // BUSY_SCALE, BUSY_SCALE, PANEL_W // BUSY_SCALE, BUSY_SCALE).any(axis=(1, 3))
+    chars = np.zeros(m.shape, bool)
+    props = np.zeros(m.shape, bool)
+    for ys, xs in _components(m):
+        is_char = (ys.max() + 1) / m.shape[0] >= CHAR_MIN_BOTTOM or len(ys) / m.size >= CHAR_MIN_AREA
+        (chars if is_char else props)[ys, xs] = True
     k = 2 * math.ceil(MASK_PAD / BUSY_SCALE) + 1
-    return np.asarray(Image.fromarray(m.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(k))) > 0
+
+    def grow(a):
+        return np.asarray(Image.fromarray(a.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(k))) > 0
+    out = grow(props).astype(np.uint8)
+    out[grow(chars)] = 2
+    return out
 
 
-def _place(items, sat, f, msat=None) -> None:
+def _place(items, sat, f, msat=None, psat=None) -> None:
     """吹き出しを、空いた場所へ寄せる（items を書き換える）。ほかの要素と重ならない位置だけを候補にする。
     msat（人物の地図の累積和）があれば、人物（尻尾の先まで）に掛からない場所のうち台本の位置に近い所へ置く。
     背景の描き込みは気にしない（窓・街並み・棚の上に置いてよい）。無ければ、輪郭の少ない場所へ寄せる（旧方式）。"""
@@ -334,7 +373,8 @@ def _place(items, sat, f, msat=None) -> None:
                 dist = (abs(left - l0) + abs(top - t0)) / PANEL_W
                 slant = max(0, left + RADIUS + TAIL_HALF - sx, sx - (left + w - RADIUS - TAIL_HALF)) / TAIL_REACH
                 if msat is not None:
-                    cover = MASK_WEIGHT * _busy(msat, _with_tail(cand, b))
+                    tailed = _with_tail(cand, b)
+                    cover = MASK_WEIGHT * _busy(msat, tailed) + PROP_WEIGHT * _busy(psat, tailed)
                 else:
                     cover = _busy(sat, cand)
                 score = cover + PLACE_DIST_WEIGHT * dist + TAIL_SLANT_WEIGHT * slant
@@ -389,7 +429,10 @@ def _layout(panel: dict, f: _Fonts, busy: np.ndarray | None = None,
         if l < MARGIN or t < MARGIN or r > PANEL_W - MARGIN or btm + tail > PANEL_H - MARGIN:
             raise ValueError(f"panel {n}: {kind} is outside the panel: {(l, t, r, btm)}")
     if busy is not None:
-        _place(items, _sat(busy), f, None if mask is None else _sat(mask))
+        if mask is None:
+            _place(items, _sat(busy), f)
+        else:
+            _place(items, _sat(busy), f, _sat(mask == 2), _sat(mask == 1))
     num_box = _num_box()
     boxes = [(k, _with_tail(box, obj) if k == "bubble" else box, obj) for k, box, obj in items]
     boxes.append(("number", num_box, {}))
@@ -566,7 +609,7 @@ def compose_note(script: dict, panel_dir: Path, out_dir: Path, masker=None) -> l
                       "falling back to the edge measure", file=sys.stderr)
                 use_mask = False
         layouts[p["n"]] = _layout(p, f, busy, mask)
-        sat, msat, k = _sat(busy), None if mask is None else _sat(mask), 0
+        sat, msat, k = _sat(busy), None if mask is None else _sat(mask == 2), 0
         for kind, box, obj in layouts[p["n"]]:
             if kind not in ("bubble", "board"):
                 continue
