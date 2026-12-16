@@ -89,8 +89,8 @@ cat $A/panels/status.json
 8. 背景が `"setting"` と明らかに別の場所（オフィスの回に屋外、など）。明るさや小物の違いは採用
 
 - 絵を見たら、吹き出しの `x`（話者の横位置）を**実際に描かれた人物の位置**に合わせて `script.json` を直す（場面プロンプトの左右とずれることがある）。
-- すぐに組版を試して（手順6）、`warnings` が出たコマも描き直しの対象にする（吹き出しを置ける空きが無い＝人物が大きい・近い）。
-  そのコマは場面プロンプトに「draw the characters smaller and further back; leave the upper 40% of the panel as plain background」と足す。
+- すぐに組版を試して（手順6）、`warnings` が出たコマも描き直しの対象にする（人物に掛けずに吹き出しを置ける場所が無い＝人物が大きい・近い・頭が高い）。
+  そのコマは場面プロンプトに「draw the characters smaller and further back; no character reaches into the upper 40% of the panel (keep drawing the room there)」と足す。
 - 描き直すコマだけを `panels` に入れ、場面プロンプトに直す点を英語で足して、手順3から（`run_id` を進める）。
 - 上限（上の表）を超えたら、軽い問題（5・7・8）は採用、6 は吹き出しが人物に掛からなければ採用する。重い問題（1〜3）が残れば漫画なし。
   `warnings` の扱いは次の「重なりの警告が残ったときの決まり」に従う。
@@ -119,12 +119,15 @@ cat $A/panels/status.json
 .venv/bin/python -m manga_pipeline.compose_note --script $A/script.json --panels $A/panels --out $A/out
 ```
 
-- 組版は、絵の描き込み（輪郭）を測って、**吹き出しを人物などに掛からない空いた場所へ自動で寄せる**（尻尾は話者の方向を短く指すだけ。吹き出しの枠と塗りは話者ごとに色分けするので、尻尾が話者に届かなくても誰のセリフか分かる）。
+- 組版は、絵から**人物（キャラクター）を切り出し**（`manga_pipeline/figure_mask.py`）、**吹き出しを人物に掛からない場所へ自動で寄せる**（2026-12-16〜）。
+  背景（窓・街並み・棚など）には重なってよい。台本の `x`・`y` に近い場所のうち、吹き出しと尻尾が人物に掛からない所を選ぶ（尻尾は話者の方向を短く指すだけ。吹き出しの枠と塗りは話者ごとに色分けするので、尻尾が話者に届かなくても誰のセリフか分かる）。
+  初回だけ切り出しのモデル（約170MB）をダウンロードする（1〜2分。`requirements-note.txt` の `onnxruntime` が要る）。1コマ数秒かかる。
   セリフの中の `**…**` は、同じ大きさの黒の太字に下線が付く（要の数字の強調。1コマ2か所まで）。台本ではカードを使わない（2026-12-10）。
   寄せたくない吹き出しは `"fixed": true`。
-- 空いた場所が無く、吹き出し・白板が描き込みに掛かったままのものは、標準エラーに `WARN panel N: ...` と出て、`manga.json` の `"warnings"` に残る。
+- 人物に掛けずに置ける場所が無く、吹き出し（尻尾まで）が人物に掛かったままのものは、標準エラーに `WARN panel N: ... covers a character` と出て、`manga.json` の `"warnings"` に残る。
+- `manga.json` の `"mask"` が `false` なら、切り出しが使えなかった（`onnxruntime` が無い・モデルのダウンロード失敗。標準エラーに `character mask unavailable`）。このときは旧方式（輪郭の多さで避ける。背景の描き込みが多いと人物の横の床へ下りることがある）で組んでいる。原因を直して組み直す。直せなければ、次の Read の確認を特に念入りにする。
   時間と描き直しの回数が残っている間は、警告が残ったまま採用せず、そのコマを描き直す。上限に来たら最後の組版を採用し、通知に重なりの残りを書く（手順5「重なりの警告が残ったときの決まり」）。
-- `$A/out/manga*.jpg` を Read で見る。吹き出しが顔に重なっていれば、そのコマの `x`・`y` を直して組み直す。
+- `$A/out/manga*.jpg` を Read で見る。吹き出し（尻尾も）が人物（顔だけでなく体・手・持ち物も）に重なっていれば、そのコマの `x`・`y` を直して組み直す（2026-12-16 は胴と腕に掛かったのを、顔ではないので見逃した）。
 - `$A/out/manga.json` ができていれば、納品のビルドで `assemble` が自動で拾い、記事の冒頭に置く（画像が1枚でも欠けていれば付かない）。
 
 ## 失敗時の動き（設計書 §8。どの場合も記事は漫画なしで納品する）
@@ -138,3 +141,17 @@ cat $A/panels/status.json
 | 描き直しても重い問題が残る | 漫画なしで納品 |
 
 - 漫画なしにするときは、`$A/out/` を消す（`rm -rf $A/out`）。残っていると `assemble` が拾ってしまう。
+
+## 戻し方（2026-12-16 の吹き出しの置き方の変更）
+
+2026-12-17 から、吹き出しは人物を切り出して避ける方式（手順6）、絵の共通文は「人物は小さく全身で下 60%、背景は上の端まで」で動かしている。
+重大な問題が見つかったら、ユーザーの指示で次のどちらかをする。
+
+- **組版だけ旧方式に戻す（その日だけ・すぐ）：** 手順6のコマンドに `--no-mask` を付けて組み直す（輪郭の多さで避ける旧方式）。
+- **変更をまるごと戻す：** main の上で、この変更のマージコミットを打ち消す。変更前の main は commit `50247f438abb3be75a5312d5d6231cbae78e93f6`（このマージの1つ目の親）。
+  ```bash
+  git fetch origin main && git checkout main && git reset --hard origin/main
+  M=$(git log --merges --format=%H --grep='note manga: bubbles avoid characters' -1)
+  git revert --no-edit -m 1 "$M" && git push origin main
+  ```
+  データの取得（`chore: ... fetch`）のコミットはそのまま残る。打ち消したあとで `git diff 50247f438abb3be75a5312d5d6231cbae78e93f6 HEAD -- manga_pipeline docs/manga .claude/agents/note-manga.md requirements-note.txt` が空なら、漫画まわりは変更前と同じに戻っている。
