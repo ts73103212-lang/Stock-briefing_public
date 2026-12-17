@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-18 03:45 JST",
+  "fetched_at": "2026-12-18 06:36 JST",
   "status": "OK",
   "note": "前日比は日足の直近2本の終値から計算。leaders=上位3セクター（追い風）、laggards=下位2セクター（逆風）",
   "leaders": [
@@ -15,126 +15,126 @@
     {
       "name": "半導体",
       "ticker": "SMH",
-      "close": 464.17,
+      "close": 468.28,
       "prev_close": 432.29,
-      "change_pct": 7.37,
+      "change_pct": 8.33,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "テクノロジー",
       "ticker": "XLK",
-      "close": 164.59,
+      "close": 165.48,
       "prev_close": 156.54,
-      "change_pct": 5.14,
+      "change_pct": 5.71,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "原子力・ウラン",
       "ticker": "URA",
-      "close": 29.75,
+      "close": 30.09,
       "prev_close": 28.65,
-      "change_pct": 3.84,
+      "change_pct": 5.03,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "エネルギー",
       "ticker": "XLE",
-      "close": 58.47,
+      "close": 58.69,
       "prev_close": 57.19,
-      "change_pct": 2.24,
-      "data_date": "2026-12-17",
-      "status": "OK"
-    },
-    {
-      "name": "通信・メディア",
-      "ticker": "XLC",
-      "close": 111.21,
-      "prev_close": 108.8,
-      "change_pct": 2.22,
+      "change_pct": 2.62,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "資本財",
       "ticker": "XLI",
-      "close": 163.32,
+      "close": 163.64,
       "prev_close": 160.12,
-      "change_pct": 2.0,
+      "change_pct": 2.2,
+      "data_date": "2026-12-17",
+      "status": "OK"
+    },
+    {
+      "name": "通信・メディア",
+      "ticker": "XLC",
+      "close": 111.12,
+      "prev_close": 108.8,
+      "change_pct": 2.13,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "金融",
       "ticker": "XLF",
-      "close": 54.1,
+      "close": 54.25,
       "prev_close": 53.17,
-      "change_pct": 1.74,
-      "data_date": "2026-12-17",
-      "status": "OK"
-    },
-    {
-      "name": "一般消費財",
-      "ticker": "XLY",
-      "close": 115.09,
-      "prev_close": 113.33,
-      "change_pct": 1.55,
+      "change_pct": 2.03,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "航空・防衛",
       "ticker": "ITA",
-      "close": 71.21,
+      "close": 71.5,
       "prev_close": 70.12,
-      "change_pct": 1.55,
+      "change_pct": 1.97,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "公益",
       "ticker": "XLU",
-      "close": 42.49,
+      "close": 42.72,
       "prev_close": 41.96,
-      "change_pct": 1.28,
+      "change_pct": 1.81,
+      "data_date": "2026-12-17",
+      "status": "OK"
+    },
+    {
+      "name": "一般消費財",
+      "ticker": "XLY",
+      "close": 115.36,
+      "prev_close": 113.33,
+      "change_pct": 1.79,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "素材",
       "ticker": "XLB",
-      "close": 48.33,
+      "close": 48.47,
       "prev_close": 47.94,
-      "change_pct": 0.82,
+      "change_pct": 1.11,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "不動産",
       "ticker": "XLRE",
-      "close": 44.1,
+      "close": 44.21,
       "prev_close": 43.76,
-      "change_pct": 0.77,
+      "change_pct": 1.03,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "ヘルスケア",
       "ticker": "XLV",
-      "close": 177.26,
+      "close": 177.8,
       "prev_close": 176.34,
-      "change_pct": 0.52,
+      "change_pct": 0.83,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "生活必需品",
       "ticker": "XLP",
-      "close": 87.75,
+      "close": 88.02,
       "prev_close": 87.72,
-      "change_pct": 0.04,
+      "change_pct": 0.34,
       "data_date": "2026-12-17",
       "status": "OK"
     }
@@ -143,72 +143,72 @@
     {
       "name": "エヌビディア",
       "ticker": "NVDA",
-      "close": 137.41,
+      "close": 137.77,
       "prev_close": 123.28,
-      "change_pct": 11.46,
+      "change_pct": 11.75,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "ブロードコム",
       "ticker": "AVGO",
-      "close": 384.58,
+      "close": 389.05,
       "prev_close": 360.68,
-      "change_pct": 6.63,
+      "change_pct": 7.87,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "マイクロン",
       "ticker": "MU",
-      "close": 836.14,
+      "close": 859.81,
       "prev_close": 801.79,
-      "change_pct": 4.28,
+      "change_pct": 7.24,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "AMD",
       "ticker": "AMD",
-      "close": 500.76,
+      "close": 507.18,
       "prev_close": 454.45,
-      "change_pct": 10.19,
+      "change_pct": 11.6,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "テスラ",
       "ticker": "TSLA",
-      "close": 376.61,
+      "close": 376.03,
       "prev_close": 363.56,
-      "change_pct": 3.59,
+      "change_pct": 3.43,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "アップル",
       "ticker": "AAPL",
-      "close": 328.75,
+      "close": 328.73,
       "prev_close": 326.57,
-      "change_pct": 0.67,
+      "change_pct": 0.66,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "マイクロソフト",
       "ticker": "MSFT",
-      "close": 440.58,
+      "close": 439.2,
       "prev_close": 422.29,
-      "change_pct": 4.33,
+      "change_pct": 4.0,
       "data_date": "2026-12-17",
       "status": "OK"
     },
     {
       "name": "アルファベット",
       "ticker": "GOOGL",
-      "close": 279.68,
+      "close": 279.92,
       "prev_close": 266.0,
-      "change_pct": 5.14,
+      "change_pct": 5.23,
       "data_date": "2026-12-17",
       "status": "OK"
     }
