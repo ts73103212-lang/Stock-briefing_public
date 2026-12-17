@@ -71,6 +71,7 @@ model: opus
      人物が何かを指す場面は、絵の中の物（窓の外の飛行機、手元のタブレットなど）を指させる。
    - 絵と内容を一致させる（下落の話ならグラフは下向き：「the chart line goes DOWN」）。文字・数字・ロゴを描かせる指示は書かない。
    - `refs` は、そのコマに出る人物のキーだけ。
+   - `"model"`・`"reasoning_effort"`（描くモデルと推論の強さ）は**書かない**。毎日の設定は `manga_pipeline/request.py` の `IMAGE_DEFAULTS` で決まり、Actions が実際の値を `manga.json` の `"render"` に残す（`docs/manga/note-manga-phase.md`「描画の設定と点検」）。
    - 身長の関係は共通文で指定してある（ミライ・ダイスケ先輩がいちばん高く、コーギー先生はそれより少し低い。クロは先生より少し小さい）。場面文で人物の大きさをこれと逆にしない。
    - コーギー先生の表情は、笑い目でない場面だけ英語で書く（state his expression in English when it is not the usual smile (e.g. "Corgi Sensei looks surprised with wide-open eyes")）。
 3. `map.md`：セリフごとに「本文のどの見出し・段落か」を1行ずつ（PM が照らし合わせる）。強調した数字には印を付ける。

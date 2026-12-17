@@ -225,3 +225,79 @@ def test_render_fig_part_job_generates_and_encrypts(tmp_path):
                    check=True, capture_output=True)
     from PIL import Image
     assert Image.open(opened / "p1.png").size == (1536, 1024)               # 生成されたままの大きさ
+
+
+# --- コマの絵のモデルと推論の強さ（2026-12-17） ---
+
+STUB_HEADER = r"""#!/usr/bin/env bash
+# 偽 codex: 引数を記録し、本物と同じ形のログの先頭を出して PNG を1枚置く
+echo "$@" >> "$CODEX_HOME/calls.txt"
+cat > /dev/null
+model=gpt-6.3-astra; effort=none
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -m) model=$2; shift ;;
+    -c) case "$2" in model_reasoning_effort=*) effort=${2#*=} ;; esac; shift ;;
+  esac
+  shift
+done
+echo "model: $model"; echo "reasoning effort: $effort"
+d="$CODEX_HOME/generated_images/thread-$RANDOM$RANDOM"; mkdir -p "$d"
+"$PYTHON" -c "from PIL import Image; Image.new('RGB',(1536,1024),'white').save('$d/ig_1.png')"
+"""
+
+
+def _run_jobs(tmp_path, stub, extra):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    codex = bindir / "codex"
+    codex.write_text(stub)
+    codex.chmod(codex.stat().st_mode | stat.S_IEXEC)
+    home = tmp_path / "codex_home"
+    home.mkdir()
+    ref = REPO / "assets/manga/corgi_sensei_sheet.png"
+    jobs = [{"n": 1, "prompt": "scene", "refs": [str(ref)], "out": "p1.png", "aspect": "wide", **extra}]
+    jf = tmp_path / "jobs.json"
+    jf.write_text(json.dumps(jobs))
+    out = tmp_path / "out"
+    env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", CODEX_HOME=str(home),
+               PYTHON=sys.executable, MANGA_DATE="2026-12-17", MANGA_RUN_ID="r2")
+    r = subprocess.run(["bash", str(RENDER), str(jf), str(out)], env=env, capture_output=True, text=True)
+    return r, json.loads((out / "status.json").read_text()), out, home
+
+
+def test_render_without_settings_passes_no_model_flags(tmp_path):
+    r, st, out, home = _run_jobs(tmp_path, STUB_HEADER, {})
+    assert r.returncode == 0, r.stderr
+    calls = (home / "calls.txt").read_text()
+    assert " -m " not in calls and "model_reasoning_effort" not in calls
+    rec = json.loads((out / "p1.json").read_text())
+    assert rec["model"] == "gpt-6.3-astra" and rec["reasoning_effort"] == "none"
+    assert rec["requested"] == {"model": None, "reasoning_effort": None}
+    assert rec["run_id"] == "r2" and rec["images"] == 1 and rec["result"] == "ok"
+    assert st["render"]["1"]["reasoning_effort"] == "none"
+
+
+def test_render_passes_model_and_effort_and_records_them(tmp_path):
+    r, st, out, home = _run_jobs(tmp_path, STUB_HEADER, {"model": "gpt-6.3-astra", "reasoning_effort": "medium"})
+    assert r.returncode == 0, r.stderr
+    calls = (home / "calls.txt").read_text()
+    assert "-m gpt-6.3-astra" in calls and "-c model_reasoning_effort=medium" in calls
+    rec = json.loads((out / "p1.json").read_text())
+    assert rec["reasoning_effort"] == "medium" and rec["requested"]["reasoning_effort"] == "medium"
+    assert st["render"]["1"] == {"model": "gpt-6.3-astra", "reasoning_effort": "medium",
+                                 "secs": rec["secs"], "images": 1}
+
+
+def test_failed_panel_is_recorded_in_status_but_has_no_sidecar(tmp_path):
+    stub = STUB_HEADER.replace('d="$CODEX_HOME', 'exit 3\nd="$CODEX_HOME')
+    r, st, out, _ = _run_jobs(tmp_path, stub, {"reasoning_effort": "medium"})
+    assert r.returncode != 0
+    assert st["panels"] == {"1": "failed"} and st["render"]["1"]["images"] == 0
+    assert not (out / "p1.json").exists()
+
+
+def test_workflow_publishes_render_records():
+    wf = (REPO / ".github/workflows/manga_render.yml").read_text()
+    assert 'panels/p*.json "$PUB/$MANGA_SUBDIR/"' in wf
+    assert '>> "$PUB/$MANGA_SUBDIR/runs.jsonl"' in wf

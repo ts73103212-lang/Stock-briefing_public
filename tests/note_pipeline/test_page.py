@@ -159,3 +159,20 @@ def test_article_without_manga_unchanged():
     day = load("daily_sample.json")
     html = page.render(day, "daily", names(day, "daily"))
     assert 'class="manga"' not in html
+
+
+def test_manga_log_is_shown_outside_the_copied_body():
+    day = _with_manga()
+    day["articles"][0]["manga_log"] = {
+        "adopted": True, "expected": {"model": "gpt-6.3-astra", "reasoning_effort": "medium"},
+        "runs": [{"run_id": "r1", "finished_at": "2026-12-17T16:40:00+09:00", "ok": [1, 2], "failed": [3], "secs": 140,
+                  "auth": "ok"}],
+        "panels": [{"n": 1, "run_id": "r1", "model": "gpt-6.3-astra", "reasoning_effort": "medium", "secs": 70,
+                    "images": 1}],
+        "redraws": 1, "redrawn": [3], "warnings": [], "mask": True, "alerts": ["r1 で失敗したコマ：3"]}
+    html = page.render(day, "daily", names(day, "daily"))
+    assert "漫画の制作メモ（採用・描き直し1回（3コマ）・要確認 1件）" in html
+    assert "<details class=\"panel manga-log\" open>" in html and "gpt-6.3-astra・medium" in html
+    body = html.split('id="body', 1)[1].split("</article>", 1)[0]
+    assert "制作メモ" not in body           # 本文コピーに入らない
+    assert "漫画の制作メモ" not in page.render(load("daily_sample.json"), "daily", names(load("daily_sample.json"), "daily"))

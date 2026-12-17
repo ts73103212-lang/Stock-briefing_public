@@ -147,3 +147,25 @@ def test_note_manga_bubbles_avoid_characters_not_background():
     ph = _t("docs/manga/note-manga-phase.md")
     assert "figure_mask" in ph and '"mask"' in ph and "as plain background" not in ph
     assert "onnxruntime" in _t("requirements-note.txt")
+
+
+def test_render_settings_are_recorded_and_checked_daily():
+    # 2026-12-17：コマの絵のモデル・推論の強さを request.py の IMAGE_DEFAULTS で決め、実際の値・秒数を
+    # manga.json の "render" に残して毎日点検する。戻すときは IMAGE_DEFAULTS の値を1つ戻す。
+    ph = _t("docs/manga/note-manga-phase.md")
+    assert "IMAGE_DEFAULTS" in ph and '"render"' in ph and "## 戻し方（描画の設定）" in ph
+    assert "240秒" in ph and "20分" in ph and "27分" in ph
+    assert "人物が小さく全身で" in ph and "背景が上の端まで描き込まれ" in ph and "前のコマと同じ部屋" in ph
+    agent = _t(".claude/agents/note-manga.md")
+    assert '`"reasoning_effort"`' in agent and "IMAGE_DEFAULTS" in agent
+    assert "描画：遅い" in _t("docs/note-pipeline/daily-task-prompt.md")
+    rq = _t("manga_pipeline/request.py")
+    assert "IMAGE_DEFAULTS" in rq
+
+
+def test_render_memo_on_delivery_page_and_medium_default():
+    # 2026-12-17 ユーザー判断：note の描画は Astra 6.3 Medium。描き直し・失敗の記録は納品ページの制作メモに出す。
+    ph = _t("docs/manga/note-manga-phase.md")
+    assert "2026-12-17 から `gpt-6.3-astra`・推論の強さ `medium`" in ph
+    assert "漫画の制作メモ" in ph and "runs.jsonl" in ph and "`$A/panels/` は消さない" in ph
+    assert '"reasoning_effort": "medium"' in _t("manga_pipeline/request.py")

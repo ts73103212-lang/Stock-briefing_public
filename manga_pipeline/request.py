@@ -35,6 +35,16 @@ MAX_SETTING = 300
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _SLOT = re.compile(r"[a-z0-9]{1,12}")  # note の置き場所を記事ごとに分ける（a1 / long / paid など）
 
+# コマの絵を描く Codex のモデルと推論の強さ（2026-12-17〜。docs/manga/note-manga-phase.md「描画の設定と点検」）。
+# 依頼の "model" / "reasoning_effort" で1回ごとに指定できる。指定が無いときは track ごとの既定を使い、
+# 既定も無ければ codex exec に何も渡さない（Codex の既定のモデル・推論の強さ。2026-12-15〜は gpt-6.3-astra・none）。
+# note の毎日の設定を変える／戻すときは、ここの値を1つ書き換える（{} に戻せば指定なしに戻る）。
+# 2026-12-17 ユーザー判断：note は Astra 6.3 Medium（比較で時間・失敗・重なりは同じ、背景とコマのそろい方が少し上）。
+# 戻すときは "note" の値を {} にする（変更前の、何も指定しない動きに戻る）。
+IMAGE_DEFAULTS: dict[str, dict[str, str]] = {"note": {"model": "gpt-6.3-astra", "reasoning_effort": "medium"}}
+EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh"}
+_MODEL = re.compile(r"[a-z0-9][a-z0-9.\-]{0,47}")
+
 
 def load_request(text: str) -> dict:
     """依頼 JSON を検証して返す。不正なら ValueError。"""
@@ -72,6 +82,13 @@ def load_request(text: str) -> dict:
             raise ValueError("note requests need slot: 1..12 of [a-z0-9] (e.g. a1, long, paid)")
     elif slot is not None and track != "fig":
         raise ValueError("slot is used with track 'note' or 'fig' only")
+    model, effort = req.get("model"), req.get("reasoning_effort")
+    if model is not None and (not isinstance(model, str) or not _MODEL.fullmatch(model)):
+        raise ValueError("model must be a model name like gpt-6.3-astra ([a-z0-9.-], up to 48 chars)")
+    if effort is not None and effort not in EFFORTS:
+        raise ValueError(f"reasoning_effort must be one of {sorted(EFFORTS)}")
+    if track == "fig" and (model is not None or effort is not None):
+        raise ValueError("model / reasoning_effort are for panel images (not track 'fig')")
     setting = req.get("setting")
     if setting is not None and (not isinstance(setting, str) or not setting.strip() or len(setting) > MAX_SETTING):
         raise ValueError(f"setting must be 1..{MAX_SETTING} chars")
@@ -113,6 +130,15 @@ def out_subdir(req: dict) -> str:
     return f"manga/{track}/{req['date']}"
 
 
+def image_settings(req: dict) -> dict[str, str]:
+    """コマの絵に使うモデルと推論の強さ（依頼の指定 → track の既定 → 指定なし の順）。値が無いキーは入れない。"""
+    out = dict(IMAGE_DEFAULTS.get(req.get("track", "morning"), {}))
+    for key in ("model", "reasoning_effort"):
+        if req.get(key) is not None:
+            out[key] = req[key]
+    return out
+
+
 def build_jobs(req: dict, repo: Path) -> list[dict]:
     """コマごとに共通文＋場面文のプロンプトと、参考画像の絶対パスを返す。"""
     repo = Path(repo).resolve()
@@ -139,7 +165,7 @@ def build_jobs(req: dict, repo: Path) -> list[dict]:
             continue
         setting = f" Setting (the same place in every panel): {req['setting'].strip()}" if req.get("setting") else ""
         jobs.append({"n": p["n"], "prompt": f"{common}{setting} {p['prompt'].strip()}",
-                     "refs": refs, "out": f"p{p['n']}.png", "aspect": aspect})
+                     "refs": refs, "out": f"p{p['n']}.png", "aspect": aspect, **image_settings(req)})
     return jobs
 
 

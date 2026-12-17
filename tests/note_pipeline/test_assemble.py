@@ -144,3 +144,47 @@ def test_plan_manga_count_left_in_draft_is_dropped(tmp_path):
     a = json.loads(d.read_text(encoding="utf-8")); a["manga"] = 6
     d.write_text(json.dumps(a, ensure_ascii=False), encoding="utf-8")
     assert "manga" not in _art(assemble.assemble(w), "1")
+
+
+# --- 漫画の制作メモ（2026-12-17 ユーザー指示） ---
+
+def _runs(panels_dir, runs, render):
+    panels_dir.mkdir(parents=True, exist_ok=True)
+    (panels_dir / "runs.jsonl").write_text("\n".join(json.dumps(r) for r in runs), encoding="utf-8")
+    for n, rec in render.items():
+        (panels_dir / f"p{n}.json").write_text(json.dumps({"n": int(n), **rec}), encoding="utf-8")
+
+
+def _rec(run_id="r1", secs=70, images=1, effort="medium"):
+    return {"run_id": run_id, "model": "gpt-6.3-astra", "reasoning_effort": effort, "secs": secs, "images": images}
+
+
+def test_manga_log_from_adopted_manga_json(tmp_path):
+    w = _work(tmp_path)
+    out = _manga(w)
+    meta = json.loads((out / "manga.json").read_text(encoding="utf-8"))
+    meta["render"] = {str(n): _rec("r2" if n == 3 else "r1") for n in range(1, 7)}
+    meta["render"]["3"]["secs"] = 300
+    meta["runs"] = [{"run_id": "r1", "finished_at": "2026-12-17T16:40:00+09:00", "auth": "ok",
+                     "panels": {str(n): ("failed" if n == 3 else "ok") for n in range(1, 7)}},
+                    {"run_id": "r2", "finished_at": "2026-12-17T16:52:00+09:00", "auth": "ok", "panels": {"3": "ok"}}]
+    meta["warnings"] = [{"panel": 4, "what": "bubble 1", "overlap": 0.1}]
+    (out / "manga.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    log = _art(assemble.assemble(w), "1")["manga_log"]
+    assert log["adopted"] and log["redraws"] == 1 and log["redrawn"] == [3] and log["warnings"] == [4]
+    assert log["runs"][0]["failed"] == [3]
+    text = " ".join(log["alerts"])
+    assert "r1 で失敗したコマ：3" in text and "3コマ：遅い（300秒）" in text and "重なりが残ったコマ：4" in text
+
+
+def test_manga_log_when_manga_was_dropped(tmp_path):
+    w = _work(tmp_path)
+    _runs(w / "manga" / "a1" / "panels",
+          [{"run_id": "r1", "finished_at": "x", "auth": "ok", "panels": {"1": "ok", "2": "failed"}}],
+          {"1": _rec(effort="none", images=2)})
+    day = assemble.assemble(w)
+    log = _art(day, "1")["manga_log"]
+    assert not log["adopted"] and "manga" not in _art(day, "1")
+    text = " ".join(log["alerts"])
+    assert "失敗したコマ：2" in text and "Codex が 2枚" in text and "reasoning_effort が none" in text
+    assert "manga_log" not in _art(day, "2")

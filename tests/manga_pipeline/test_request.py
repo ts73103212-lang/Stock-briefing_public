@@ -233,3 +233,52 @@ def test_fig_part_kind_builds_image_job():
 def test_fig_rejects_unknown_kind():
     with pytest.raises(ValueError):
         load_request(_fig(lambda r: r["panels"][0].update(kind="photo")))
+
+
+# --- コマの絵のモデルと推論の強さ（2026-12-17） ---
+
+def _note(**extra):
+    r = {"date": "2026-12-17", "run_id": "r1", "track": "note", "aspect": "wide", "slot": "cmp",
+         "panels": [{"n": 1, "prompt": "x", "refs": ["mirai"]}], **extra}
+    return load_request(json.dumps(r))
+
+
+def test_note_default_is_astra_medium():
+    """2026-12-17 ユーザー判断：note の毎日の設定は Astra 6.3 Medium。朝マンガには付けない。"""
+    from manga_pipeline import request as rq
+    assert rq.IMAGE_DEFAULTS == {"note": {"model": "gpt-6.3-astra", "reasoning_effort": "medium"}}
+    job = build_jobs(_note(), REPO)[0]
+    assert job["model"] == "gpt-6.3-astra" and job["reasoning_effort"] == "medium"
+
+
+def test_empty_default_passes_nothing(monkeypatch):
+    """既定を {} に戻せば（戻し方）、job にモデル・推論の強さを入れない（Codex の既定のまま描く）。"""
+    from manga_pipeline import request as rq
+    monkeypatch.setitem(rq.IMAGE_DEFAULTS, "note", {})
+    job = build_jobs(_note(), REPO)[0]
+    assert "model" not in job and "reasoning_effort" not in job
+    job = build_jobs(load_request(json.dumps(OK)), REPO)[0]
+    assert "model" not in job and "reasoning_effort" not in job
+
+
+def test_request_model_and_effort_reach_jobs():
+    job = build_jobs(_note(model="gpt-6.3-astra", reasoning_effort="medium"), REPO)[0]
+    assert job["model"] == "gpt-6.3-astra" and job["reasoning_effort"] == "medium"
+
+
+def test_track_default_applies_and_request_overrides(monkeypatch):
+    from manga_pipeline import request as rq
+    monkeypatch.setitem(rq.IMAGE_DEFAULTS, "note", {"model": "gpt-6.3-astra", "reasoning_effort": "medium"})
+    job = build_jobs(_note(), REPO)[0]
+    assert job["model"] == "gpt-6.3-astra" and job["reasoning_effort"] == "medium"
+    job = build_jobs(_note(reasoning_effort="none"), REPO)[0]
+    assert job["reasoning_effort"] == "none"
+    job = build_jobs(load_request(json.dumps(OK)), REPO)[0]     # 朝マンガには note の既定は効かない
+    assert "reasoning_effort" not in job
+
+
+@pytest.mark.parametrize("extra", [{"reasoning_effort": "max"}, {"reasoning_effort": 1},
+                                   {"model": "GPT 6"}, {"model": "a;rm -rf /"}, {"model": ""}])
+def test_rejects_bad_model_or_effort(extra):
+    with pytest.raises(ValueError):
+        _note(**extra)

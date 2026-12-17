@@ -25,6 +25,12 @@
 #   ログには Codex の出力を出さない（図の文字やデータを公開ログに残さない）。
 # 図の部品（job の mode が "part"）: 型V の図に貼る文字のない絵を画像生成で描かせ、同じく暗号化して置く。
 #
+# コマの絵のモデルと推論の強さ（2026-12-17〜）:
+#   job に "model" / "reasoning_effort" があれば `-m <model>` と `-c model_reasoning_effort=<値>` を付ける
+#   （Codex CLI 0.171.0 の `codex exec --help` で確認。無ければ何も付けず、Codex の既定で描く）。
+#   実際に使われた値は Codex のログの先頭（"model: …" / "reasoning effort: …"）から読み、かかった秒数・生成された
+#   画像の枚数と合わせて <outdir>/p{n}.json と status.json の "render" に残す（毎日の点検用。note-manga-phase.md）。
+#
 # 秘密情報を出さないため、コマンドのトレース（xtrace）は使わない。ログイン情報（auth.json）の中身にも触れない。
 set -euo pipefail
 
@@ -55,6 +61,29 @@ v = job.get(sys.argv[3], {"aspect": "square", "mode": "image"}.get(sys.argv[3]))
 if v is None:
     raise KeyError(sys.argv[3])
 print("\n".join(v) if isinstance(v, list) else v)
+PY
+}
+
+job_opt() {  # job_opt <index> <field>  -> 値（無ければ空）
+  "$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))[int(sys.argv[2])].get(sys.argv[3]) or "")' "$JOBS" "$1" "$2"
+}
+
+# 描画の記録: record_panel <n> <log> <秒> <画像の枚数> <結果> <依頼のモデル> <依頼の推論の強さ>
+# $WORK/render_<n>.json に書く（成功したコマは $OUT/p<n>.json にも写す）
+record_panel() {
+  "$PY" - "$@" "$WORK" <<'PY'
+import json, os, re, sys
+n, log, secs, images, result, req_model, req_effort, work = sys.argv[1:9]
+head = open(log, errors="replace").read(4000) if os.path.exists(log) else ""
+def hdr(key):
+    m = re.search(rf"^{key}: (.+)$", head, re.M)
+    return m.group(1).strip() if m else None
+rec = {"n": int(n), "run_id": os.environ.get("MANGA_RUN_ID", ""), "result": result,
+       "model": hdr("model"), "reasoning_effort": hdr("reasoning effort"),
+       "requested": {"model": req_model or None, "reasoning_effort": req_effort or None},
+       "secs": int(secs), "images": int(images)}
+json.dump(rec, open(os.path.join(work, f"render_{n}.json"), "w"), ensure_ascii=False)
+print(f"panel {n}: model={rec['model']} effort={rec['reasoning_effort']} secs={rec['secs']} images={rec['images']} {result}")
 PY
 }
 
@@ -230,17 +259,26 @@ for ((i = 0; i < count; i++)); do
     [ -n "$ref" ] && img_args+=("--image=$ref")
   done < <(job_field "$i" refs)
 
+  req_model=$(job_opt "$i" model)
+  req_effort=$(job_opt "$i" reasoning_effort)
+  model_args=()
+  [ -n "$req_model" ] && model_args+=(-m "$req_model")
+  [ -n "$req_effort" ] && model_args+=(-c "model_reasoning_effort=$req_effort")
+
   marker="$WORK/marker_$n"
   touch "$marker"
   log="$WORK/codex_$n.log"
   echo "::group::panel $n"
+  t_start=$(date +%s)
   set +e
   timeout "$PANEL_TIMEOUT" codex exec --skip-git-repo-check --enable image_generation \
-    -s read-only -C "$WORK" --color never "${img_args[@]}" < "$WORK/prompt_$n.txt" > "$log" 2>&1
+    -s read-only -C "$WORK" --color never "${model_args[@]}" "${img_args[@]}" < "$WORK/prompt_$n.txt" > "$log" 2>&1
   rc=$?
   set -e
+  secs=$(( $(date +%s) - t_start ))
   tail -n 30 "$log" || true
   echo "::endgroup::"
+  n_images=$(find "$GEN" -type f -name '*.png' -newer "$marker" 2>/dev/null | wc -l)
 
   if [ "$rc" -ne 0 ]; then
     if is_login_error "$log"; then
@@ -249,6 +287,7 @@ for ((i = 0; i < count; i++)); do
     else
       echo "panel $n: codex exited $rc" >&2
     fi
+    record_panel "$n" "$log" "$secs" "$n_images" failed "$req_model" "$req_effort" || true
     echo "$n failed" >> "$RESULTS"
     continue
   fi
@@ -257,6 +296,7 @@ for ((i = 0; i < count; i++)); do
            | sort -n | tail -n 1 | cut -d' ' -f2-)
   if [ -z "$newest" ]; then
     echo "panel $n: no generated image found under $GEN" >&2
+    record_panel "$n" "$log" "$secs" "$n_images" failed "$req_model" "$req_effort" || true
     echo "$n failed" >> "$RESULTS"
     continue
   fi
@@ -278,20 +318,27 @@ with Image.open(sys.argv[1]) as im:
     im.resize((W, H), Image.LANCZOS).save(sys.argv[2], "PNG")
 PY
   then
+    record_panel "$n" "$log" "$secs" "$n_images" ok "$req_model" "$req_effort" || true
+    [ -f "$WORK/render_$n.json" ] && cp "$WORK/render_$n.json" "$OUT/p$n.json"
     echo "$n ok" >> "$RESULTS"
   else
     echo "panel $n: could not convert $newest" >&2
+    record_panel "$n" "$log" "$secs" "$n_images" failed "$req_model" "$req_effort" || true
     echo "$n failed" >> "$RESULTS"
   fi
 done
 
-"$PY" - "$RESULTS" "$OUT/status.json" "$auth" <<'PY'
+"$PY" - "$RESULTS" "$OUT/status.json" "$auth" "$WORK" <<'PY'
 import json, os, sys
 from datetime import datetime, timedelta, timezone
-panels = {}
+panels, render = {}, {}
 for line in open(sys.argv[1]):
     n, res = line.split()
     panels[n] = res
+    rec = os.path.join(sys.argv[4], f"render_{n}.json")
+    if os.path.exists(rec):
+        r = json.load(open(rec))
+        render[n] = {k: r[k] for k in ("model", "reasoning_effort", "secs", "images")}
 status = {
     "date": os.environ.get("MANGA_DATE", ""),
     "run_id": os.environ.get("MANGA_RUN_ID", ""),
@@ -299,6 +346,8 @@ status = {
     "auth": sys.argv[3],
     "panels": panels,
 }
+if render:   # コマの絵だけ（記事の図には無い）
+    status["render"] = render
 json.dump(status, open(sys.argv[2], "w"), ensure_ascii=False, indent=1)
 print(json.dumps(status))
 PY
