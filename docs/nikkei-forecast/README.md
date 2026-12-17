@@ -63,13 +63,24 @@
 
 ## 本文への画像の置き方
 
-欄の HTML（`WORK/nk/review_section.html`・`forecast_section.html`）には画像の場所に `{{chart:nk_review}}`・`{{chart:nk_forecast}}` が入っている。本文を組み立てるとき、これを次に置き換える（N は添付リストでの0始まりの番号。本文に出てくる順）。
+欄の HTML（`<WORK>/nk/review_section.html`・`forecast_section.html`）には画像の場所に `{{chart:nk_review}}`・`{{chart:nk_forecast}}` が入っている。本文を組み立てるとき、これを次に置き換える（N は添付リストでの0始まりの番号。本文に出てくる順）。
 
 ```html
 <img src="cid:attN" alt="日経 値動き予想" width="100%" style="max-width:680px;height:auto;display:block;margin:6px 0;">
 ```
 
-添付は `WORK/nk/manifest.json` の `path` と `sha256` から `{"content": "sha256:<sha256>:<path>", "filename": "<file>", "mimeType": "image/png", "inline": true}` を作る（`docs/briefing-charts.md` と同じ）。欄の表はすべて `table-layout:fixed;word-break:break-all;`・4列以内で出力される。
+`<WORK>` は朝ブリーフィングの作業フォルダ（スクラッチパッドの `briefing/<YYYY-MM-DD>` の絶対パス）。
+
+添付の順は本文に出てくる順なので、**この2枚 → 銘柄チャート → 漫画**になる。Gmail の下書きの添付は10件までなので、
+「この2枚＋銘柄チャートの枚数＋漫画の枚数」が10を超える日（例: チャート5枚＋漫画4枚）は、先に次を実行して2枚を1枚にまとめる。
+
+```bash
+.venv/bin/python nikkei_forecast.py stack --out <WORK>/nk
+```
+
+答え合わせ欄の画像は「下の予想欄の画像の上段」という注記に替わり、予想欄に `{{chart:nk_both}}` の1枚が入る（上段＝答え合わせ、下段＝予想）。
+
+添付は `<WORK>/nk/manifest.json` の `path` と `sha256` から `{"content": "sha256:<sha256>:<path>", "filename": "<file>", "mimeType": "image/png", "inline": true}` を作る（`docs/briefing-charts.md` と同じ）。欄の表はすべて `table-layout:fixed;word-break:break-all;`・4列以内で出力される。
 
 ## レビューR に足す確認（送信前チェック）
 
@@ -77,7 +88,7 @@
 2. 予想の1日の向き（寄り→大引け）が A-2 の想定シナリオの向きと合っている。逆なら理由がある。
 3. 山・谷の理由に、イベント表（3-B）の当日のイベントが反映されている。
 4. 予想図を1回だけ開き、文字の重なりなど見た目を確かめる（値は同じ指示書から作るので原則一致）。
-5. 答え合わせの表の数値が `WORK/nk/score.json`（`line`）と一致している。
+5. 答え合わせの表の数値が `<WORK>/nk/score.json`（`line`）と一致している。
 6. 「買い」「売り推奨」など売買を勧める表現が無い。
 
 ## 異常時
@@ -89,4 +100,4 @@
 | 5分足が無い・日付が合わない・少なすぎる（終了コード 4） | 答え合わせ欄は「本日は答え合わせのデータ取得不可」の1行（`review_section.html` に出力済み） |
 | 図そのものが作れない（終了コード 5。まず起きない） | 両方の欄を省く |
 | 予想担当の時間切れ（8分）・失敗、`.venv` の用意の失敗 | 両方の欄を省く（注記もしない）。メールは必ず送る |
-| 添付付きの下書き作成の失敗 | 漫画 → この2枚 → 銘柄チャートの順に外して作り直す |
+| 添付付きの下書き作成の失敗 | 漫画 → この2枚 → 銘柄チャートの順に外して作り直す（この2枚を外すときは2つの欄ごと除く） |

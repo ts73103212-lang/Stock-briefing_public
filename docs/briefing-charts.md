@@ -28,8 +28,8 @@
 4. 【推奨理由】には、チャートの形（週足のトレンド、日足での位置、出来高の増減）にも1行触れる。
 5. 添付（create_draft の attachments）は本文に出てくる順に並べ、各要素を次の形にする。
    日経の値動き予想の欄（A-2 の直後。`docs/nikkei-forecast/README.md`）がある日は、答え合わせ図 `nk_review.png`
-   → 予想図 `nk_forecast.png` の2枚が銘柄チャートより前に来る（漫画がある日は 漫画 → この2枚 → 銘柄チャート）。
-   この2枚の path と sha256 は `WORK/nk/manifest.json` に書かれている。
+   → 予想図 `nk_forecast.png` の2枚が銘柄チャートより前に来る（添付の順は この2枚 → 銘柄チャート → 漫画。漫画は本文の最下部にあるため）。
+   この2枚の path と sha256 は `<WORK>/nk/manifest.json` に書かれている。
    base64 は書かない。ファイル参照で渡す。
    ```json
    {"content": "sha256:<64桁のsha256>:<charts/<file> の絶対パス>", "filename": "<file>", "mimeType": "image/png", "inline": true}
