@@ -34,7 +34,12 @@ SYMBOLS = {
     "日経225":      "^N225",
     "日経CME先物":  "NKD=F",
     "TOPIX":        "1306.T",
+    "韓国KOSPI":    "^KS11",
+    "ビットコイン": "BTC-USD",
 }
+
+# 取れなくても終了コードを 1 にしない項目（ほかの指標のコミットを止めない）
+OPTIONAL = {"韓国KOSPI", "ビットコイン"}
 
 COMMENTS = {
     "NASDAQ100":    "ハイテク・半導体の方向性",
@@ -48,6 +53,8 @@ COMMENTS = {
     "日経225":      "日本市場の前日終値",
     "日経CME先物":  "ドル建てCME先物。^N225終値との差分でGU/GD予測に使う",
     "TOPIX":        "ETF(1306)経由の概算値",
+    "韓国KOSPI":    "前日のソウル市場の終値。半導体（サムスン・SKハイニックス）の地合い",
+    "ビットコイン": "ドル建て。前日比はUTC0時（日本時間9時）基準。リスク選好の目安",
 }
 
 
@@ -124,6 +131,7 @@ def main():
         else:
             print(f"  NG {name:15s} {row['status']}")
             errors.append(name)
+    required_errors = [n for n in errors if n not in OPTIONAL]
 
     output = {
         "fetched_at": fetched_at,
@@ -132,6 +140,7 @@ def main():
             "fast_info.last_priceを優先取得（市場クローズ後はその日の終値）。"
             "sourceがfast_infoなら最新値、daily_historyならdata_date日の終値。"
             "change_pctは前営業日終値比。statusがOK以外はweb検索で補完。"
+            "韓国KOSPI・ビットコインは任意項目（失敗しても全体は失敗にしない）。"
         ),
         "macro": results,
     }
@@ -141,6 +150,7 @@ def main():
     print(f"  取得成功: {len(results) - len(errors)}/{len(results)} シンボル")
     if errors:
         print(f"  取得失敗: {errors}")
+    if required_errors:
         sys.exit(1)
     sys.exit(0)
 
