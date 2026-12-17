@@ -1,35 +1,35 @@
 {
-  "fetched_at": "2026-12-17 11:35 JST",
+  "fetched_at": "2026-12-17 11:44 JST",
   "status": "OK",
-  "total_hits": 11,
+  "total_hits": 15,
   "stocks": [
     {
       "ticker": "6433",
-      "close": 963.0,
-      "change": 13.16,
-      "volume": 1364700,
-      "vol_ratio": 5.1,
-      "turnover_mil": 1314.2,
+      "close": 960.0,
+      "change": 12.81,
+      "volume": 1394400,
+      "vol_ratio": 5.2,
+      "turnover_mil": 1338.6,
       "market_cap_bil": 45.5,
-      "rsi": 62.9,
-      "vwap": 931.7,
-      "ema5": 842.8,
-      "ema25": 819.5,
+      "rsi": 62.7,
+      "vwap": 930.7,
+      "ema5": 841.8,
+      "ema25": 819.3,
       "atr": 72.5
     },
     {
       "ticker": "3415",
-      "close": 368.0,
-      "change": 8.24,
-      "volume": 1448600,
-      "vol_ratio": 2.1,
-      "turnover_mil": 533.1,
+      "close": 369.0,
+      "change": 8.53,
+      "volume": 1525400,
+      "vol_ratio": 2.2,
+      "turnover_mil": 562.9,
       "market_cap_bil": 130.2,
-      "rsi": 67.0,
-      "vwap": 357.3,
-      "ema5": 338.9,
-      "ema25": 328.2,
-      "atr": 14.6
+      "rsi": 67.3,
+      "vwap": 358.3,
+      "ema5": 339.2,
+      "ema25": 328.3,
+      "atr": 14.8
     },
     {
       "ticker": "3967",
@@ -46,20 +46,6 @@
       "atr": 23.7
     },
     {
-      "ticker": "9271",
-      "close": 1011.0,
-      "change": 3.37,
-      "volume": 40500,
-      "vol_ratio": 3.5,
-      "turnover_mil": 40.9,
-      "market_cap_bil": 82.9,
-      "rsi": 65.2,
-      "vwap": 1006.0,
-      "ema5": 980.9,
-      "ema25": 958.4,
-      "atr": 29.5
-    },
-    {
       "ticker": "4769",
       "close": 1260.0,
       "change": 3.36,
@@ -72,6 +58,20 @@
       "ema5": 1215.6,
       "ema25": 1145.5,
       "atr": 22.0
+    },
+    {
+      "ticker": "9271",
+      "close": 1010.0,
+      "change": 3.27,
+      "volume": 43900,
+      "vol_ratio": 3.7,
+      "turnover_mil": 44.3,
+      "market_cap_bil": 82.9,
+      "rsi": 65.0,
+      "vwap": 1005.7,
+      "ema5": 980.6,
+      "ema25": 958.4,
+      "atr": 29.5
     }
   ]
 }
