@@ -342,3 +342,37 @@ def test_history_is_carried_forward_in_one_line():
     many = [{"date": f"2026-11-{d:02d}", "in_band_pct": 50, "shape": 2} for d in range(30, 10, -1)]
     assert nf.history_data_line(many).count("=") == 10
     assert nf.history(many) == "直近10日: 帯内 平均50%・形 20/30"
+
+
+def test_figures_are_always_drawn_even_if_text_fails(tmp_path, monkeypatch):
+    """文字が重なる・描けないときも、線図（帯と値動き）だけは必ず出す（ユーザーの要望 2026-12-17）。"""
+    s = _spec(alt=ALT)
+
+    def boom(*a, **k):
+        raise RuntimeError("文字の描画に失敗")
+
+    monkeypatch.setattr(nf, "_numbers", boom)
+    monkeypatch.setattr(nf, "_title", boom)
+    assert _png_size(nf.render_forecast(s, tmp_path / "f.png"))[0] == 1360
+
+    # 保存のとき（文字の描画の段階）に失敗しても、文字を外して線と帯だけで保存する
+    from matplotlib.text import Text
+    real = Text.draw
+
+    def bad_draw(self, renderer):
+        if self.get_text() == "外れたとき":
+            raise RuntimeError("draw failed")
+        return real(self, renderer)
+
+    monkeypatch.setattr(Text, "draw", bad_draw)
+    assert _png_size(nf.render_forecast(s, tmp_path / "f2.png"))[0] == 1360
+    bars = _bars_from_line(s, shift=-0.05)
+    sc = nf.score(_fc(s), bars)
+    assert _png_size(nf.render_review(_fc(s), bars, sc, "2026-12-17", tmp_path / "r.png"))[0] == 1360
+
+
+def test_long_texts_do_not_fail(tmp_path):
+    s = _spec(title_note="とても長い一言" * 12)
+    for p in s["points"]:
+        p["label"] = "とても長いラベルの例" * 3
+    assert _png_size(nf.render_forecast(s, tmp_path / "f.png"))[0] == 1360

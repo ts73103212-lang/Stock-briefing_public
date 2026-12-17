@@ -10,6 +10,7 @@ nikkei_forecast.py
 
 終了コード: 0=成功 / 2=指示書の誤り（理由を表示） / 3=前日のメモが読めない（答え合わせ欄を省く）
             / 4=5分足が無い・日付が合わない（答え合わせ欄は1行の注記だけ）
+            / 5=図そのものが作れない（両方の欄を省く）。文字が重なる・描けないだけなら、線と帯の図は出す
 
 書式（色・帯の幅・余白など）はこのファイルの STYLE 1か所で決める。説明は docs/nikkei-forecast/README.md。
 設計書: docs/superpowers/specs/2026-12-17-nikkei-band-forecast-design.md
@@ -39,7 +40,7 @@ STYLE = {
     "reason_max": 50,            # reason の字数の上限
     "width_px": 1360,            # 出力の幅（表示 680px の2倍）
     "height_px": 760,
-    "font_scale": 1.35,          # 図の中の文字の大きさの倍率（1.0 が最初の見本）
+    "font_scale": 1.5,          # 図の中の文字の大きさの倍率（1.0 が最初の見本）
     "lunch_w": 12,               # 図の上での昼休みの幅（分の目盛りで。実際は60分）
     "dpi": 200,
     "c_band": "#2F6FD0",         # 本命の帯・線（青）
@@ -477,11 +478,37 @@ def _title(fig, title, sub=None):
         fig.text(0.02, 0.955 - 0.07 * STYLE["font_scale"], sub, fontsize=fs(7.2), color=STYLE["c_sub"], va="top")
 
 
+def _safe(what: str, fn, *a, **k):
+    """文字・番号・札などの飾りを描く。失敗しても図そのもの（帯と線）は必ず出すため、警告だけ出して続ける。"""
+    try:
+        fn(*a, **k)
+    except Exception as e:  # noqa: BLE001
+        print(f"warning: {what} を描けなかった（{type(e).__name__}: {e}）。線と帯だけで続ける", file=sys.stderr)
+
+
+def _strip_text(fig) -> None:
+    """文字をすべて外す（保存に失敗したときの最後の手段。線と帯は残す）。"""
+    for t in list(fig.texts):
+        t.remove()
+    for ax in fig.axes:
+        for t in list(ax.texts):
+            t.remove()
+        ax.set_xticklabels([])
+        ax.set_yticklabels([])
+
+
 def _save(fig, plt, out: Path) -> Path:
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out, dpi=STYLE["dpi"], facecolor="white")
-    plt.close(fig)
+    try:
+        try:
+            fig.savefig(out, dpi=STYLE["dpi"], facecolor="white")
+        except Exception as e:  # noqa: BLE001  文字の描画で失敗しても、線の図は出す
+            print(f"warning: 図の保存に失敗（{type(e).__name__}: {e}）。文字を外して線と帯だけで保存する", file=sys.stderr)
+            _strip_text(fig)
+            fig.savefig(out, dpi=STYLE["dpi"], facecolor="white")
+    finally:
+        plt.close(fig)
     try:  # 色数を減らして軽くする（メール1通の重さを抑える）
         from PIL import Image
         im = Image.open(out).convert("RGB").quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
@@ -503,17 +530,17 @@ def render_forecast(spec: dict, out: Path) -> Path:
     lo, hi = y_range(series, prev)
     span = hi - lo
     fig, ax = _fig(plt)
-    _frame(ax, lo, hi, prev)
+    _safe("目盛り・昼休み・前日終値", _frame, ax, lo, hi, prev)
     if alt:
         _draw_band(ax, alt, span, None, STYLE["c_alt"], hatch=True)
         _draw_line(ax, alt, STYLE["c_alt"], ls=(0, (3, 2)), lw=0.9)
-        up = alt[-1][1] >= pts[-1][1]
-        dy = span * 0.07 * (1 if up else -1)
-        ax.text(px(alt[-1][0]) - 4, alt[-1][1] + dy, "外れたとき", fontsize=fs(6), color=STYLE["c_alt"], va="center",
-                ha="right", zorder=6, bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none"))
+        dy = span * 0.07 * (1 if alt[-1][1] >= pts[-1][1] else -1)
+        _safe("「外れたとき」の札", ax.text, px(alt[-1][0]) - 4, alt[-1][1] + dy, "外れたとき", fontsize=fs(6),
+              color=STYLE["c_alt"], va="center", ha="right", zorder=6,
+              bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none"))
     _draw_band(ax, pts, span, None, STYLE["c_band"])
     _draw_line(ax, pts, STYLE["c_band"])
-    _numbers(ax, pts, span)
+    _safe("折れ点の番号", _numbers, ax, pts, span)
     d = spec["date"].split("-")
     title = f"今日の日経 値動き予想 {int(d[1])}/{int(d[2])}"
     sub = f"帯 ±{STYLE['band_pct']:g}%（本命＝青）"
@@ -521,7 +548,7 @@ def render_forecast(spec: dict, out: Path) -> Path:
         sub += "・赤の斜線＝外れたとき"
     if spec.get("title_note"):
         sub += f"｜{spec['title_note']}"
-    _title(fig, title, sub)
+    _safe("見出し", _title, fig, title, sub)
     return _save(fig, plt, out)
 
 
@@ -541,7 +568,7 @@ def render_review(fc: dict, bars: list[dict], sc: dict, date: str, out: Path) ->
     lo, hi = y_range(series, prev)
     span = hi - lo
     fig, ax = _fig(plt)
-    _frame(ax, lo, hi, prev)
+    _safe("目盛り・昼休み・前日終値", _frame, ax, lo, hi, prev)
     if alt:
         _draw_band(ax, alt, span, bpp, STYLE["c_alt"], hatch=True)
     _draw_band(ax, pts, span, bpp, STYLE["c_band"])
@@ -575,15 +602,20 @@ def render_review(fc: dict, bars: list[dict], sc: dict, date: str, out: Path) ->
         ax.plot([px(x)], [y], marker="o", ms=4, mfc="none", mec=STYLE["c_out"], mew=1.0, zorder=9)
     d = date.split("-")
     s = sc["shape"]
-    _title(fig, f"前日の答え合わせ {int(d[1])}/{int(d[2])}",
-           f"帯内 {sc['in_band_pct']}%｜形 {sum(s.values())}/3（方向{_ox(s['day'])} 前場{_ox(s['am'])} 後場{_ox(s['pm'])}）"
-           + ("｜データ欠けあり" if sc.get("gaps") else ""))
-    fig.text(0.98, 0.955, "青＝予想の帯　黒＝実際　赤＝帯の外", fontsize=fs(6.2), color=STYLE["c_sub"], va="top", ha="right")
-    if sc.get("big_miss") and mm:
-        fig.text(0.98, 0.955 - 0.07 * STYLE["font_scale"], f"想定外の値動き：帯から最大 {mm['pct']:+.1f}%（{mm['t']}）",
-                 fontsize=fs(7.2),
-                 color="white", fontweight="bold", va="top", ha="right",
-                 bbox=dict(boxstyle="round,pad=0.3", fc=STYLE["c_out"], ec="none"))
+
+    def labels():
+        _title(fig, f"前日の答え合わせ {int(d[1])}/{int(d[2])}",
+               f"帯内 {sc['in_band_pct']}%｜形 {sum(s.values())}/3（方向{_ox(s['day'])} 前場{_ox(s['am'])} 後場{_ox(s['pm'])}）"
+               + ("｜データ欠けあり" if sc.get("gaps") else ""))
+        fig.text(0.98, 0.955, "青＝予想の帯　黒＝実際　赤＝帯の外", fontsize=fs(6.2), color=STYLE["c_sub"],
+                 va="top", ha="right")
+        if sc.get("big_miss") and mm:
+            fig.text(0.98, 0.955 - 0.07 * STYLE["font_scale"],
+                     f"想定外の値動き：帯から最大 {mm['pct']:+.1f}%（{mm['t']}）", fontsize=fs(7.2),
+                     color="white", fontweight="bold", va="top", ha="right",
+                     bbox=dict(boxstyle="round,pad=0.3", fc=STYLE["c_out"], ec="none"))
+
+    _safe("見出し・採点・札", labels)
     return _save(fig, plt, out)
 
 
@@ -750,6 +782,9 @@ def main(argv=None) -> int:
     except SpecError as e:
         print(f"指示書の誤り: {e}", file=sys.stderr)
         return 2
+    except Exception as e:  # noqa: BLE001  描画そのものの失敗（ここまで来ることはまず無い）
+        print(f"図を作れなかった: {type(e).__name__}: {e}", file=sys.stderr)
+        return 5
 
 
 if __name__ == "__main__":

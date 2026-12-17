@@ -76,6 +76,7 @@ cd <リポジトリ> && mkdir -p WORK/nk && ( python3 -m venv .venv && .venv/bin
    .venv/bin/python nikkei_forecast.py forecast --spec WORK/nk/forecast.json --out WORK/nk
    ```
    終了コード 2（指示書の誤り）: 表示された理由を直して1回だけ再実行。それでもだめなら「失敗」と返す。
+   終了コード 5（図そのものが作れない）: 「失敗」と返す（文字が重なる・描けないだけなら図は出るので 0 で返る）。
 
 ### 返すもの（これだけを返す）
 
