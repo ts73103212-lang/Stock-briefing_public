@@ -39,6 +39,8 @@ STYLE = {
     "reason_max": 50,            # reason の字数の上限
     "width_px": 1360,            # 出力の幅（表示 680px の2倍）
     "height_px": 760,
+    "font_scale": 1.35,          # 図の中の文字の大きさの倍率（1.0 が最初の見本）
+    "lunch_w": 12,               # 図の上での昼休みの幅（分の目盛りで。実際は60分）
     "dpi": 200,
     "c_band": "#2F6FD0",         # 本命の帯・線（青）
     "band_alpha": 0.22,
@@ -94,6 +96,15 @@ def line_at(pts: list[tuple[int, float]], m: float) -> float:
         if m0 <= m <= m1:
             return v0 if m1 == m0 else v0 + (v1 - v0) * (m - m0) / (m1 - m0)
     return pts[-1][1]
+
+
+def px(m: float) -> float:
+    """時刻（09:00 からの分）→ 図の横位置。昼休みだけ lunch_w に縮める。"""
+    return m if m <= AM[1] else m - (PM[0] - AM[1]) + STYLE["lunch_w"]
+
+
+def fs(size: float) -> float:
+    return size * STYLE["font_scale"]
 
 
 def yen(v: float) -> str:
@@ -374,25 +385,35 @@ def _setup():
 def _fig(plt):
     w, h, d = STYLE["width_px"], STYLE["height_px"], STYLE["dpi"]
     fig = plt.figure(figsize=(w / d, h / d), dpi=d)
-    ax = fig.add_axes([0.105, 0.1, 0.875, 0.70])
+    k = STYLE["font_scale"]
+    bottom = 0.06 + 0.04 * k
+    top = 0.955 - 0.155 * k
+    ax = fig.add_axes([0.09 + 0.025 * k, bottom, 0.86 - 0.06 * k, top - bottom])
     return fig, ax
 
 
 def _frame(ax, lo, hi, prev):
     from matplotlib.ticker import FuncFormatter
-    ax.set_xlim(-6, 396)
+    x0, x1 = px(AM[1]), px(PM[0])
+    ax.set_xlim(-6, px(PM[1]) + 6)
     ax.set_ylim(lo, hi)
-    ax.axvspan(AM[1], PM[0], color=STYLE["c_lunch"], zorder=0, lw=0)
-    ax.text((AM[1] + PM[0]) / 2, hi - (hi - lo) * 0.04, "昼休み", ha="center", va="top",
-            fontsize=6.5, color=STYLE["c_sub"])
+    ax.axvspan(x0, x1, color=STYLE["c_lunch"], zorder=0, lw=0)
+    # 細い昼休みの帯の中には書かず、図の上の縁の外に小さく札を出す（折れ点の番号と重ならない）
+    ax.annotate("昼休み", ((x0 + x1) / 2, 1.0), xycoords=("data", "axes fraction"), xytext=(0, 3),
+                textcoords="offset points", ha="center", va="bottom", fontsize=fs(5.5), color=STYLE["c_sub"],
+                annotation_clip=False)
     ax.axhline(prev, color=STYLE["c_prev"], lw=0.7, ls=(0, (2, 2)), zorder=1)
-    # 前日終値の札は昼休みの帯の中に置く（折れ点や番号と重ならない）
-    ax.text((AM[1] + PM[0]) / 2, prev, f"前日終値\n{yen(prev)}", fontsize=5.5, color=STYLE["c_sub"],
-            va="center", ha="center", zorder=2, bbox=dict(boxstyle="round,pad=0.15", fc=STYLE["c_lunch"], ec="none"))
-    ticks = [0, 60, 120, 150, 210, 270, 330, 390]
-    ax.set_xticks(ticks, [to_hhmm(m) for m in ticks])
+    # 前日終値の札は図の右の外に置く（折れ点や番号と重ならない）
+    ax.annotate(f"前日終値\n{yen(prev)}", (1.0, prev), xycoords=("axes fraction", "data"), xytext=(4, 0),
+                textcoords="offset points", fontsize=fs(5.5), color=STYLE["c_sub"], va="center", ha="left",
+                annotation_clip=False)
+    ticks = [0, 60, 150, 210, 270, 330, 390]  # 11:00 は 11:30 と重なるので出さない
+    ax.set_xticks([px(m) for m in ticks], [to_hhmm(m) for m in ticks])
+    labels = ax.get_xticklabels()
+    labels[2].set_ha("right")   # 11:30 と 12:30 は昼休みの両側に寄せて重ならないようにする
+    labels[3].set_ha("left")
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}"))
-    ax.tick_params(labelsize=6.5, length=2, colors=STYLE["c_sub"])
+    ax.tick_params(labelsize=fs(6.5), length=2, colors=STYLE["c_sub"])
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
     for s in ("left", "bottom"):
@@ -409,7 +430,7 @@ def _segments(pts):
             continue
         a, b = min(inside), max(inside)
         xs = [a + (b - a) * i / 60 for i in range(61)]
-        segs.append((xs, [line_at(pts, x) for x in xs]))
+        segs.append(([px(x) for x in xs], [line_at(pts, x) for x in xs]))
     return segs
 
 
@@ -431,7 +452,7 @@ def _draw_line(ax, pts, color, ls="-", lw=1.1, zorder=3):
     am = [p for p in pts if p[0] <= AM[1]]
     pm = [p for p in pts if p[0] >= PM[0]]
     if am and pm:  # 昼休みをまたぐ所は細い点線
-        ax.plot([am[-1][0], pm[0][0]], [am[-1][1], pm[0][1]], color=color, lw=0.6, ls=":", zorder=zorder)
+        ax.plot([px(am[-1][0]), px(pm[0][0])], [am[-1][1], pm[0][1]], color=color, lw=0.6, ls=":", zorder=zorder)
 
 
 def _numbers(ax, pts, span):
@@ -439,18 +460,21 @@ def _numbers(ax, pts, span):
         prev_v = pts[i - 1][1] if i else v
         next_v = pts[i + 1][1] if i + 1 < len(pts) else v
         up = v >= max(prev_v, next_v) or (v > min(prev_v, next_v) and i == 0)
-        dy = span * 0.075 * (1 if up else -1)
+        dy = span * 0.075 * STYLE["font_scale"] * (1 if up else -1)
+        # 前引け（11:30）と後場寄り（12:30）は昼休みを挟んで近いので、番号を左右に離す
+        dx = -10 if m == AM[1] else (10 if m == PM[0] else 0)
+        m = px(m)
         ax.plot([m], [v], marker="o", ms=3.2, color=STYLE["c_band"], zorder=5)
-        ax.annotate(str(i + 1), (m, v), (m, v + dy), ha="center", va="center", fontsize=6.5,
+        ax.annotate(str(i + 1), (m, v), (m + dx, v + dy), ha="center", va="center", fontsize=fs(6.5),
                     fontweight="bold", color="white", zorder=6,
                     bbox=dict(boxstyle="circle,pad=0.22", fc=STYLE["c_band"], ec="none"),
                     arrowprops=dict(arrowstyle="-", color=STYLE["c_band"], lw=0.6))
 
 
 def _title(fig, title, sub=None):
-    fig.text(0.02, 0.955, title, fontsize=9.5, fontweight="bold", color=STYLE["c_text"], va="top")
+    fig.text(0.02, 0.955, title, fontsize=fs(9.5), fontweight="bold", color=STYLE["c_text"], va="top")
     if sub:
-        fig.text(0.02, 0.885, sub, fontsize=7.2, color=STYLE["c_sub"], va="top")
+        fig.text(0.02, 0.955 - 0.07 * STYLE["font_scale"], sub, fontsize=fs(7.2), color=STYLE["c_sub"], va="top")
 
 
 def _save(fig, plt, out: Path) -> Path:
@@ -485,7 +509,7 @@ def render_forecast(spec: dict, out: Path) -> Path:
         _draw_line(ax, alt, STYLE["c_alt"], ls=(0, (3, 2)), lw=0.9)
         up = alt[-1][1] >= pts[-1][1]
         dy = span * 0.07 * (1 if up else -1)
-        ax.text(alt[-1][0] - 4, alt[-1][1] + dy, "外れたとき", fontsize=6, color=STYLE["c_alt"], va="center",
+        ax.text(px(alt[-1][0]) - 4, alt[-1][1] + dy, "外れたとき", fontsize=fs(6), color=STYLE["c_alt"], va="center",
                 ha="right", zorder=6, bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none"))
     _draw_band(ax, pts, span, None, STYLE["c_band"])
     _draw_line(ax, pts, STYLE["c_band"])
@@ -529,9 +553,11 @@ def render_review(fc: dict, bars: list[dict], sc: dict, date: str, out: Path) ->
             continue
         xs = [r[0][0]] + [x[0] + 5 for x in r]
         ys = [r[0][1]] + [x[4] for x in r]
+        cx = xs                       # 時刻（判定用）
+        xs = [px(x) for x in cx]      # 図の横位置
         ax.plot(xs, ys, color=STYLE["c_actual"], lw=1.0, zorder=7)
         outside = []
-        for x, y in zip(xs, ys):
+        for x, y in zip(cx, ys):
             c = line_at(pts, x)
             outside.append(not (c * (1 - bp) <= y <= c * (1 + bp)))
         ya = np.array(ys, dtype=float)
@@ -546,15 +572,16 @@ def render_review(fc: dict, bars: list[dict], sc: dict, date: str, out: Path) ->
         x = to_min(mm["t"])
         c = line_at(pts, x)
         y = c * (1 + bp + mm["pct"] / 100) if mm["pct"] > 0 else c * (1 - bp + mm["pct"] / 100)
-        ax.plot([x], [y], marker="o", ms=4, mfc="none", mec=STYLE["c_out"], mew=1.0, zorder=9)
+        ax.plot([px(x)], [y], marker="o", ms=4, mfc="none", mec=STYLE["c_out"], mew=1.0, zorder=9)
     d = date.split("-")
     s = sc["shape"]
     _title(fig, f"前日の答え合わせ {int(d[1])}/{int(d[2])}",
            f"帯内 {sc['in_band_pct']}%｜形 {sum(s.values())}/3（方向{_ox(s['day'])} 前場{_ox(s['am'])} 後場{_ox(s['pm'])}）"
            + ("｜データ欠けあり" if sc.get("gaps") else ""))
-    fig.text(0.98, 0.955, "青＝予想の帯　黒＝実際　赤＝帯の外", fontsize=6.2, color=STYLE["c_sub"], va="top", ha="right")
+    fig.text(0.98, 0.955, "青＝予想の帯　黒＝実際　赤＝帯の外", fontsize=fs(6.2), color=STYLE["c_sub"], va="top", ha="right")
     if sc.get("big_miss") and mm:
-        fig.text(0.98, 0.885, f"想定外の値動き：帯から最大 {mm['pct']:+.1f}%（{mm['t']}）", fontsize=7.2,
+        fig.text(0.98, 0.955 - 0.07 * STYLE["font_scale"], f"想定外の値動き：帯から最大 {mm['pct']:+.1f}%（{mm['t']}）",
+                 fontsize=fs(7.2),
                  color="white", fontweight="bold", va="top", ha="right",
                  bbox=dict(boxstyle="round,pad=0.3", fc=STYLE["c_out"], ec="none"))
     return _save(fig, plt, out)
