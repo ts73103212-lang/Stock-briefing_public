@@ -312,8 +312,33 @@ def parse_score_line(line: str) -> dict | None:
             "in_band_pct": int(m.group(4)), "shape": int(m.group(5))}
 
 
-def history(lines: list[str], n: int = 10) -> str | None:
-    rows = [r for r in (parse_score_line(x) for x in lines) if r][:n]
+def parse_history(text: str) -> list[dict]:
+    """「採点 …」の行と「成績データ …」の行から、日ごとの成績を新しい順に返す（同じ日は先に出たもの）。"""
+    rows, seen = [], set()
+    for ln in _norm(text).split("\n"):
+        found = []
+        if "成績データ" in ln:
+            for y, mo, d, pct, k in re.findall(r"(\d{4})/(\d{1,2})/(\d{1,2})\s*=\s*(\d+)\s*/\s*(\d)", ln):
+                found.append({"date": f"{y}-{int(mo):02d}-{int(d):02d}", "in_band_pct": int(pct), "shape": int(k)})
+        elif (r := parse_score_line(ln)):
+            found.append(r)
+        for r in found:
+            if r["date"] not in seen:
+                seen.add(r["date"])
+                rows.append(r)
+    return sorted(rows, key=lambda r: r["date"], reverse=True)
+
+
+def history_data_line(rows: list[dict], n: int = 10) -> str:
+    """翌朝に持ち越す成績の行（メールにだけ残す。設計書 §7-3）。"""
+    return "成績データ " + " ".join(f"{r['date'].replace('-', '/')}={r['in_band_pct']}/{r['shape']}" for r in rows[:n])
+
+
+def history(lines: list[str] | list[dict], n: int = 10) -> str | None:
+    if lines and isinstance(lines[0], dict):
+        rows = lines[:n]
+    else:
+        rows = parse_history("\n".join(lines))[:n]
     if not rows:
         return None
     k = len(rows)
@@ -568,7 +593,8 @@ def forecast_html(spec: dict) -> str:
     return "\n".join(parts) + "\n"
 
 
-def review_html(sc: dict, date: str, comment: list[str] | None = None, hist: str | None = None) -> str:
+def review_html(sc: dict, date: str, comment: list[str] | None = None, hist: str | None = None,
+                hist_data: str | None = None) -> str:
     d = date.split("-")
     s = sc["shape"]
     mm = sc.get("max_miss")
@@ -582,6 +608,8 @@ def review_html(sc: dict, date: str, comment: list[str] | None = None, hist: str
     if hist:
         parts.append(LINE.format(_esc(hist)))
     parts.append(SMALL.format(_esc(sc["line"])))
+    if hist_data:
+        parts.append(SMALL.format(_esc(hist_data)))
     return "\n".join(parts) + "\n"
 
 
@@ -660,12 +688,14 @@ def _cmd_review_html(a) -> int:
     out = Path(a.out)
     sc = json.loads((out / "score.json").read_text(encoding="utf-8"))
     comment = Path(a.comment).read_text(encoding="utf-8").splitlines() if a.comment else []
-    lines = [sc["line"]]
+    text = sc["line"]
     if a.history and Path(a.history).exists():
-        lines += [x for x in Path(a.history).read_text(encoding="utf-8").splitlines()
-                  if (p := parse_score_line(x)) and p["date"] != sc["date"]]
-    (out / "review_section.html").write_text(review_html(sc, sc["date"], comment, history(lines)), encoding="utf-8")
-    print(history(lines))
+        text += "\n" + Path(a.history).read_text(encoding="utf-8")
+    rows = parse_history(text)  # 今日の採点が先に入るので、同じ日の古い行は使わない
+    hist, data = history(rows), history_data_line(rows)
+    (out / "review_section.html").write_text(review_html(sc, sc["date"], comment, hist, data), encoding="utf-8")
+    print(hist)
+    print(data)
     return 0
 
 
@@ -685,7 +715,7 @@ def main(argv=None) -> int:
     h = sp.add_parser("review-html")
     h.add_argument("--out", required=True)
     h.add_argument("--comment", help="解説3〜5行のテキストファイル")
-    h.add_argument("--history", help="直近のメールから集めた「採点 …」の行（新しい順）")
+    h.add_argument("--history", help="前日のメールの「成績データ …」の行（と「採点 …」の行）を書いたファイル")
     a = ap.parse_args(argv)
     try:
         return {"check": _cmd_check, "forecast": _cmd_forecast, "review": _cmd_review,

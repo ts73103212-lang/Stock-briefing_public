@@ -169,3 +169,24 @@ def test_render_memo_on_delivery_page_and_medium_default():
     assert "2026-12-17 から `gpt-6.3-astra`・推論の強さ `medium`" in ph
     assert "漫画の制作メモ" in ph and "runs.jsonl" in ph and "`$A/panels/` は消さない" in ph
     assert '"reasoning_effort": "medium"' in _t("manga_pipeline/request.py")
+
+
+def test_nikkei_forecast_docs_match_program():
+    """日経の値動き予想: 書式シート・手順書がプログラムの設定・コマンドと食い違わない（設計書 2026-12-17）。"""
+    import nikkei_forecast as nf
+    readme = _t("docs/nikkei-forecast/README.md")
+    prompt = _t("docs/nikkei-forecast/forecaster-prompt.md")
+    snippet = _t("docs/nikkei-forecast/routine-snippet.md")
+    assert f"±{nf.STYLE['band_pct']:g}%" in readme and nf.STYLE["c_band"] in readme and nf.STYLE["c_alt"] in readme
+    assert f"幅 {nf.STYLE['width_px']}px" in readme
+    for cmd in ("review --memo", "review-html --out", "forecast --spec"):
+        assert f"nikkei_forecast.py {cmd}" in prompt
+    for f in ("forecast_normal.png", "forecast_alt.png", "review_normal_2026-12-17.png", "review_big_miss.png"):
+        assert f in readme and (REPO / "assets/nikkei_forecast" / f).exists()
+    for f in ("forecast_normal.json", "forecast_alt.json"):
+        nf.validate(__import__("json").loads(_t(f"docs/nikkei-forecast/examples/{f}")))
+    assert "{{chart:nk_review}}" in readme and "{{chart:nk_forecast}}" in readme
+    assert "8分" in prompt and "8分" in snippet and "opus" in snippet
+    assert "nk_review.png" in _t("docs/briefing-charts.md")
+    wf = _t(".github/workflows/Fetch_morning_r2.yml")
+    assert "python fetch_nikkei_intraday.py" in wf and "git add nikkei_intraday.json" in wf

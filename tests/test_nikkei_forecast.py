@@ -202,8 +202,7 @@ def test_score_line_and_history():
     assert p["date"] == "2026-12-17" and p["in_band_pct"] == 0
     lines = ["採点 2026/12/1%d 帯内%d%%・形%d/3（…）" % (i, 10 * i, i % 4) for i in range(1, 5)]
     assert nf.history(lines) == "直近4日: 帯内 平均25%・形 6/12"
-    assert nf.history(lines * 3) == "直近10日: 帯内 平均" + str(round(sum(([10, 20, 30, 40] * 3)[:10]) / 10)) + "%・形 " \
-        + str(sum(([1, 2, 3, 0] * 3)[:10])) + "/30"
+    assert nf.history(lines * 3) == "直近4日: 帯内 平均25%・形 6/12"  # 同じ日は1回だけ数える
     assert nf.history([]) is None
 
 
@@ -289,13 +288,14 @@ def test_cli_review_flow(tmp_path):
     cm = tmp_path / "comment.txt"
     cm.write_text("CPIが強く朝から買われた。\n帯の上に外れた。", encoding="utf-8")
     hist = tmp_path / "hist.txt"
-    hist.write_text("採点 2026/12/16 帯内40%・形2/3（…）\n", encoding="utf-8")
+    hist.write_text("成績データ 2026/12/17=99/0 2026/12/16=40/2\n", encoding="utf-8")  # 同じ日の古い行は使わない
     assert nf.main(["review-html", "--out", str(out), "--comment", str(cm), "--history", str(hist)]) == 0
     html = (out / "review_section.html").read_text(encoding="utf-8")
     _tables_ok(html)
     assert "■ 前日の答え合わせ（12/17）" in html and "{{chart:nk_review}}" in html
     assert "想定外の値動き" in html and "CPIが強く" in html and "直近2日: 帯内 平均20%・形" in html
     assert sc["line"] in html
+    assert re.search(r"成績データ 2026/12/17=0/\d 2026/12/16=40/2", html)
     assert "予想データ" not in html  # 答え合わせ欄に予想データ行を置かない（翌朝の読み取りを乱さない）
     assert json.loads((out / "manifest.json").read_text())["nk_review"]["file"] == "nk_review.png"
 
@@ -331,3 +331,14 @@ def test_cli_review_memo_without_date_uses_memo_date(tmp_path):
     args = ["review", "--memo", str(memo), "--intraday", str(intr), "--out", str(tmp_path / "o")]
     assert nf.main(args + ["--memo-date", "2026-12-17"]) == 0
     assert nf.main(args + ["--memo-date", "2026-12-16"]) == 4
+
+
+def test_history_is_carried_forward_in_one_line():
+    rows = nf.parse_history("成績データ 2026/12/16=40/2 2026/12/15=60/3\n採点 2026/12/14 帯内20%・形1/3（…）\n"
+                            "成績データ 2026/12/16=99/0")
+    assert [r["date"] for r in rows] == ["2026-12-16", "2026-12-15", "2026-12-14"]
+    assert rows[0]["in_band_pct"] == 40
+    assert nf.history_data_line(rows) == "成績データ 2026/12/16=40/2 2026/12/15=60/3 2026/12/14=20/1"
+    many = [{"date": f"2026-11-{d:02d}", "in_band_pct": 50, "shape": 2} for d in range(30, 10, -1)]
+    assert nf.history_data_line(many).count("=") == 10
+    assert nf.history(many) == "直近10日: 帯内 平均50%・形 20/30"

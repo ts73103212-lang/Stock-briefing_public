@@ -50,6 +50,10 @@ jobs:
         continue-on-error: true   # 失敗しても既存データの取得・コミットを止めない
         run: python fetch_us_sectors.py
 
+      - name: Run Nikkei 5-minute bars fetch (previous day, for the forecast review)
+        continue-on-error: true   # 失敗しても他のデータのコミットを止めない（設計書 2026-12-17 §4-1）
+        run: python fetch_nikkei_intraday.py --out nikkei_intraday.json
+
       - name: Render briefing charts (weekly/daily + volume, all screened)
         continue-on-error: true   # チャート失敗でデータのコミットを止めない
         run: python briefing_charts.py --from-json screening_result.json --top 20 --out charts --clean
@@ -61,6 +65,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add screening_result.json holdings_result.json macro_result.json
           [ -f us_sectors_result.json ] && git add us_sectors_result.json || true   # 米国セクター（無い日も止めない）
+          [ -f nikkei_intraday.json ] && git add nikkei_intraday.json || true       # 日経の前日5分足（答え合わせ用）
           if git diff --cached --quiet; then
             echo "No changes to commit"
             exit 0
