@@ -23,8 +23,10 @@ def test_morning_manga_design_uses_new_times():
 def test_daily_prompt_has_manga_phase_and_deadlines():
     t = _t("docs/note-pipeline/daily-task-prompt.md")
     # 2026-12-02：漫画の描き直しを増やすため、打ち切り 17:40→18:00、通知 17:50→18:10
-    assert "docs/manga/note-manga-phase.md" in t and "18:00 で打ち切り" in t and "〜18:10" in t
+    # 2026-12-17：選んだ通常記事すべてに漫画を付けるため、打ち切り 18:00→18:30、通知 18:10→18:40
+    assert "docs/manga/note-manga-phase.md" in t and "18:30 で打ち切り" in t and "〜18:40" in t
     assert "17:40" not in t and "17:50" not in t
+    assert "18:00 で打ち切り" not in t and "〜18:10" not in t and "18:10 JST までに通知" not in t
     assert "17:30 JST までに通知" not in t
 
 
@@ -40,7 +42,7 @@ def test_agent_files_exist():
 
 def test_manga_phase_waits_on_note_path():
     t = _t("docs/manga/note-manga-phase.md")
-    assert "manga/note/" in t and "compose_note" in t and "18:00" in t
+    assert "manga/note/" in t and "compose_note" in t and "18:30" in t
 
 
 def test_kuro_in_evening_cast():
@@ -68,7 +70,8 @@ def test_manga_phase_pins_track_and_aspect():
 def test_manga_phase_uses_slots_and_rechecks():
     t = _t("docs/manga/note-manga-phase.md")
     assert '"slot"' in t and "manga/note/$D/$SLOT" in t and "--strip-components=4" in t
-    assert "`1800`" in t and "`2020`" in t      # 日次・日次の長文の打ち切り（2026-12-02 に延長）
+    assert "`1830`" in t and "`2020`" in t      # 日次・日次の長文の打ち切り（日次は 2026-12-17 に 18:30 へ延長）
+    assert "`1800`" not in t and "LIMIT=1800" not in t
     assert "cancelled" in t                     # 待ち行列で取り消された依頼を出し直す
     assert "PM が `script.json` を直したら" in t  # PM の修正後に検証をかけ直す
 
@@ -133,7 +136,8 @@ def test_manga_warnings_not_adopted_while_time_and_redraws_remain():
     # 上限に来たら最後の組版を採用し、通知に「重なり残り」を書く。
     t = _t("docs/manga/note-manga-phase.md")
     assert "時間と描き直しの回数が残っている間は、`warnings` が1つでも残った漫画を採用してはいけない" in t
-    assert "17:40" in t and "20:00" in t and "重なり残り：3,4コマ" in t
+    assert "18:10" in t and "20:00" in t and "重なり残り：3,4コマ" in t
+    assert "17:40" not in t
     assert "`warnings` は残ったまま採用してよい" not in t
     assert "重なり残り" in _t("docs/note-pipeline/daily-task-prompt.md")
     assert "重なり残り" in _t("docs/note-pipeline/weekly-paid-prompt.md")
@@ -190,3 +194,22 @@ def test_nikkei_forecast_docs_match_program():
     assert "nk_review.png" in _t("docs/briefing-charts.md")
     wf = _t(".github/workflows/Fetch_morning_r2.yml")
     assert "python fetch_nikkei_intraday.py" in wf and "git add nikkei_intraday.json" in wf
+
+
+def test_daily_manga_on_every_selected_article():
+    """2026-12-17 ユーザー判断：日次は、ユーザーが選んだ通常記事すべてに6コマの漫画を付ける（1本目だけではない）。
+    描画は1本ずつ順番なので、打ち切りを 18:30（新しい描き直しは 18:10 まで）、通知を 18:40（18:45 を超えない）に延ばす。
+    ナレーション枠（下部の細長い枠）は人物の足などに掛かってもよい（直さない・描き直さない）。"""
+    t = _t("docs/note-pipeline/daily-task-prompt.md")
+    assert "選ばれた通常記事すべて" in t and '"manga": 6' in t
+    assert '最初の記事（`id: "1"`）にだけ' not in t and "記事（1本）" not in t
+    assert "18:45 を超えない" in t and "18:15 を超えない" not in t
+    ph = _t("docs/manga/note-manga-phase.md")
+    assert "通常記事の1本目" not in ph and "SLOT=a1;" not in ph
+    assert "全記事の `r1` を先に出す" in ph
+    assert "ナレーション枠" in ph and "掛かってもよい" in ph
+    assert "1本目" not in _t(".claude/agents/note-pm.md").split("冒頭マンガ：")[1].split("\n")[0]
+    readme = _t("docs/note-pipeline/README.md")
+    assert "18:40" in readme and "18:10" not in readme and "選んだ通常記事すべて" in readme
+    spec = _t("docs/superpowers/specs/2026-11-29-note-manga-design.md")
+    assert "2026-12-17" in spec and "選んだ通常記事すべて" in spec
