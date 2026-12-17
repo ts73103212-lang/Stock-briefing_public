@@ -7,6 +7,7 @@ nikkei_forecast.py
   forecast     予想図 nk_forecast.png と予想欄の HTML（メモ欄・予想データ行つき）を作る
   review       前日のメモ欄の文と nikkei_intraday.json から採点し、答え合わせ図 nk_review.png を作る
   review-html  採点・解説・直近の成績から答え合わせ欄の HTML を作る
+  stack        添付が10件を超える日に、答え合わせ図と予想図を縦に重ねた1枚にする
 
 終了コード: 0=成功 / 2=指示書の誤り（理由を表示） / 3=前日のメモが読めない（答え合わせ欄を省く）
             / 4=5分足が無い・日付が合わない（答え合わせ欄は1行の注記だけ）
@@ -630,7 +631,9 @@ def _table(head: list[str], row: list[str]) -> str:
             + "".join(f"<td {TD}>{_esc(v)}</td>" for v in row) + "</tr></table>")
 
 
-H2 = '<div style="font-weight:bold;font-size:15px;margin:16px 0 4px 0;">{}</div>'
+# 朝ブリーフィングのセクションヘッダーと同じ書式（ルーティンの「出力フォーマット」）
+H2 = ('<div style="border-left:4px solid #1e3a5f; padding-left:10px; font-size:16px; font-weight:bold; '
+      'margin-top:20px; color:#1e3a5f;">{}</div>\n<hr style="border:none; border-top:1px solid #cccccc; margin:6px 0;">')
 LINE = '<div style="margin:0;">{}</div>'
 SMALL = '<div style="font-size:11px;color:#888888;margin:4px 0 0 0;">{}</div>'
 
@@ -758,6 +761,34 @@ def _cmd_review_html(a) -> int:
     return 0
 
 
+def _cmd_stack(a) -> int:
+    """答え合わせ図（上）と予想図（下）を1枚に重ねる。添付が10件を超える日に使う。"""
+    out = Path(a.out)
+    mp = out / "manifest.json"
+    man = json.loads(mp.read_text(encoding="utf-8")) if mp.exists() else {}
+    rv, fc = out / "review_section.html", out / "forecast_section.html"
+    if "nk_review" not in man or "nk_forecast" not in man or not rv.exists() or not fc.exists() \
+            or "{{chart:nk_review}}" not in rv.read_text(encoding="utf-8"):
+        print("重ねる2枚がそろっていない（または重ね済み）→ そのまま")
+        return 0
+    from PIL import Image
+    ims = [Image.open(man[k]["path"]).convert("RGB") for k in ("nk_review", "nk_forecast")]
+    gap = 16
+    both = Image.new("RGB", (max(i.width for i in ims), sum(i.height for i in ims) + gap), "#DDDDDD")
+    both.paste(ims[0], (0, 0))
+    both.paste(ims[1], (0, ims[0].height + gap))
+    png = out / "nk_both.png"
+    both.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(png, optimize=True)
+    _manifest_add(out, "nk_both", png)
+    note = '<div style="font-size:12px;color:#5E6470;margin:4px 0;">（答え合わせ図は、下の予想欄の画像の上段）</div>'
+    rv.write_text(rv.read_text(encoding="utf-8").replace("{{chart:nk_review}}", note), encoding="utf-8")
+    cap = '<div style="font-size:12px;color:#5E6470;margin:4px 0;">（上段＝前日の答え合わせ、下段＝今日の予想）</div>'
+    fc.write_text(fc.read_text(encoding="utf-8").replace("{{chart:nk_forecast}}", cap + "\n{{chart:nk_both}}"),
+                  encoding="utf-8")
+    print(f"→ {png}（{png.stat().st_size // 1024}KB）。本文の画像は {{{{chart:nk_both}}}} の1枚")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -775,10 +806,12 @@ def main(argv=None) -> int:
     h.add_argument("--out", required=True)
     h.add_argument("--comment", help="解説3〜5行のテキストファイル")
     h.add_argument("--history", help="前日のメールの「成績データ …」の行（と「採点 …」の行）を書いたファイル")
+    st = sp.add_parser("stack", help="添付が10件を超える日に、2枚を縦に重ねた1枚にする")
+    st.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     try:
         return {"check": _cmd_check, "forecast": _cmd_forecast, "review": _cmd_review,
-                "review-html": _cmd_review_html}[a.cmd](a)
+                "review-html": _cmd_review_html, "stack": _cmd_stack}[a.cmd](a)
     except SpecError as e:
         print(f"指示書の誤り: {e}", file=sys.stderr)
         return 2

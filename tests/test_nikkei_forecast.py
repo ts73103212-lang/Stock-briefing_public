@@ -376,3 +376,34 @@ def test_long_texts_do_not_fail(tmp_path):
     for p in s["points"]:
         p["label"] = "とても長いラベルの例" * 3
     assert _png_size(nf.render_forecast(s, tmp_path / "f.png"))[0] == 1360
+
+
+def test_cli_stack_merges_two_figures_into_one(tmp_path):
+    """添付が10件を超える日は、答え合わせ図と予想図を縦に重ねた1枚にする（Gmail の添付は10件まで）。"""
+    s = _spec()
+    spec = tmp_path / "f.json"
+    spec.write_text(json.dumps(s, ensure_ascii=False), encoding="utf-8")
+    memo = tmp_path / "m.txt"
+    memo.write_text(_memo_text(s), encoding="utf-8")
+    out = tmp_path / "nk"
+    assert nf.main(["forecast", "--spec", str(spec), "--out", str(out)]) == 0
+    assert nf.main(["review", "--memo", str(memo), "--intraday", str(_intraday(tmp_path, _bars_from_line(s))),
+                    "--out", str(out)]) == 0
+    assert nf.main(["review-html", "--out", str(out)]) == 0
+    assert nf.main(["stack", "--out", str(out)]) == 0
+    man = json.loads((out / "manifest.json").read_text())
+    assert man["nk_both"]["file"] == "nk_both.png" and _png_size(out / "nk_both.png") == (1360, 1520 + 16)
+    rv = (out / "review_section.html").read_text(encoding="utf-8")
+    fc = (out / "forecast_section.html").read_text(encoding="utf-8")
+    assert "{{chart" not in rv and "上段" in rv
+    assert "{{chart:nk_both}}" in fc and "{{chart:nk_forecast}}" not in fc
+    assert nf.main(["stack", "--out", str(out)]) == 0  # 2回目は何もしない
+
+
+def test_cli_stack_without_review_does_nothing(tmp_path):
+    spec = tmp_path / "f.json"
+    spec.write_text(json.dumps(_spec(), ensure_ascii=False), encoding="utf-8")
+    out = tmp_path / "nk"
+    nf.main(["forecast", "--spec", str(spec), "--out", str(out)])
+    assert nf.main(["stack", "--out", str(out)]) == 0
+    assert "{{chart:nk_forecast}}" in (out / "forecast_section.html").read_text(encoding="utf-8")
