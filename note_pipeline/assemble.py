@@ -8,6 +8,7 @@ WORK/figs/a{id}.json      視覚化スペシャリストの図 spec の配列
 WORK/figs/a{id}_header.json 見出し画像の提案 {concept, prompt, callouts}（任意）
 WORK/review/verdict.json  PM の最終判定 {"a1": "approve" | "drop"}（任意）
 WORK/manga/a{id}/out/manga.json と manga{k}.jpg  冒頭マンガ（任意。画像が全部そろったときだけ載せる）
+WORK/manga/a{id}/panels/runs.jsonl・p{n}.json      漫画の制作メモ（描き直し・失敗・時間。見送りの日も出す）
 """
 from __future__ import annotations
 
@@ -60,6 +61,13 @@ def _manga(work: Path, aid: str) -> dict | None:
             "alt": [f"漫画 {2 * k - 1}〜{2 * k}コマ目" for k in range(1, len(src) + 1)]}
 
 
+def _manga_log(work: Path, aid: str) -> dict | None:
+    """漫画の制作メモ（描き直し・失敗・時間・描画の設定。manga_pipeline/render_log.py）。記録が無ければ None。"""
+    from manga_pipeline.render_log import summarize
+    from manga_pipeline.request import IMAGE_DEFAULTS
+    return summarize(work / "manga" / f"a{aid}", IMAGE_DEFAULTS.get("note", {}))
+
+
 def assemble(work: Path) -> dict:
     work = Path(work)
     plan = _load(work / "plan.json")
@@ -91,6 +99,10 @@ def assemble(work: Path) -> dict:
                 draft["header_proposal"]["prompt"] = with_header_rules(draft["header_proposal"]["prompt"])
             if proposal.get("callouts"):
                 draft.setdefault("header", {})["callouts"] = proposal["callouts"]
+        draft.pop("manga_log", None)
+        log = _manga_log(work, aid)
+        if log:
+            draft["manga_log"] = log
         draft.pop("manga", None)  # plan の "manga": 6 などが下書きに残っていても使わない（漫画は out/ から組む）
         manga = _manga(work, aid)
         if manga:

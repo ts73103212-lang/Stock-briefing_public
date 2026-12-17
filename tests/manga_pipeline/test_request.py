@@ -243,10 +243,18 @@ def _note(**extra):
     return load_request(json.dumps(r))
 
 
-def test_no_model_or_effort_by_default():
-    """指定が無ければ job にモデル・推論の強さを入れない（Codex の既定のまま描く）。"""
+def test_note_default_is_astra_medium():
+    """2026-12-17 ユーザー判断：note の毎日の設定は Astra 6.3 Medium。朝マンガには付けない。"""
     from manga_pipeline import request as rq
-    assert rq.IMAGE_DEFAULTS == {"note": {}}
+    assert rq.IMAGE_DEFAULTS == {"note": {"model": "gpt-6.3-astra", "reasoning_effort": "medium"}}
+    job = build_jobs(_note(), REPO)[0]
+    assert job["model"] == "gpt-6.3-astra" and job["reasoning_effort"] == "medium"
+
+
+def test_empty_default_passes_nothing(monkeypatch):
+    """既定を {} に戻せば（戻し方）、job にモデル・推論の強さを入れない（Codex の既定のまま描く）。"""
+    from manga_pipeline import request as rq
+    monkeypatch.setitem(rq.IMAGE_DEFAULTS, "note", {})
     job = build_jobs(_note(), REPO)[0]
     assert "model" not in job and "reasoning_effort" not in job
     job = build_jobs(load_request(json.dumps(OK)), REPO)[0]

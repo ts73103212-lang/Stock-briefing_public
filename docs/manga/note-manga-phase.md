@@ -115,10 +115,17 @@ cat $A/panels/status.json
 
 ### 描画の設定と点検（2026-12-17〜）
 
-コマの絵を描く Codex のモデルと推論の強さは、`manga_pipeline/request.py` の `IMAGE_DEFAULTS["note"]` で決まる（`{}` なら何も指定せず Codex の既定で描く。2026-12-15〜の既定は `gpt-6.3-astra`・推論の強さ `none`）。
+コマの絵を描く Codex のモデルと推論の強さは、`manga_pipeline/request.py` の `IMAGE_DEFAULTS["note"]` で決まる。
+**2026-12-17 から `gpt-6.3-astra`・推論の強さ `medium`**（ユーザー判断。比較で時間・失敗・重なりは変わらず、背景の描き込みとコマのそろい方が少し上だった）。
+`{}` にすると何も指定せず Codex の既定で描く（2026-12-15〜の既定は `gpt-6.3-astra`・推論の強さ `none`）。
 毎日の依頼（`request.json`）には `"model"`・`"reasoning_effort"` を**書かない**（書くと既定より優先される。比べるときだけ、test 系の slot で使う）。
 
-Actions は、実際に使われたモデル・推論の強さ（Codex のログの先頭から読む）、1コマにかかった秒数、生成された画像の枚数を `p{n}.json` と `status.json` の `"render"` に残す。組版はそれを `manga.json` の `"render"` に写す。
+Actions は、実際に使われたモデル・推論の強さ（Codex のログの先頭から読む）、1コマにかかった秒数、生成された画像の枚数を `p{n}.json` と `status.json` の `"render"` に残す。
+依頼ごとの `status.json` は `runs.jsonl` に1行ずつ足していく（描き直し・失敗の履歴）。組版はそれぞれを `manga.json` の `"render"`・`"runs"` に写す。
+
+**納品ページの制作メモ（2026-12-17 ユーザー指示）：** 納品のビルドが、記事ごとに「漫画の制作メモ」（描画の設定、依頼ごとの成功・失敗、描き直しの回数とコマ、コマごとのモデル・推論の強さ・秒数・生成枚数、下の目安を超えたもの）を出す。
+目安を超えたものがあれば開いた状態で出るので、ユーザーは納品ページで毎回確かめられる。本文の外に置くので、本文のコピーには入らない。
+材料は `$A/out/manga.json`（採用したとき）か `$A/panels/`（漫画なしにしたとき。`runs.jsonl`・`p{n}.json`）なので、**漫画なしにするときも `$A/panels/` は消さない**（消すのは `$A/out/` だけ）。
 組版（手順6）のあとで、次を出して見る:
 
 ```bash
@@ -178,5 +185,5 @@ Actions は、実際に使われたモデル・推論の強さ（Codex のログ
 
 ## 戻し方（描画の設定）
 
-`manga_pipeline/request.py` の `IMAGE_DEFAULTS["note"]` の値を1つ戻す（変更前の `{}` にすると、モデルも推論の強さも指定しない元の動きに戻る）。main に入れた翌回の描画から効く。
+`manga_pipeline/request.py` の `IMAGE_DEFAULTS["note"]` の値を1つ戻す（2026-12-17 から `{"model": "gpt-6.3-astra", "reasoning_effort": "medium"}`。変更前の `{}` にすると、モデルも推論の強さも指定しない元の動きに戻る）。main に入れた翌回の描画から効く。
 その日だけ戻したいときは、その日の `request.json` に `"reasoning_effort": "none"` を書いて依頼し直してもよい（依頼の指定が既定より優先される）。

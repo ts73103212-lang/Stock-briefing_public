@@ -161,3 +161,11 @@ def test_render_settings_are_recorded_and_checked_daily():
     assert "描画：遅い" in _t("docs/note-pipeline/daily-task-prompt.md")
     rq = _t("manga_pipeline/request.py")
     assert "IMAGE_DEFAULTS" in rq
+
+
+def test_render_memo_on_delivery_page_and_medium_default():
+    # 2026-12-17 ユーザー判断：note の描画は Astra 6.3 Medium。描き直し・失敗の記録は納品ページの制作メモに出す。
+    ph = _t("docs/manga/note-manga-phase.md")
+    assert "2026-12-17 から `gpt-6.3-astra`・推論の強さ `medium`" in ph
+    assert "漫画の制作メモ" in ph and "runs.jsonl" in ph and "`$A/panels/` は消さない" in ph
+    assert '"reasoning_effort": "medium"' in _t("manga_pipeline/request.py")

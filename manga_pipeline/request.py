@@ -39,7 +39,9 @@ _SLOT = re.compile(r"[a-z0-9]{1,12}")  # note の置き場所を記事ごとに�
 # 依頼の "model" / "reasoning_effort" で1回ごとに指定できる。指定が無いときは track ごとの既定を使い、
 # 既定も無ければ codex exec に何も渡さない（Codex の既定のモデル・推論の強さ。2026-12-15〜は gpt-6.3-astra・none）。
 # note の毎日の設定を変える／戻すときは、ここの値を1つ書き換える（{} に戻せば指定なしに戻る）。
-IMAGE_DEFAULTS: dict[str, dict[str, str]] = {"note": {}}
+# 2026-12-17 ユーザー判断：note は Astra 6.3 Medium（比較で時間・失敗・重なりは同じ、背景とコマのそろい方が少し上）。
+# 戻すときは "note" の値を {} にする（変更前の、何も指定しない動きに戻る）。
+IMAGE_DEFAULTS: dict[str, dict[str, str]] = {"note": {"model": "gpt-6.3-astra", "reasoning_effort": "medium"}}
 EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh"}
 _MODEL = re.compile(r"[a-z0-9][a-z0-9.\-]{0,47}")
 

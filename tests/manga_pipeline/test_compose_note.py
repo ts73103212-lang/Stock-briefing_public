@@ -41,7 +41,7 @@ def test_six_panels_make_three_images(tmp_path):
     meta = json.loads((tmp_path / "out/manga.json").read_text(encoding="utf-8"))
     assert meta == {"lead": "まずは6コマで要点をどうぞ🐾", "images": ["manga1.jpg", "manga2.jpg", "manga3.jpg"],
                     "panels": 6, "warnings": [], "mask": False,
-                    "render": {str(n): None for n in range(1, 7)}}
+                    "render": {str(n): None for n in range(1, 7)}, "runs": []}
 
 
 @pytest.mark.parametrize("k", [4, 8])
@@ -575,3 +575,13 @@ def test_manga_json_carries_render_records(tmp_path):
     meta = json.loads((tmp_path / "out" / "manga.json").read_text())
     assert meta["render"]["1"]["reasoning_effort"] == "medium" and meta["render"]["1"]["secs"] == 95
     assert "result" not in meta["render"]["1"] and meta["render"]["2"] is None
+
+
+def test_manga_json_carries_run_history(tmp_path):
+    """runs.jsonl（ワークフローが依頼ごとに足す status.json）を manga.json の "runs" に写す。"""
+    _panels(tmp_path / "panels")
+    lines = [{"run_id": "r1", "panels": {"1": "ok", "2": "failed"}}, {"run_id": "r2", "panels": {"2": "ok"}}]
+    (tmp_path / "panels" / "runs.jsonl").write_text("\n".join(json.dumps(x) for x in lines) + "\nbroken\n")
+    compose_note(_script(), tmp_path / "panels", tmp_path / "out")
+    meta = json.loads((tmp_path / "out" / "manga.json").read_text())
+    assert [r["run_id"] for r in meta["runs"]] == ["r1", "r2"]

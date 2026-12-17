@@ -95,6 +95,45 @@ def _manga_block(a: dict, names: dict) -> str:
     return f"<p>{_e(m['lead'])}</p>\n{imgs}\n"
 
 
+def _manga_log_block(a: dict) -> str:
+    """漫画の制作メモ（描き直し・失敗・時間・描画の設定。2026-12-17 ユーザー指示）。本文の外に置くのでコピーされない。
+    目安を超えたものがあれば開いた状態で出す。"""
+    log = a.get("manga_log") or {}
+    if not log:
+        return ""
+    alerts = log.get("alerts") or []
+    exp = log.get("expected") or {}
+    setting = "・".join(v for v in (exp.get("model"), exp.get("reasoning_effort")) if v) or "指定なし（Codex の既定）"
+    state = "採用" if log.get("adopted") else "見送り"
+    redraw = (f"描き直し{log['redraws']}回（{','.join(map(str, log['redrawn']))}コマ）" if log.get("redraws")
+              else "描き直しなし")
+    runs = "\n".join(
+        f"<li>{_e(r['run_id'])}（{_e(r.get('finished_at', '')[11:16])}完了）："
+        f"成功 {_e(','.join(map(str, r['ok'])) or 'なし')}"
+        + (f"・<b>失敗 {_e(','.join(map(str, r['failed'])))}</b>" if r["failed"] else "")
+        + f"・描画 {r['secs']}秒</li>" for r in log.get("runs", []))
+    rows = "\n".join(
+        f"<li>{p['n']}コマ：{_e(p.get('run_id') or '?')}・{_e(p.get('model') or '?')}・{_e(p.get('reasoning_effort') or '?')}"
+        f"・{_e(p.get('secs') if p.get('secs') is not None else '?')}秒・{_e(p.get('images') if p.get('images') is not None else '?')}枚</li>"
+        for p in log.get("panels", []))
+    alert_html = ("\n".join(f'<p class="notice">⚠ {_e(x)}</p>' for x in alerts) if alerts
+                  else '<p class="note">目安を超えたものはありません。</p>')
+    return f"""
+  <details class="panel manga-log"{' open' if alerts else ''}>
+    <summary>漫画の制作メモ（{state}・{redraw}{'・要確認 ' + str(len(alerts)) + '件' if alerts else ''}）</summary>
+    <p class="note">描画の設定：{_e(setting)}</p>
+    {alert_html}
+    <p class="note">依頼ごとの結果</p>
+    <ul>
+{runs}
+    </ul>
+    <p class="note">コマごとの記録（回・モデル・推論の強さ・秒数・生成枚数）</p>
+    <ul>
+{rows}
+    </ul>
+  </details>"""
+
+
 def _article_block(a: dict, names: dict, heading_tag: str = "h2", uid: str | None = None) -> str:
     aid = _e(uid or a["id"])
     titles = "\n".join(
@@ -140,6 +179,7 @@ def _article_block(a: dict, names: dict, heading_tag: str = "h2", uid: str | Non
     <{heading_tag} class="ph">X投稿文（noteのURLを末尾に足してください）</{heading_tag}>
     {xposts}
   </section>
+{_manga_log_block(a)}
   <details class="panel">
     <summary>使った材料と出典（事実確認用）</summary>
     <ul>

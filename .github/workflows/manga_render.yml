@@ -132,6 +132,9 @@ jobs:
           # コマごとの描画の記録（モデル・推論の強さ・秒数。render.sh）。組版が manga.json に写す
           cp "$RUNNER_TEMP"/panels/p*.json "$PUB/$MANGA_SUBDIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/panels/status.json" "$PUB/$MANGA_SUBDIR/status.json"
+          # 依頼ごとの結果を1行ずつ足していく（描き直し・失敗の履歴。組版が manga.json の "runs" に写し、納品ページの制作メモに出る）
+          python -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1])), ensure_ascii=False, separators=(',', ':')))" \
+            "$RUNNER_TEMP/panels/status.json" >> "$PUB/$MANGA_SUBDIR/runs.jsonl"
           python -m manga_pipeline.publish_prune "$PUB"
           rm -rf "$PUB/.git"
           cd "$PUB"

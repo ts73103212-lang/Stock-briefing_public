@@ -300,3 +300,4 @@ def test_failed_panel_is_recorded_in_status_but_has_no_sidecar(tmp_path):
 def test_workflow_publishes_render_records():
     wf = (REPO / ".github/workflows/manga_render.yml").read_text()
     assert 'panels/p*.json "$PUB/$MANGA_SUBDIR/"' in wf
+    assert '>> "$PUB/$MANGA_SUBDIR/runs.jsonl"' in wf

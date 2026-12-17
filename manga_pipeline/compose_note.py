@@ -29,6 +29,7 @@ script.json:
   - セリフは公開リポジトリに置かない（作業は $WORK/manga/ で行う）。
 
 出力: <out>/manga1.jpg … と <out>/manga.json {"lead", "images", "panels", "warnings", "mask", "render"}
+  "runs" は依頼ごとの結果（<panels>/runs.jsonl。描き直し・失敗の履歴）。
   "render" はコマごとの描画の記録（モデル・推論の強さ・秒数など。<panels>/p{n}.json があれば写す。無ければ null）
 """
 from __future__ import annotations
@@ -601,6 +602,12 @@ def render_records(panel_dir: Path, ns: list[int]) -> dict[str, dict | None]:
     return out
 
 
+def run_history(panel_dir: Path) -> list[dict]:
+    """依頼ごとの結果（ワークフローが <slot>/runs.jsonl に1行ずつ足す status.json）。描き直し・失敗の履歴。無ければ []。"""
+    from manga_pipeline.render_log import _runs_from_file
+    return _runs_from_file(Path(panel_dir))
+
+
 def compose_note(script: dict, panel_dir: Path, out_dir: Path, masker=None) -> list[Path]:
     """コマを縦2コマずつ重ねて manga1.jpg… と manga.json を書き、画像のパスを返す。
     masker（絵 → 人物の範囲の bool 配列。CLI は figure_mask.character_mask）を渡すと、吹き出しは人物だけを避ける。
@@ -653,7 +660,8 @@ def compose_note(script: dict, panel_dir: Path, out_dir: Path, masker=None) -> l
         _save_jpeg(page, out, quality=JPEG_QUALITY, max_bytes=MAX_BYTES, min_quality=MIN_QUALITY)
         outs.append(out)
     meta = {"lead": script["lead"], "images": [p.name for p in outs], "panels": len(panels), "warnings": warnings,
-            "mask": use_mask, "render": render_records(panel_dir, [p["n"] for p in panels])}
+            "mask": use_mask, "render": render_records(panel_dir, [p["n"] for p in panels]),
+            "runs": run_history(panel_dir)}
     (out_dir / "manga.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     return outs
 
