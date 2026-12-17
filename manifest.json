@@ -1,0 +1,141 @@
+{
+ "generated_at": "2026-12-18 06:36 JST",
+ "charts": {
+  "3415": {
+   "file": "3415.png",
+   "last_bar": "2026-12-17",
+   "sha256": "7a70af9c77b9d39d6f4fe9fff33944260a595248bc40dee35d7723c1574dd0a0",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "4174": {
+   "file": "4174.png",
+   "last_bar": "2026-12-17",
+   "sha256": "dcce5cb199f71215f76450bf6c8ae6d89a42e1d69c16e66295b444038391ef86",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "6433": {
+   "file": "6433.png",
+   "last_bar": "2026-12-17",
+   "sha256": "f4d129e3827244c05d10b0e0e97f0d3b52f4721fd3fe270a1313ce84d17cd9f4",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "7859": {
+   "file": "7859.png",
+   "last_bar": "2026-12-17",
+   "sha256": "d36891658d89c5bc2f20459c58e2e0ab264b86ef6c4a809a2c34779adafd3723",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "3967": {
+   "file": "3967.png",
+   "last_bar": "2026-12-17",
+   "sha256": "46f3cc69040ed658cf4d630fec68518c95ed95511001317c284b2c3d8ef72448",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "3922": {
+   "file": "3922.png",
+   "last_bar": "2026-12-17",
+   "sha256": "0a164c0a0e20f6612bf89145165126ffcce11b0f6584153cc280189954fdddeb",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "7409": {
+   "file": "7409.png",
+   "last_bar": "2026-12-17",
+   "sha256": "179475e533a3784b8b7cebc7c9dcb3fc3c46c60ee05fe9fde8766c8a50f6f140",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "3723": {
+   "file": "3723.png",
+   "last_bar": "2026-12-17",
+   "sha256": "838314eeab80da594e08e69422eb26990960fd4899110646c29c36c97b19424b",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "4095": {
+   "file": "4095.png",
+   "last_bar": "2026-12-17",
+   "sha256": "54fd3aa7b14141a378fa6fd72e952e4d0f551689eda1293390b838211d111b89",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "5218": {
+   "file": "5218.png",
+   "last_bar": "2026-12-17",
+   "sha256": "d3041c212a349bd3d87f748b3f3f2bec3976844b0861cd73f2e2d816124e2ae6",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "9271": {
+   "file": "9271.png",
+   "last_bar": "2026-12-17",
+   "sha256": "69a616703e7e0f3fca2e5bb10b79cbf7cab79139443510eb8da99060bbade2ed",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "190A": {
+   "file": "190A.png",
+   "last_bar": "2026-12-17",
+   "sha256": "dbabfd9998d8d7c2385f15251299ebdf92a3e5460754ab304fbab5a6f3edb7c8",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "8093": {
+   "file": "8093.png",
+   "last_bar": "2026-12-17",
+   "sha256": "f89613a78c279487da213a207451cb6ebef9669a405f091e419520cfefcda8e4",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "7438": {
+   "file": "7438.png",
+   "last_bar": "2026-12-17",
+   "sha256": "1dcd79f9a65043546665dd7f1ec8107b028b600c2425af964c56eb7f309251cd",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "9380": {
+   "file": "9380.png",
+   "last_bar": "2026-12-17",
+   "sha256": "36436860899379ecb7681115a1e92bda2552bf19e8f25510dd92370747e680e9",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "9272": {
+   "file": "9272.png",
+   "last_bar": "2026-12-17",
+   "sha256": "136de76f8ffb825f3f1a18ade7d9f2f2d45e4901524edebf9a0748de620d9184",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  },
+  "3926": {
+   "file": "3926.png",
+   "last_bar": "2026-12-17",
+   "sha256": "ed70f77b4b305df6576704ad6992d695109ddee6aeda5614716327dbcfa0b8e5",
+   "patched_bars": [
+    "2026-12-17"
+   ]
+  }
+ }
+}
