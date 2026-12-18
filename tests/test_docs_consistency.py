@@ -228,3 +228,12 @@ def test_mailmag_deadlines_are_relative_to_start():
     assert "T0=$(date +%s)" in o and "T0+33分" in o and "T0+45分" in o and "timeline.txt" in o
     for a in MM_AGENTS:
         assert "進行役から渡される締切" in _t(f".claude/agents/{a}.md"), a
+
+
+def test_output_format_weekend_ab_blocks():
+    t = _t("docs/mailmag-team/output-format.md")
+    for s in ("A プライム10選", "B グロース／スタンダード10選", "当チームの発掘枠・新天地さんの見立てではありません",
+              "テーマ連動6", "発掘4", "メルマガ言及", "◎/○/発掘", "A上位5＋B上位5",
+              "空き", "プライムで埋めない", "★3", "逆指値", "安全チェック", "増資", "継続企業", "Aブロックだけ"):
+        assert s in t, s
+    assert "（プライム10・グロース10）" not in t
