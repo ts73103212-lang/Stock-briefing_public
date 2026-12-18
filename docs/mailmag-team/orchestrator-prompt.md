@@ -34,10 +34,18 @@
    出力は `$WORK/growth/jpx_universe.json`（全銘柄の市場区分）と `$WORK/growth/growth_scan.json`（グロース／スタンダードの上位60銘柄）。`status: "ERROR"` や失敗でも止めない（発掘担当はテーマ連動の候補だけで進む）。
 
 ## フェーズ1（T0+4〜13分）並列3
-- `mm-reader`、`mm-market`、`mm-watchlist`
+- `mm-reader`、`mm-market`、`mm-watchlist`（週末は、読解担当に `$WORK/growth/jpx_universe.json` と `themes.md` の作成を念押しする）
+
+## フェーズ1.5（週末のみ、T0+13〜21分）発掘担当
+- `mm-growth-scout` を起動（`WORK`・リポジトリの絶対パス・締切と経過分を渡す）。フェーズ0の発掘リスト（`$WORK/growth/growth_scan.json`）がまだできていなければ、終わるのを待たずに起動してよい（scout はテーマ連動だけで進める）。
+- 終わったら、チャートの対象に B の候補を足す:
+  `cd <リポジトリ> && .venv/bin/python fetch_growth_scan.py merge-spec --base $WORK/chart_spec.json --extra $WORK/chart_spec_growth.json`
+  （失敗しても止めない。B のチャートなしで進む）
+- `growth.md` が `T0+21分` までに出なければ、scout 抜きでフェーズ2に進み、アナリストに「B 未着」と伝える（B は空き表記）。
+- 平日はこのフェーズを飛ばす。
 
 ## フェーズ2（平日 T0+13〜20分／週末 T0+21〜28分）並列2＋チャート描画
-- `mm-stock-checker` を2体。`reading.md` の候補銘柄リストを前半・後半に分け、担当番号 1・2 と範囲を渡す。
+- `mm-stock-checker` を2体。`reading.md` の候補銘柄リスト（A の候補。B は scout が裏取り済み）を前半・後半に分け、担当番号 1・2 と範囲を渡す。
 - 同じメッセージで、読解担当が書いた `$WORK/chart_spec.json` からチャートを描く（Bash の run_in_background。候補40銘柄でも1〜2分）:
   `cd <リポジトリ> && .venv/bin/python mailmag_charts.py render --spec $WORK/chart_spec.json --out WORK/mm_charts`
   出力は `CHARTS/jp_<コード>.png`・`CHARTS/us_<ティッカー>.png`・`signals.json`（数値と判定）・`manifest.json`。出力のログは末尾数行だけ見る。

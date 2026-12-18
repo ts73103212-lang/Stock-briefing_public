@@ -248,3 +248,15 @@ def test_reader_market_and_prep_for_growth_slot():
         assert s in m, s
     o = _t("docs/mailmag-team/orchestrator-prompt.md")
     assert "requests openpyxl" in o and "fetch_growth_scan.py scan --out-dir $WORK/growth" in o
+
+
+def test_growth_scout_agent_and_phase_1_5():
+    a = _t(".claude/agents/mm-growth-scout.md")
+    assert a.startswith("---") and "name: mm-growth-scout" in a and "model: sonnet" in a
+    for s in ("進行役から渡される締切", "WORK/themes.md", "growth_scan.json", "jpx_universe.json",
+              "https://kabutan.jp/themes/?theme=", "fetch_growth_scan.py scan --out-dir", "--codes",
+              "テーマ連動", "発掘", "15銘柄", "WORK/growth.md", "chart_spec_growth.json", "安全チェック", "8分以内"):
+        assert s in a, s
+    o = _t("docs/mailmag-team/orchestrator-prompt.md")
+    for s in ("フェーズ1.5", "mm-growth-scout", "T0+13〜21分", "fetch_growth_scan.py merge-spec", "chart_spec_growth.json"):
+        assert s in o, s
