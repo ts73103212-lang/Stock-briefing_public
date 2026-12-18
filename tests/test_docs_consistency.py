@@ -237,3 +237,14 @@ def test_output_format_weekend_ab_blocks():
               "空き", "プライムで埋めない", "★3", "逆指値", "安全チェック", "増資", "継続企業", "Aブロックだけ"):
         assert s in t, s
     assert "（プライム10・グロース10）" not in t
+
+
+def test_reader_market_and_prep_for_growth_slot():
+    r = _t(".claude/agents/mm-reader.md")
+    for s in ("WORK/themes.md", "株探のテーマ名", "関連する技術・キーワード", "3〜5", "市場区分", "jpx_universe.json", "不明"):
+        assert s in r, s
+    m = _t(".claude/agents/mm-market.md")
+    for s in ("グロース市場の地合い", "2516", "ラッセル2000", "取得不可"):
+        assert s in m, s
+    o = _t("docs/mailmag-team/orchestrator-prompt.md")
+    assert "requests openpyxl" in o and "fetch_growth_scan.py scan --out-dir $WORK/growth" in o

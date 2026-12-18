@@ -27,8 +27,11 @@
 1. 平日（月〜金）か週末（土・日）かを、`TZ=Asia/Tokyo date '+%F %a'` の結果で判定する（`date` だけだと UTC の前日になる）。
 2. タスクのプロンプトにある「個人の設定」（注目銘柄・宛先）を `$WORK/inputs/settings.md` に書き出す（平日/週末の別も書く）。
 3. チャート用の Python 環境をバックグラウンドで用意する（Bash の run_in_background、30秒ほど）:
-   `cd <リポジトリ> && python3 -m venv .venv && .venv/bin/python -m pip install -q yfinance pandas matplotlib fonttools Pillow`
+   `cd <リポジトリ> && python3 -m venv .venv && .venv/bin/python -m pip install -q yfinance pandas matplotlib fonttools Pillow requests openpyxl`
 4. Gmail で `from:mailmag@mag2premium.com` を検索し、新しい順に5通を取得する（`get_thread`、FULL_CONTENT）。HTML 本文を `$WORK/inputs/mail_1.html`（最新）〜`mail_5.html` に保存する。件名・日時は `$WORK/inputs/mails.md` に一覧で。
+5. **週末のみ**、準備の最後に発掘リストをバックグラウンドで作る（Bash の run_in_background。venv の用意が終わってから。数十秒）:
+   `cd <リポジトリ> && .venv/bin/python fetch_growth_scan.py scan --out-dir $WORK/growth`
+   出力は `$WORK/growth/jpx_universe.json`（全銘柄の市場区分）と `$WORK/growth/growth_scan.json`（グロース／スタンダードの上位60銘柄）。`status: "ERROR"` や失敗でも止めない（発掘担当はテーマ連動の候補だけで進む）。
 
 ## フェーズ1（T0+4〜13分）並列3
 - `mm-reader`、`mm-market`、`mm-watchlist`
