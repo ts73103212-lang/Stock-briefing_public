@@ -65,7 +65,7 @@
   - `select_candidates(universe: dict, tv_rows: list[dict], top_n: int = TOP_N) -> tuple[int, list[dict]]` — 戻りは（足切りを通った件数, スコア降順の上位 `top_n` 行）
 - TradingView の列（`tv` のキー）: `name`（コード）、`close`、`change`、`volume`、`average_volume_10d_calc`、`market_cap_basic`（円）、`RSI`、`EMA5`、`EMA25`、`Perf.1M`、`Perf.3M`。`ticker` は `"TSE:3905"`。
 
-- [ ] **Step 1: 失敗するテストを書く** — `tests/test_fetch_growth_scan.py`。テスト用の `data_j.xlsx` は `openpyxl.Workbook()` で一時ファイルに作る（列は JPX と同じ `日付, コード, 銘柄名, 市場・商品区分, 33業種コード, 33業種区分, 17業種コード, 17業種区分, 規模コード, 規模区分`）。
+- [x] **Step 1: 失敗するテストを書く** — `tests/test_fetch_growth_scan.py`。テスト用の `data_j.xlsx` は `openpyxl.Workbook()` で一時ファイルに作る（列は JPX と同じ `日付, コード, 銘柄名, 市場・商品区分, 33業種コード, 33業種区分, 17業種コード, 17業種区分, 規模コード, 規模区分`）。
 
 ```python
 def test_normalize_market():
@@ -99,14 +99,14 @@ def test_select_candidates_keeps_only_target_markets_sorted_and_capped():
     # universe にプライム1・グロース2・スタンダード1・足切り未達1。top_n=2 → hits==3、返り値2件でスコア降順、プライムは含まれない
 ```
 
-- [ ] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_fetch_growth_scan.py -v` → `ModuleNotFoundError: fetch_growth_scan`。
-- [ ] **Step 3: `fetch_growth_scan.py` に上記の定数と関数を実装する。**
+- [x] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_fetch_growth_scan.py -v` → `ModuleNotFoundError: fetch_growth_scan`。
+- [x] **Step 3: `fetch_growth_scan.py` に上記の定数と関数を実装する。**
   - `vol_ratio = volume / average_volume_10d_calc`（平均が None か 0 なら None）。`turnover_oku = close × average_volume_10d_calc / 1e8`、`market_cap_oku = market_cap_basic / 1e8`、`dev25 = (close / ema25 − 1) × 100`、数値は小数1〜2桁に丸める。
   - `score_row` の式（初期値。変えたら設計書 §6.1 に反映）: 出来高 `min(vol_ratio,5)/5×30`、`ema5>ema25` で+25、1か月 `min(max(perf_1m,0),30)/30×20`、`-5≤dev25≤25` で+15、3か月は `≥0` で+10・`-30〜0` で+5・それ未満は0。None の項目は0点。合計を小数1桁に丸める。
   - `passes_filter` は `turnover_oku ≥ MIN_TURNOVER_OKU`、`market_cap_oku ≥ MIN_MARKET_CAP_OKU`、`rsi` が None でなく `≤ MAX_RSI`（すべて以上・以下を含む）。
   - `select_candidates` は `tv["name"]` を JPX のコードと突き合わせ、市場が `TARGET_MARKETS` の銘柄だけ `build_row` する。
-- [ ] **Step 4: テストが通ることを確かめる** — 同じコマンドで全件 PASS。
-- [ ] **Step 5: コミット**
+- [x] **Step 4: テストが通ることを確かめる** — 同じコマンドで全件 PASS。
+- [x] **Step 5: コミット**
 
 ```bash
 git add fetch_growth_scan.py tests/test_fetch_growth_scan.py
@@ -133,7 +133,7 @@ git commit -m "feat: growth/standard scan core (JPX universe, filter, score)"
     - `merge-spec --base PATH --extra PATH` — 結合して `--base` に上書きする。
     - どのコマンドも失敗時は `{"fetched_at", "status": "ERROR", "error": "..."}` を出力ファイルに書き、`1` を返す（`fetch_stophigh.py` と同じ流儀）。成功は `0`。
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
   - `tests/test_tv_scanner.py` に `test_offset_keeps_size`: `Query().limit(50).offset(100).payload()["range"] == [100, 150]`。
   - `tests/test_fetch_growth_scan.py` に（`download_jpx` と `fetch_tv_rows` は `mock.patch` で差し替え、ネットワークに出ない）:
     - `test_scan_writes_universe_and_growth_scan`: 小さな JPX xlsx（プライム1・グロース2・スタンダード1）と TV 行を渡す。`main(["scan","--out-dir",d])==0`、`growth_scan.json` の `status=="OK"`・`stocks` にプライムが無い・`universe_counts` が合う、`jpx_universe.json` に4銘柄とも入る。
@@ -142,11 +142,11 @@ git commit -m "feat: growth/standard scan core (JPX universe, filter, score)"
     - `test_codes_mode_lists_missing`: `--codes 3905,9999,7203`（9999 は JPX に無い、7203 はプライム）→ `growth_codes.json` の `stocks` に 3905、`missing` に `"9999"` と `"7203"`（プライムは対象外として missing に入れ、理由は `missing_reason` の辞書に書く）。落ちない（Review Focus 4）。
     - `test_merge_chart_spec_dedupes_by_code_and_keeps_us_and_inputs`: 同じ `code` は `base` を採用、`us` は `base` のまま、引数の dict が変更されない。
     - `test_merge_spec_cli_overwrites_base`: 一時ファイルで `main(["merge-spec",...])`。
-- [ ] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_tv_scanner.py tests/test_fetch_growth_scan.py -v` → 新しいテストが FAIL。
-- [ ] **Step 3: 実装する** — `Query.offset`、上記の関数、`if __name__ == "__main__": raise SystemExit(main())`。`fetched_at` は JST（`fetch_stophigh.py` の `now_jst` と同じ形式）。`fetch_tv_rows` は取得件数が `TV_PAGE` 未満のページで止める。
-- [ ] **Step 4: 通ることを確かめる** — 同じコマンドで全件 PASS。
-- [ ] **Step 5: 実環境で1回だけ実行する** — `cd <repo> && python3 fetch_growth_scan.py scan --out-dir /tmp/claude-0/s/550226940784/scratchpad/growth_live` → 戻り値0、`growth_scan.json` の `stocks` が数十件、すべての `market` が `グロース` か `スタンダード`、`jpx_universe.json` にグロース約593・スタンダード約1,552が入る。足切りの水準が厳しすぎ・緩すぎで、60件に遠く及ばない（または全件通る）ときは定数を調整し、設計書 §6.1 の初期値も書き換える。続けて `--codes 3905` も実行して `growth_codes.json` を確認する。
-- [ ] **Step 6: コミット**
+- [x] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_tv_scanner.py tests/test_fetch_growth_scan.py -v` → 新しいテストが FAIL。
+- [x] **Step 3: 実装する** — `Query.offset`、上記の関数、`if __name__ == "__main__": raise SystemExit(main())`。`fetched_at` は JST（`fetch_stophigh.py` の `now_jst` と同じ形式）。`fetch_tv_rows` は取得件数が `TV_PAGE` 未満のページで止める。
+- [x] **Step 4: 通ることを確かめる** — 同じコマンドで全件 PASS。
+- [x] **Step 5: 実環境で1回だけ実行する** — `cd <repo> && python3 fetch_growth_scan.py scan --out-dir /tmp/claude-0/s/550226940784/scratchpad/growth_live` → 戻り値0、`growth_scan.json` の `stocks` が数十件、すべての `market` が `グロース` か `スタンダード`、`jpx_universe.json` にグロース約593・スタンダード約1,552が入る。足切りの水準が厳しすぎ・緩すぎで、60件に遠く及ばない（または全件通る）ときは定数を調整し、設計書 §6.1 の初期値も書き換える。続けて `--codes 3905` も実行して `growth_codes.json` を確認する。
+- [x] **Step 6: コミット**
 
 ```bash
 git add tv_scanner.py tests/test_tv_scanner.py fetch_growth_scan.py tests/test_fetch_growth_scan.py
@@ -165,7 +165,7 @@ git commit -m "feat: growth scan CLI (JPX download, TradingView paging, scan/cod
 - Consumes: 設計書 §6.7 の時間割。
 - Produces: 進行役が各エージェントに渡す「締切」の言い方 — `T0+N分`（N は分）。Task 5・6・7 の文書はこの言い方を使う。
 
-- [ ] **Step 1: 失敗するテストを書く**（`tests/test_docs_consistency.py` の末尾）
+- [x] **Step 1: 失敗するテストを書く**（`tests/test_docs_consistency.py` の末尾）
 
 ```python
 import re
@@ -182,16 +182,16 @@ def test_mailmag_deadlines_are_relative_to_start():
         assert "進行役から渡される締切" in _t(f".claude/agents/{a}.md"), a
 ```
 
-- [ ] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_docs_consistency.py::test_mailmag_deadlines_are_relative_to_start -v` → FAIL。
-- [ ] **Step 3: `orchestrator-prompt.md` を書き換える。** 入れる内容:
+- [x] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_docs_consistency.py::test_mailmag_deadlines_are_relative_to_start -v` → FAIL。
+- [x] **Step 3: `orchestrator-prompt.md` を書き換える。** 入れる内容:
   - 冒頭の最優先事項を「**締切 `deadline` までにメールを送ること**（平日 `T0+33分`、週末 `T0+45分`）」に。起動が何時でも同じ（ルーティンでも手動でも）と書く。
   - 共通の約束に、`T0=$(date +%s)` を最初に記録し、`echo "T0=$T0 deadline=T0+<N>分(<平日|週末>)" > $WORK/timeline.txt` と、経過分を出す `MIN=$(( ($(date +%s) - T0) / 60 ))` を使うことを書く。日付・曜日は従来どおり `TZ=Asia/Tokyo date` で決める（UTC との取り違えを避ける理由の説明は、固定時刻を使わず一般形で書き直す）。
   - フェーズ見出しの時刻をすべて設計書 §6.7 の表の `T0+a〜b分` に置き換える（平日と週末で別表。週末にはフェーズ1.5 の行を入れる。中身は Task 6）。
   - 「時間が足りないとき」を相対化: フェーズ1・2が各フェーズ終了時刻（平日 `T0+20分`、週末 `T0+28分`）を過ぎたら、その担当の報告なしで進む。PM は平日 `T0+30分`、週末 `T0+41分` を過ぎても終わらなければ、アナリストの下書きのまま進む。締切の6分前（平日 `T0+27分`、週末 `T0+39分`）を過ぎたら PM を飛ばして送る。
   - エージェントへの依頼に「締切は `T0+N分`。いまは T0 から M 分」と必ず添える。
-- [ ] **Step 4: `README.md` と6つのエージェント定義を書き換える。** `README.md` の冒頭の「定期タスク 7:27 起動、8:00 までに送信」は「実行開始時刻 T0 から平日33分・週末45分以内に送信（ルーティンでも手動でも同じ）」に。エージェント定義の「**8:00 までに下書きを届ける必要があるので、10分以内に終える**こと」は「**進行役から渡される締切までに届ける必要があるので、10分以内に終える**こと」に。`mm-analyst`・`mm-pm` は既存の「8分以内」「7分以内」の近くに「締切は進行役から渡される締切（T0＋分）」の一文を足す。PM の `7:57` が出る箇所があれば同様に直す。
-- [ ] **Step 5: 通ることを確かめる** — Step 2 のコマンド → PASS。`grep -rnE "\b[78]:[0-9]{2}" docs/mailmag-team .claude/agents/mm-*.md` が空。
-- [ ] **Step 6: コミット**
+- [x] **Step 4: `README.md` と6つのエージェント定義を書き換える。** `README.md` の冒頭の「定期タスク 7:27 起動、8:00 までに送信」は「実行開始時刻 T0 から平日33分・週末45分以内に送信（ルーティンでも手動でも同じ）」に。エージェント定義の「**8:00 までに下書きを届ける必要があるので、10分以内に終える**こと」は「**進行役から渡される締切までに届ける必要があるので、10分以内に終える**こと」に。`mm-analyst`・`mm-pm` は既存の「8分以内」「7分以内」の近くに「締切は進行役から渡される締切（T0＋分）」の一文を足す。PM の `7:57` が出る箇所があれば同様に直す。
+- [x] **Step 5: 通ることを確かめる** — Step 2 のコマンド → PASS。`grep -rnE "\b[78]:[0-9]{2}" docs/mailmag-team .claude/agents/mm-*.md` が空。
+- [x] **Step 6: コミット**
 
 ```bash
 git add docs/mailmag-team .claude/agents/mm-*.md tests/test_docs_consistency.py
@@ -209,7 +209,7 @@ git commit -m "docs: mailmag team deadlines relative to start time T0"
 **Interfaces:**
 - Produces: 週末版の書式の呼び名 — 「A プライム10選」「B グロース／スタンダード10選」。Task 6・7 のエージェント定義がこの呼び名を使う。
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 ```python
 def test_output_format_weekend_ab_blocks():
@@ -221,8 +221,8 @@ def test_output_format_weekend_ab_blocks():
     assert "（プライム10・グロース10）" not in t
 ```
 
-- [ ] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_docs_consistency.py::test_output_format_weekend_ab_blocks -v` → FAIL。
-- [ ] **Step 3: `output-format.md` を設計書 §6.4・§6.5 のとおりに書き換える。**
+- [x] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_docs_consistency.py::test_output_format_weekend_ab_blocks -v` → FAIL。
+- [x] **Step 3: `output-format.md` を設計書 §6.4・§6.5 のとおりに書き換える。**
   - 冒頭: 「週末は…20選（プライム10・グロース10）」を「週末は A プライム10選＋B グロース／スタンダード10選（テーマ連動6＋発掘4）の20選」に。
   - ①: 平日の10選はそのまま。週末は A・B の2表。B の見出しは「B グロース／スタンダード10選（当チームの発掘枠・新天地さんの見立てではありません）」。列と見本の形は既存の4列＋「提案理由」行のまま。銘柄の2行目は「市場区分・セクター」。提案理由（50字以内）に、枠（テーマ連動／発掘）、メルマガ言及（◎/○/発掘）、「小ロットと逆指値が前提」を入れる。
   - ②: チャート画像は週末は「A上位5＋B上位5」の計10銘柄。B の各銘柄に「安全チェック」の1行（流動性・増資・継続企業・赤字・決算日・信用規制の結果）を足す。
@@ -231,8 +231,8 @@ def test_output_format_weekend_ab_blocks():
   - ETF のルールに「週末は A ブロックだけで入れ替える（B は入れ替えない）」を追記（「Aブロックだけ」の語を使う）。
   - 検証メモに、B の構成（テーマ連動k／発掘m）、発掘リスト（`growth_scan.json`）が使えたか、使ったテーマ、を書く旨を追記。
   - 送信前チェックに追記: 週末は A10・B10（または空き表記）か、B に市場区分と安全チェックがあるか、B に「当チームの独自提案」の明示があるか、チャートが A5＋B5 か、ETF が A のみか、B のグロース目線による★上限を守っているか。
-- [ ] **Step 4: 通ることを確かめる** — Step 2 のコマンド → PASS。
-- [ ] **Step 5: コミット**
+- [x] **Step 4: 通ることを確かめる** — Step 2 のコマンド → PASS。
+- [x] **Step 5: コミット**
 
 ```bash
 git add docs/mailmag-team/output-format.md tests/test_docs_consistency.py
@@ -251,7 +251,7 @@ git commit -m "docs: weekend output format with prime block A and growth/standar
 - Consumes: Task 3 の締切の言い方。Task 2 の `fetch_growth_scan.py scan` の出力（`$WORK/growth/jpx_universe.json`、`growth_scan.json`）。
 - Produces: `$WORK/themes.md`（Task 6 の scout が読む）。候補表の「市場区分」列。`market.md` の「グロース市場の地合い」欄（Task 7 のアナリストが読む）。
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 ```python
 def test_reader_market_and_prep_for_growth_slot():
@@ -265,12 +265,12 @@ def test_reader_market_and_prep_for_growth_slot():
     assert "requests openpyxl" in o and "fetch_growth_scan.py scan --out-dir $WORK/growth" in o
 ```
 
-- [ ] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_docs_consistency.py::test_reader_market_and_prep_for_growth_slot -v` → FAIL。
-- [ ] **Step 3: `mm-reader.md` を変更する（設計書 §6.2）。** 出力に `WORK/themes.md` を追加（メルマガが今注目しているテーマを3〜5個。各テーマに: テーマ名／株探のテーマ名の候補／関連する技術・キーワード／メルマガのどの記述か／強調の有無）。候補銘柄リストの表に「市場区分」列を足し、`WORK/growth/jpx_universe.json`（無い、または平日は「不明」）で引く。`chart_spec.json` の形は変えない。
-- [ ] **Step 4: `mm-market.md` を変更する（設計書 §6.6）。** 出力に「グロース市場の地合い」欄を追加: グロース250連動の代理指標（ETF 2516.T の日足の位置と出来高）、米小型株（ラッセル2000連動など）、米金利、新興の売買代金。取れないものは「取得不可」と書く。この欄が③のグロース目線と B の★上限の根拠になる旨も書く。
-- [ ] **Step 5: `orchestrator-prompt.md` のフェーズ0を変更する。** venv の install 行に `requests openpyxl` を足す。週末のみ、準備の最後にバックグラウンドで `cd <リポジトリ> && .venv/bin/python fetch_growth_scan.py scan --out-dir $WORK/growth` を起動する（`ERROR` や失敗でも止めない）。
-- [ ] **Step 6: 通ることを確かめる** — Step 2 のコマンド → PASS。
-- [ ] **Step 7: コミット**
+- [x] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_docs_consistency.py::test_reader_market_and_prep_for_growth_slot -v` → FAIL。
+- [x] **Step 3: `mm-reader.md` を変更する（設計書 §6.2）。** 出力に `WORK/themes.md` を追加（メルマガが今注目しているテーマを3〜5個。各テーマに: テーマ名／株探のテーマ名の候補／関連する技術・キーワード／メルマガのどの記述か／強調の有無）。候補銘柄リストの表に「市場区分」列を足し、`WORK/growth/jpx_universe.json`（無い、または平日は「不明」）で引く。`chart_spec.json` の形は変えない。
+- [x] **Step 4: `mm-market.md` を変更する（設計書 §6.6）。** 出力に「グロース市場の地合い」欄を追加: グロース250連動の代理指標（ETF 2516.T の日足の位置と出来高）、米小型株（ラッセル2000連動など）、米金利、新興の売買代金。取れないものは「取得不可」と書く。この欄が③のグロース目線と B の★上限の根拠になる旨も書く。
+- [x] **Step 5: `orchestrator-prompt.md` のフェーズ0を変更する。** venv の install 行に `requests openpyxl` を足す。週末のみ、準備の最後にバックグラウンドで `cd <リポジトリ> && .venv/bin/python fetch_growth_scan.py scan --out-dir $WORK/growth` を起動する（`ERROR` や失敗でも止めない）。
+- [x] **Step 6: 通ることを確かめる** — Step 2 のコマンド → PASS。
+- [x] **Step 7: コミット**
 
 ```bash
 git add .claude/agents/mm-reader.md .claude/agents/mm-market.md docs/mailmag-team/orchestrator-prompt.md tests/test_docs_consistency.py
@@ -290,7 +290,7 @@ git commit -m "docs: reader themes/market segment, growth sentiment, weekend sca
 - Consumes: Task 5 の `themes.md`・`growth/growth_scan.json`・`growth/jpx_universe.json`。Task 2 の `scan --codes`・`merge-spec`。Task 4 の「安全チェック」の定義。
 - Produces: `$WORK/growth.md`（表: コード｜銘柄名｜市場区分｜枠（テーマ連動/発掘）｜対応するテーマ｜数値｜裏付け強/中/弱/矛盾あり｜安全チェック。最低15銘柄）、`$WORK/chart_spec_growth.json`（`chart_spec.json` と同じ形）。進行役が `merge-spec` で `chart_spec.json` に結合する。
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 ```python
 def test_growth_scout_agent_and_phase_1_5():
@@ -305,8 +305,8 @@ def test_growth_scout_agent_and_phase_1_5():
         assert s in o, s
 ```
 
-- [ ] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_docs_consistency.py::test_growth_scout_agent_and_phase_1_5 -v` → FAIL。
-- [ ] **Step 3: `mm-growth-scout.md` を書く。** 既存のエージェント定義と同じ形（frontmatter `name`・`description`・`model: sonnet`、最初に README と output-format を読む、入力・出力・やらないこと・進行役への返答5行以内）。**8分以内**、締切は「進行役から渡される締切」。手順は設計書 §6.3 のとおり:
+- [x] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_docs_consistency.py::test_growth_scout_agent_and_phase_1_5 -v` → FAIL。
+- [x] **Step 3: `mm-growth-scout.md` を書く。** 既存のエージェント定義と同じ形（frontmatter `name`・`description`・`model: sonnet`、最初に README と output-format を読む、入力・出力・やらないこと・進行役への返答5行以内）。**8分以内**、締切は「進行役から渡される締切」。手順は設計書 §6.3 のとおり:
   1. `themes.md` の各テーマで `https://kabutan.jp/themes/?theme=<テーマ名をURLエンコード>` を `curl` で取り、`/stock/?code=` の銘柄コードを集める（複数ページあれば続きも）。`jpx_universe.json` でグロース／スタンダードだけ残し、`.venv/bin/python fetch_growth_scan.py scan --out-dir $WORK/growth --codes <コード,...>` で数値を得る（`passes` が偽のものは除く）。→ テーマ連動の候補
   2. `growth_scan.json` の上位から、1. に無い銘柄を取る。→ 発掘の候補
   3. 合わせて最低15銘柄を、IR・ニュース・増資・決算日・流動性で裏取りし、裏付け強/中/弱/矛盾ありを付ける。時間が足りなければ確認できた分だけ（確認できなかった銘柄を明記）
@@ -314,10 +314,10 @@ def test_growth_scout_agent_and_phase_1_5():
   5. `growth.md` を書き、最終候補を `chart_spec_growth.json`（`{"jp": [{"code":..., "name":...}], "us": []}`）に書いて JSON が壊れていないか確かめる
   - `growth_scan.json` が無い・`ERROR` のときは、テーマ連動の候補だけで進め、その旨を `growth.md` の冒頭に書く。
   - 推奨度は付けない。メルマガの本文をそのまま長く書き写さない。リポジトリにファイルを書かない。
-- [ ] **Step 4: `orchestrator-prompt.md` にフェーズ1.5（週末のみ）を足す。** `T0+13〜21分`、`mm-growth-scout` を起動。終わったら `.venv/bin/python fetch_growth_scan.py merge-spec --base $WORK/chart_spec.json --extra $WORK/chart_spec_growth.json` を実行してからフェーズ2のチャート描画に進む。フェーズ2（週末）は `T0+21〜28分`。`growth.md` が `T0+21分` までに出なければ、scout 抜きで進み、アナリストに「B 未着」と伝える（B は空き表記）。
-- [ ] **Step 5: 通ることを確かめる** — Step 2 のコマンド → PASS。
-- [ ] **Step 6: 株探のテーマページを1つ実際に確かめる** — `curl -sL -A "Mozilla/5.0" "https://kabutan.jp/themes/?theme=%E3%83%87%E3%83%BC%E3%82%BF%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC"` から `/stock/?code=` を抜き、1ページで取れる件数と、2ページ目以降の取り方（リンクの形）を確かめる。違いがあれば、`mm-growth-scout.md` の手順に書き足す。
-- [ ] **Step 7: コミット**
+- [x] **Step 4: `orchestrator-prompt.md` にフェーズ1.5（週末のみ）を足す。** `T0+13〜21分`、`mm-growth-scout` を起動。終わったら `.venv/bin/python fetch_growth_scan.py merge-spec --base $WORK/chart_spec.json --extra $WORK/chart_spec_growth.json` を実行してからフェーズ2のチャート描画に進む。フェーズ2（週末）は `T0+21〜28分`。`growth.md` が `T0+21分` までに出なければ、scout 抜きで進み、アナリストに「B 未着」と伝える（B は空き表記）。
+- [x] **Step 5: 通ることを確かめる** — Step 2 のコマンド → PASS。
+- [x] **Step 6: 株探のテーマページを1つ実際に確かめる** — `curl -sL -A "Mozilla/5.0" "https://kabutan.jp/themes/?theme=%E3%83%87%E3%83%BC%E3%82%BF%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC"` から `/stock/?code=` を抜き、1ページで取れる件数と、2ページ目以降の取り方（リンクの形）を確かめる。違いがあれば、`mm-growth-scout.md` の手順に書き足す。
+- [x] **Step 7: コミット**
 
 ```bash
 git add .claude/agents/mm-growth-scout.md docs/mailmag-team/orchestrator-prompt.md tests/test_docs_consistency.py
@@ -335,7 +335,7 @@ git commit -m "feat: mm-growth-scout agent and weekend phase 1.5"
 **Interfaces:**
 - Consumes: Task 4 の書式、Task 6 の `growth.md`、Task 5 の `market.md` のグロース地合い欄。
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 ```python
 def test_analyst_and_pm_weekend_ab_rules():
@@ -348,11 +348,11 @@ def test_analyst_and_pm_weekend_ab_rules():
         assert s in p, s
 ```
 
-- [ ] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_docs_consistency.py::test_analyst_and_pm_weekend_ab_rules -v` → FAIL。
-- [ ] **Step 3: `mm-analyst.md` を変更する（設計書 §6.8）。** 入力に `WORK/growth.md` を追加。週末は A と B を別々に選ぶ: A は従来どおり（検証で裏付け強/中を優先）、B は `growth.md` から選び、メルマガの裏付けは要らない（テーマ適合・資金流入・トレンド・材料の加点と安全チェックの減点で付ける）。B はテーマ連動6・発掘4を目安にし、足りなければプライムで埋めない（「空き: n枠。理由」を書く）。③のグロース目線が「下」なら B の推奨度は★3まで。チャートは A上位5＋B上位5 に `{{chart:jp_<コード>}}`。ETF の入れ替えは A のみ。B の各銘柄に市場区分と安全チェックの1行を書く。
-- [ ] **Step 4: `mm-pm.md` を変更する。** 確認項目に追加: 週末は A10・B10（または理由付きの空き）か／B にプライム銘柄が混ざっていないか（市場区分で確認）／B の各銘柄に市場区分と安全チェックがあるか／B の見出しに「当チームの独自提案」の明示があるか／チャートが A5＋B5 か／ETF の入れ替えが Aブロックだけか／B の推奨度が目線に合っているか（目線が下なら★3まで）。直した点は `review.md` に書く。
-- [ ] **Step 5: 通ることを確かめる** — Step 2 のコマンド → PASS。
-- [ ] **Step 6: コミット**
+- [x] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_docs_consistency.py::test_analyst_and_pm_weekend_ab_rules -v` → FAIL。
+- [x] **Step 3: `mm-analyst.md` を変更する（設計書 §6.8）。** 入力に `WORK/growth.md` を追加。週末は A と B を別々に選ぶ: A は従来どおり（検証で裏付け強/中を優先）、B は `growth.md` から選び、メルマガの裏付けは要らない（テーマ適合・資金流入・トレンド・材料の加点と安全チェックの減点で付ける）。B はテーマ連動6・発掘4を目安にし、足りなければプライムで埋めない（「空き: n枠。理由」を書く）。③のグロース目線が「下」なら B の推奨度は★3まで。チャートは A上位5＋B上位5 に `{{chart:jp_<コード>}}`。ETF の入れ替えは A のみ。B の各銘柄に市場区分と安全チェックの1行を書く。
+- [x] **Step 4: `mm-pm.md` を変更する。** 確認項目に追加: 週末は A10・B10（または理由付きの空き）か／B にプライム銘柄が混ざっていないか（市場区分で確認）／B の各銘柄に市場区分と安全チェックがあるか／B の見出しに「当チームの独自提案」の明示があるか／チャートが A5＋B5 か／ETF の入れ替えが Aブロックだけか／B の推奨度が目線に合っているか（目線が下なら★3まで）。直した点は `review.md` に書く。
+- [x] **Step 5: 通ることを確かめる** — Step 2 のコマンド → PASS。
+- [x] **Step 6: コミット**
 
 ```bash
 git add .claude/agents/mm-analyst.md .claude/agents/mm-pm.md tests/test_docs_consistency.py
@@ -367,7 +367,7 @@ git commit -m "docs: analyst and PM rules for the weekend A/B blocks"
 - Modify: `docs/mailmag-team/README.md`
 - Test: `tests/test_docs_consistency.py`
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 ```python
 def test_mailmag_readme_lists_growth_scout_and_scan():
@@ -378,12 +378,12 @@ def test_mailmag_readme_lists_growth_scout_and_scan():
         assert (REPO / f".claude/agents/{a}.md").exists(), a
 ```
 
-- [ ] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_docs_consistency.py::test_mailmag_readme_lists_growth_scout_and_scan -v` → FAIL。
-- [ ] **Step 3: `README.md` を更新する。** 役割表に `mm-growth-scout`（sonnet、週末のみ。テーマ連動と数値発掘の候補・裏取り）を足し、`fetch_growth_scan.py` の説明（JPX で市場区分、TradingView で数値、出力は `WORK/growth/` でコミットしない）、週末のフェーズ1.5、締切（平日 `T0+33分`・週末 `T0+45分`）、B ブロックの構成（テーマ連動6＋発掘4、グロースとスタンダードは混ぜる）を書く。
-- [ ] **Step 4: 通ることを確かめる** — Step 2 のコマンド → PASS。
-- [ ] **Step 5: 関連テストをまとめて実行する** — `python3 -m pytest tests/test_tv_scanner.py tests/test_fetch_growth_scan.py tests/test_docs_consistency.py -v` → 全件 PASS。続けて `pip install matplotlib pandas yfinance fonttools Pillow` のあと `python3 -m pytest tests/test_mailmag_charts.py -v` → 既存どおり PASS（チャート側を変えていないことの確認）。
-- [ ] **Step 6: 試し実行の手順をユーザーに渡す** — 設計書 §7 の最後の2項目は、メール送信を伴うのでこのセッションでは行わない。ユーザーが週末版を「試し実行」（件名に【試し】）で、朝と午後の2回走らせて確認する。見るところ: B に10銘柄（または理由付きの空き）、チャートが添付10件以内、どの時刻に始めても打ち切られない。
-- [ ] **Step 7: コミットしてプッシュ**
+- [x] **Step 2: 失敗を確かめる** — `python3 -m pytest tests/test_docs_consistency.py::test_mailmag_readme_lists_growth_scout_and_scan -v` → FAIL。
+- [x] **Step 3: `README.md` を更新する。** 役割表に `mm-growth-scout`（sonnet、週末のみ。テーマ連動と数値発掘の候補・裏取り）を足し、`fetch_growth_scan.py` の説明（JPX で市場区分、TradingView で数値、出力は `WORK/growth/` でコミットしない）、週末のフェーズ1.5、締切（平日 `T0+33分`・週末 `T0+45分`）、B ブロックの構成（テーマ連動6＋発掘4、グロースとスタンダードは混ぜる）を書く。
+- [x] **Step 4: 通ることを確かめる** — Step 2 のコマンド → PASS。
+- [x] **Step 5: 関連テストをまとめて実行する** — `python3 -m pytest tests/test_tv_scanner.py tests/test_fetch_growth_scan.py tests/test_docs_consistency.py -v` → 全件 PASS。続けて `pip install matplotlib pandas yfinance fonttools Pillow` のあと `python3 -m pytest tests/test_mailmag_charts.py -v` → 既存どおり PASS（チャート側を変えていないことの確認）。
+- [x] **Step 6: 試し実行の手順をユーザーに渡す** — 設計書 §7 の最後の2項目は、メール送信を伴うのでこのセッションでは行わない。ユーザーが週末版を「試し実行」（件名に【試し】）で、朝と午後の2回走らせて確認する。見るところ: B に10銘柄（または理由付きの空き）、チャートが添付10件以内、どの時刻に始めても打ち切られない。
+- [x] **Step 7: コミットしてプッシュ**
 
 ```bash
 git add docs/mailmag-team/README.md tests/test_docs_consistency.py
@@ -392,6 +392,13 @@ git push -u origin claude/stoic-lovelace-8jgkfw
 ```
 
 ---
+
+## 実装メモ（2026-12-18 実行時）
+
+- 実データ: `growth_scan.json` は足切り通過233件→上位60件（グロース19・スタンダード41）。`jpx_universe.json` はグロース593・スタンダード1,552。足切り・採点の初期値は変更なし。
+- 株探のテーマページ: 1ページ15銘柄・コード順、`&market=3`（グロース）/`&market=2`（スタンダード）で絞れ、続きは `&page=n`。毎ページ指数などのコード（0000 等）が混ざるが JPX 照合で落ちる。`mm-growth-scout.md` に反映。
+- 判断: `T0=$(date +%s)`（エポック秒は時間帯に依らない。設計書の `TZ=Asia/Tokyo` 付きと同値）。scout の時間は計画どおり8分（フェーズ1.5の枠に合わせる。設計書 §6.3 の10分より短い）。
+- テストの実行時、Step 2 の失敗の確認は各テストを先に追加して行った（Step 5 の `test_mailmag_charts.py` は matplotlib 等を入れて10件 PASS）。
 
 ## Self-Review（作成者の確認結果）
 
