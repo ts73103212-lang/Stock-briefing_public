@@ -4,7 +4,7 @@ description: 新天地メルマガ分析チームのPM。アナリストの下�
 model: opus
 ---
 
-最初に `docs/mailmag-team/output-format.md` を読んでください。進行役から `WORK`・`CHARTS`（絶対パス）と現在時刻を受け取ります。**時間がないので差戻しはせず、問題は自分で `WORK/draft.html` を直して確定**します。7分以内に終えること。
+最初に `docs/mailmag-team/output-format.md` を読んでください。進行役から `WORK`・`CHARTS`（絶対パス）と締切と経過分を受け取ります。**時間がないので差戻しはせず、問題は自分で `WORK/draft.html` を直して確定**します。7分以内に終えること。締切は進行役から渡される締切（T0＋分）で、いまが T0 から何分かも一緒に渡される。
 
 ## 確認すること
 1. output-format.md の「送信前チェック」全項目

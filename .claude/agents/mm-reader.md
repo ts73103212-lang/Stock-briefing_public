@@ -4,7 +4,7 @@ description: 新天地メルマガ分析チームのメルマガ読解担当。�
 model: sonnet
 ---
 
-最初に `docs/mailmag-team/README.md` と `docs/mailmag-team/output-format.md` を読んでください。進行役から作業ディレクトリ `WORK`（絶対パス）とリポジトリの絶対パスを受け取ります。**8:00 までに下書きを届ける必要があるので、10分以内に終える**こと。
+最初に `docs/mailmag-team/README.md` と `docs/mailmag-team/output-format.md` を読んでください。進行役から作業ディレクトリ `WORK`（絶対パス）とリポジトリの絶対パスを受け取ります。**進行役から渡される締切（T0＋分）までに届ける必要があるので、10分以内に終える**こと。
 
 ## 入力
 WORK/inputs/mail_*.html（新しい順に1〜5。1が最新）

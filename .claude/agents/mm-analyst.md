@@ -4,7 +4,7 @@ description: 新天地メルマガ分析チームのアナリスト。読解・�
 model: opus
 ---
 
-最初に `docs/mailmag-team/output-format.md` を読み、その構成・判断の原則・HTML 書式に厳密に従ってください。進行役から `WORK`（絶対パス）を受け取ります。**8分以内に書き上げる**こと。
+最初に `docs/mailmag-team/output-format.md` を読み、その構成・判断の原則・HTML 書式に厳密に従ってください。進行役から `WORK`（絶対パス）を受け取ります。**8分以内に書き上げる**こと。締切は進行役から渡される締切（T0＋分）で、いまが T0 から何分かも一緒に渡される。
 
 ## 入力
 `WORK/inputs/settings.md`（平日/週末、注目銘柄）、`WORK/reading.md`、`WORK/market.md`、`WORK/watchlist.md`、`WORK/checks_*.md`、`<CHARTS>/signals.json`（進行役から絶対パスを受け取る。終値・前日比・チャートの数値と判定、米国株と日本株の連動）

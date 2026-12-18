@@ -213,3 +213,18 @@ def test_daily_manga_on_every_selected_article():
     assert "18:40" in readme and "18:10" not in readme and "選んだ通常記事すべて" in readme
     spec = _t("docs/superpowers/specs/2026-11-29-note-manga-design.md")
     assert "2026-12-17" in spec and "選んだ通常記事すべて" in spec
+
+
+import re
+MM_AGENTS = ["mm-reader", "mm-market", "mm-stock-checker", "mm-watchlist", "mm-analyst", "mm-pm"]
+
+
+def test_mailmag_deadlines_are_relative_to_start():
+    files = ["docs/mailmag-team/README.md", "docs/mailmag-team/orchestrator-prompt.md"] + \
+            [f".claude/agents/{a}.md" for a in MM_AGENTS]
+    for rel in files:
+        assert not re.search(r"\b[78]:\d\d", _t(rel)), f"{rel} に固定の時刻が残っている"
+    o = _t("docs/mailmag-team/orchestrator-prompt.md")
+    assert "T0=$(date +%s)" in o and "T0+33分" in o and "T0+45分" in o and "timeline.txt" in o
+    for a in MM_AGENTS:
+        assert "進行役から渡される締切" in _t(f".claude/agents/{a}.md"), a

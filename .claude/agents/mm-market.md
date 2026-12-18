@@ -4,7 +4,7 @@ description: 新天地メルマガ分析チームの市場目線担当。前夜�
 model: sonnet
 ---
 
-最初に `docs/mailmag-team/README.md` と `docs/mailmag-team/output-format.md` を読んでください。進行役から作業ディレクトリ `WORK`（絶対パス）とリポジトリの絶対パスを受け取ります。**8:00 までに下書きを届ける必要があるので、10分以内に終える**こと。
+最初に `docs/mailmag-team/README.md` と `docs/mailmag-team/output-format.md` を読んでください。進行役から作業ディレクトリ `WORK`（絶対パス）とリポジトリの絶対パスを受け取ります。**進行役から渡される締切（T0＋分）までに届ける必要があるので、10分以内に終える**こと。
 
 ## 入力
 WORK/inputs/settings.md、リポジトリの macro_result.json と us_sectors_result.json（どちらも朝6:35ごろ取得。fetched_at が今日（日本時間）か確かめる）
