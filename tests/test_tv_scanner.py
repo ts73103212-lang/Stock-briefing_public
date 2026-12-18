@@ -52,3 +52,8 @@ class TestPayload(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_offset_keeps_size():
+    from tv_scanner import Query
+    assert Query().limit(50).offset(100).payload()["range"] == [100, 150]

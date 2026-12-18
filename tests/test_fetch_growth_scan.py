@@ -106,3 +106,82 @@ def test_select_candidates_keeps_only_target_markets_sorted_and_capped():
     assert all(r["market"] in ("グロース", "スタンダード") for r in out)
     assert out[0]["score"] >= out[1]["score"]
     assert out[0]["code"] == "2002"
+
+
+# ---------------- Task 2: CLI ----------------
+
+def _setup_scan(tmp_path, tv_rows):
+    x = make_xlsx(tmp_path / "d.xlsx", [
+        (1001, "プライム社", "プライム（内国株式）", "x"),
+        (2001, "グロース1", "グロース（内国株式）", "情報・通信業"),
+        (2002, "グロース2", "グロース（内国株式）", "情報・通信業"),
+        (3001, "標準1", "スタンダード（内国株式）", "x"),
+        ("285A", "ETF的", "ETF・ETN", "-"),
+    ])
+    return x
+
+
+def _run(argv, xlsx, tv_rows):
+    with mock.patch.object(g, "download_jpx", lambda dest: __import__("shutil").copy(xlsx, dest) and dest), \
+         mock.patch.object(g, "fetch_tv_rows", lambda codes=None: tv_rows):
+        return g.main(argv)
+
+
+def test_scan_writes_universe_and_growth_scan(tmp_path):
+    x = _setup_scan(tmp_path, None)
+    rows = [tv("1001"), tv("2001"), tv("2002", vol=500000), tv("3001")]
+    d = tmp_path / "out"
+    assert _run(["scan", "--out-dir", str(d)], x, rows) == 0
+    gs = json.loads((d / "growth_scan.json").read_text(encoding="utf-8"))
+    assert gs["status"] == "OK" and gs["total_hits"] == 3
+    assert {s["code"] for s in gs["stocks"]} == {"2001", "2002", "3001"}
+    assert gs["universe_counts"] == {"グロース": 2, "スタンダード": 1}
+    u = json.loads((d / "jpx_universe.json").read_text(encoding="utf-8"))
+    assert {"1001", "2001", "2002", "3001"} <= set(u)
+
+
+def test_scan_zero_hits_is_ok_not_error(tmp_path):
+    x = _setup_scan(tmp_path, None)
+    d = tmp_path / "out"
+    assert _run(["scan", "--out-dir", str(d)], x, [tv("2001", avg=1)]) == 0
+    gs = json.loads((d / "growth_scan.json").read_text(encoding="utf-8"))
+    assert gs["status"] == "OK" and gs["stocks"] == [] and gs["total_hits"] == 0
+
+
+def test_scan_error_is_written_and_returns_1(tmp_path):
+    d = tmp_path / "out"
+    with mock.patch.object(g, "download_jpx", side_effect=RuntimeError("boom")):
+        assert g.main(["scan", "--out-dir", str(d)]) == 1
+    gs = json.loads((d / "growth_scan.json").read_text(encoding="utf-8"))
+    assert gs["status"] == "ERROR" and "boom" in gs["error"]
+
+
+def test_codes_mode_lists_missing(tmp_path):
+    x = _setup_scan(tmp_path, None)
+    d = tmp_path / "out"
+    rows = [tv("2001"), tv("1001")]
+    assert _run(["scan", "--out-dir", str(d), "--codes", "2001,9999,1001,2002"], x, rows) == 0
+    gc = json.loads((d / "growth_codes.json").read_text(encoding="utf-8"))
+    assert [s["code"] for s in gc["stocks"]] == ["2001"]
+    assert set(gc["missing"]) == {"9999", "1001", "2002"}
+    assert gc["missing_reason"] == {"9999": "JPX一覧に無い", "1001": "対象外の市場（プライム等）",
+                                    "2002": "TradingViewに無い"}
+
+
+def test_merge_chart_spec_dedupes_by_code_and_keeps_us_and_inputs():
+    base = {"jp": [{"code": "1001", "name": "A"}], "us": [{"symbol": "NVDA"}]}
+    extra = {"jp": [{"code": "1001", "name": "dup"}, {"code": "2001", "name": "B"}], "us": [{"symbol": "X"}]}
+    import copy
+    b0, e0 = copy.deepcopy(base), copy.deepcopy(extra)
+    m = g.merge_chart_spec(base, extra)
+    assert [j["code"] for j in m["jp"]] == ["1001", "2001"] and m["jp"][0]["name"] == "A"
+    assert m["us"] == base["us"]
+    assert base == b0 and extra == e0
+
+
+def test_merge_spec_cli_overwrites_base(tmp_path):
+    b, e = tmp_path / "b.json", tmp_path / "e.json"
+    b.write_text(json.dumps({"jp": [{"code": "1001"}], "us": []}), encoding="utf-8")
+    e.write_text(json.dumps({"jp": [{"code": "2001"}], "us": []}), encoding="utf-8")
+    assert g.main(["merge-spec", "--base", str(b), "--extra", str(e)]) == 0
+    assert [j["code"] for j in json.loads(b.read_text(encoding="utf-8"))["jp"]] == ["1001", "2001"]
