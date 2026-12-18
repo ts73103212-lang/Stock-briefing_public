@@ -270,3 +270,11 @@ def test_analyst_and_pm_weekend_ab_rules():
     p = _t(".claude/agents/mm-pm.md")
     for s in ("A10・B10", "空き", "市場区分", "安全チェック", "当チームの独自提案", "Aブロックだけ", "A5＋B5", "★3"):
         assert s in p, s
+
+
+def test_mailmag_readme_lists_growth_scout_and_scan():
+    t = _t("docs/mailmag-team/README.md")
+    for s in ("mm-growth-scout", "fetch_growth_scan.py", "フェーズ1.5", "T0+45分", "T0+33分", "テーマ連動6"):
+        assert s in t, s
+    for a in MM_AGENTS + ["mm-growth-scout"]:
+        assert (REPO / f".claude/agents/{a}.md").exists(), a
