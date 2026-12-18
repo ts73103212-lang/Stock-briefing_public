@@ -1,33 +1,19 @@
 {
-  "fetched_at": "2026-12-18 10:41 JST",
+  "fetched_at": "2026-12-18 11:35 JST",
   "status": "OK",
   "total_hits": 5,
   "stocks": [
     {
-      "ticker": "3925",
-      "close": 1418.0,
-      "change": 14.45,
-      "volume": 273700,
-      "vol_ratio": 4.8,
-      "turnover_mil": 388.1,
-      "market_cap_bil": 167.8,
-      "rsi": 74.7,
-      "vwap": 1417.7,
-      "ema5": 1301.8,
-      "ema25": 1268.8,
-      "atr": 35.6
-    },
-    {
       "ticker": "7859",
-      "close": 294.0,
-      "change": 4.26,
-      "volume": 141500,
-      "vol_ratio": 1.9,
-      "turnover_mil": 41.6,
+      "close": 293.0,
+      "change": 3.9,
+      "volume": 155900,
+      "vol_ratio": 2.0,
+      "turnover_mil": 45.7,
       "market_cap_bil": 54.8,
-      "rsi": 72.9,
-      "vwap": 290.3,
-      "ema5": 276.7,
+      "rsi": 72.5,
+      "vwap": 290.0,
+      "ema5": 276.4,
       "ema25": 261.7,
       "atr": 11.3
     }
