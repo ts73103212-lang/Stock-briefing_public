@@ -260,3 +260,13 @@ def test_growth_scout_agent_and_phase_1_5():
     o = _t("docs/mailmag-team/orchestrator-prompt.md")
     for s in ("フェーズ1.5", "mm-growth-scout", "T0+13〜21分", "fetch_growth_scan.py merge-spec", "chart_spec_growth.json"):
         assert s in o, s
+
+
+def test_analyst_and_pm_weekend_ab_rules():
+    a = _t(".claude/agents/mm-analyst.md")
+    for s in ("WORK/growth.md", "A プライム10選", "B グロース／スタンダード10選", "メルマガの裏付けは要らない",
+              "プライムで埋めない", "空き", "A上位5＋B上位5", "★3"):
+        assert s in a, s
+    p = _t(".claude/agents/mm-pm.md")
+    for s in ("A10・B10", "空き", "市場区分", "安全チェック", "当チームの独自提案", "Aブロックだけ", "A5＋B5", "★3"):
+        assert s in p, s
