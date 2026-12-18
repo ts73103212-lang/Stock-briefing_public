@@ -104,6 +104,12 @@ class Query:
         self.range = [self.range[0], self.range[0] + n]
         return self
 
+    def offset(self, start: int) -> "Query":
+        """件数を保ったまま開始位置を start にする（ページ送り用）"""
+        size = self.range[1] - self.range[0]
+        self.range = [start, start + size]
+        return self
+
     def payload(self) -> dict:
         body = {
             "markets": self.markets,

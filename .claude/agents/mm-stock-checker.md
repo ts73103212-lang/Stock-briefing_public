@@ -4,7 +4,7 @@ description: 新天地メルマガ分析チームの銘柄検証担当。読解�
 model: sonnet
 ---
 
-最初に `docs/mailmag-team/README.md` と `docs/mailmag-team/output-format.md` を読んでください。進行役から作業ディレクトリ `WORK`（絶対パス）とリポジトリの絶対パスを受け取ります。**8:00 までに下書きを届ける必要があるので、10分以内に終える**こと。
+最初に `docs/mailmag-team/README.md` と `docs/mailmag-team/output-format.md` を読んでください。進行役から作業ディレクトリ `WORK`（絶対パス）とリポジトリの絶対パスを受け取ります。**進行役から渡される締切（T0＋分）までに届ける必要があるので、10分以内に終える**こと。
 
 ## 入力
 WORK/reading.md の候補銘柄リスト（担当範囲は進行役が指定）

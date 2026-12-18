@@ -213,3 +213,68 @@ def test_daily_manga_on_every_selected_article():
     assert "18:40" in readme and "18:10" not in readme and "選んだ通常記事すべて" in readme
     spec = _t("docs/superpowers/specs/2026-11-29-note-manga-design.md")
     assert "2026-12-17" in spec and "選んだ通常記事すべて" in spec
+
+
+import re
+MM_AGENTS = ["mm-reader", "mm-market", "mm-stock-checker", "mm-watchlist", "mm-analyst", "mm-pm"]
+
+
+def test_mailmag_deadlines_are_relative_to_start():
+    files = ["docs/mailmag-team/README.md", "docs/mailmag-team/orchestrator-prompt.md"] + \
+            [f".claude/agents/{a}.md" for a in MM_AGENTS]
+    for rel in files:
+        assert not re.search(r"\b[78]:\d\d", _t(rel)), f"{rel} に固定の時刻が残っている"
+    o = _t("docs/mailmag-team/orchestrator-prompt.md")
+    assert "T0=$(date +%s)" in o and "T0+33分" in o and "T0+45分" in o and "timeline.txt" in o
+    for a in MM_AGENTS:
+        assert "進行役から渡される締切" in _t(f".claude/agents/{a}.md"), a
+
+
+def test_output_format_weekend_ab_blocks():
+    t = _t("docs/mailmag-team/output-format.md")
+    for s in ("A プライム10選", "B グロース／スタンダード10選", "当チームの発掘枠・新天地さんの見立てではありません",
+              "テーマ連動6", "発掘4", "メルマガ言及", "◎/○/発掘", "A上位5＋B上位5",
+              "空き", "プライムで埋めない", "★3", "逆指値", "安全チェック", "増資", "継続企業", "Aブロックだけ"):
+        assert s in t, s
+    assert "（プライム10・グロース10）" not in t
+
+
+def test_reader_market_and_prep_for_growth_slot():
+    r = _t(".claude/agents/mm-reader.md")
+    for s in ("WORK/themes.md", "株探のテーマ名", "関連する技術・キーワード", "3〜5", "市場区分", "jpx_universe.json", "不明"):
+        assert s in r, s
+    m = _t(".claude/agents/mm-market.md")
+    for s in ("グロース市場の地合い", "2516", "ラッセル2000", "取得不可"):
+        assert s in m, s
+    o = _t("docs/mailmag-team/orchestrator-prompt.md")
+    assert "requests openpyxl" in o and "fetch_growth_scan.py scan --out-dir $WORK/growth" in o
+
+
+def test_growth_scout_agent_and_phase_1_5():
+    a = _t(".claude/agents/mm-growth-scout.md")
+    assert a.startswith("---") and "name: mm-growth-scout" in a and "model: sonnet" in a
+    for s in ("進行役から渡される締切", "WORK/themes.md", "growth_scan.json", "jpx_universe.json",
+              "https://kabutan.jp/themes/?theme=", "fetch_growth_scan.py scan --out-dir", "--codes",
+              "テーマ連動", "発掘", "15銘柄", "WORK/growth.md", "chart_spec_growth.json", "安全チェック", "8分以内"):
+        assert s in a, s
+    o = _t("docs/mailmag-team/orchestrator-prompt.md")
+    for s in ("フェーズ1.5", "mm-growth-scout", "T0+13〜21分", "fetch_growth_scan.py merge-spec", "chart_spec_growth.json"):
+        assert s in o, s
+
+
+def test_analyst_and_pm_weekend_ab_rules():
+    a = _t(".claude/agents/mm-analyst.md")
+    for s in ("WORK/growth.md", "A プライム10選", "B グロース／スタンダード10選", "メルマガの裏付けは要らない",
+              "プライムで埋めない", "空き", "A上位5＋B上位5", "★3"):
+        assert s in a, s
+    p = _t(".claude/agents/mm-pm.md")
+    for s in ("A10・B10", "空き", "市場区分", "安全チェック", "当チームの独自提案", "Aブロックだけ", "A5＋B5", "★3"):
+        assert s in p, s
+
+
+def test_mailmag_readme_lists_growth_scout_and_scan():
+    t = _t("docs/mailmag-team/README.md")
+    for s in ("mm-growth-scout", "fetch_growth_scan.py", "フェーズ1.5", "T0+45分", "T0+33分", "テーマ連動6"):
+        assert s in t, s
+    for a in MM_AGENTS + ["mm-growth-scout"]:
+        assert (REPO / f".claude/agents/{a}.md").exists(), a
