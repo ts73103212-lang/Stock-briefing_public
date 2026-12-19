@@ -1,96 +1,108 @@
-<title>週末の有料記事 ネタ選び</title>
-<meta name="claude:search" content="週末・祝日の有料記事のテーマ候補5本から1本を選び、入れたい見どころにチェックして締切までに確定するページ。深紅を基調にしたカードの一覧で、自由記述の枠もある。">
+<title>週末・祝日 noteネタ選び</title>
+<meta name="claude:search" content="土日・祝日のnote記事の候補7本（来週の材料5本＋売買テクニック2本）から、通常記事1〜3本と有料記事1本を選び、入れたい見どころにチェックして締切までに確定するページ。自由記述の枠もある。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
-/* レイアウト：土日・祝日の候補5本を1列のカードで並べ、1本を選んで確定する。配色は有料記事らしい深紅 */
+/* レイアウト：平日のネタ選びと同じ（1列のカード一覧＋自由記述枠＋画面下に固定の確定バー）。週末は見出しを有料記事の深紅にする */
 :root{
-  --bg:#F6F4F2; --card:#FFFFFF; --ink:#1D1A1C; --muted:#6B6166; --line:#E2DCDF;
-  --main:#7E1A2C; --main-soft:#F8E9EC; --gold:#B8860B; --gold-soft:#FBF2DC;
-  --ok:#13803B; --ng:#B91C1C;
+  --bg:#F4F6F9; --card:#FFFFFF; --ink:#18202C; --muted:#5C6676; --line:#DCE1E8;
+  --navy:#1E3A5F; --gold:#C8961E; --gold-soft:#FBF2DC; --pick:#1E3A5F; --pick-soft:#E6EEF8;
+  --long:#7E1A2C; --long-soft:#F8E9EC;
+  --ok:#13803B; --warn:#B45309; --ng:#B91C1C;
   --f:"Meiryo UI","メイリオ",Meiryo,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#141012; --card:#1E181B; --ink:#F0E9EC; --muted:#A99CA3; --line:#352C31;
-  --main:#E08A9B; --main-soft:#3A1F26; --gold:#E2B54A; --gold-soft:#2C2616; --ok:#4ADE80; --ng:#F87171; color-scheme:dark}}
+  --bg:#0F141B; --card:#18202B; --ink:#E7ECF3; --muted:#9AA6B6; --line:#2A3443;
+  --navy:#8FB4E3; --gold:#E2B54A; --gold-soft:#2C2616; --pick:#8FB4E3; --pick-soft:#1C2B3F;
+  --long:#E08A9B; --long-soft:#3A1F26;
+  --ok:#4ADE80; --warn:#F59E0B; --ng:#F87171; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#141012; --card:#1E181B; --ink:#F0E9EC; --muted:#A99CA3; --line:#352C31;
-  --main:#E08A9B; --main-soft:#3A1F26; --gold:#E2B54A; --gold-soft:#2C2616; --ok:#4ADE80; --ng:#F87171; color-scheme:dark}
+  --bg:#0F141B; --card:#18202B; --ink:#E7ECF3; --muted:#9AA6B6; --line:#2A3443;
+  --navy:#8FB4E3; --gold:#E2B54A; --gold-soft:#2C2616; --pick:#8FB4E3; --pick-soft:#1C2B3F;
+  --long:#E08A9B; --long-soft:#3A1F26;
+  --ok:#4ADE80; --warn:#F59E0B; --ng:#F87171; color-scheme:dark}
 body{background:var(--bg);color:var(--ink);font-family:var(--f);font-size:15px;line-height:1.6;margin:0}
-.wrap{max-width:760px;margin:0 auto;padding-block:20px 130px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:760px;margin:0 auto;padding-block:20px 140px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 header{display:flex;flex-direction:column;gap:10px}
-h1{font-size:22px;margin:0;color:var(--main);text-wrap:balance}
+h1{font-size:22px;margin:0;color:var(--long);text-wrap:balance}
 .sub{color:var(--muted);font-size:13px;margin:0}
 .days{display:flex;gap:6px;flex-wrap:wrap}
 .days button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:4px 12px;cursor:pointer}
-.days button[aria-pressed="true"]{background:var(--main);color:var(--bg);border-color:var(--main)}
+.days button[aria-pressed="true"]{background:var(--navy);color:var(--bg);border-color:var(--navy)}
 .status{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px}
 .pill{border-radius:999px;padding:2px 10px;font-weight:700;border:1px solid currentColor}
-.pill.open{color:var(--ok)} .pill.closed{color:var(--muted)} .pill.done{color:var(--main)}
+.pill.open{color:var(--ok)} .pill.closed{color:var(--muted)} .pill.done{color:var(--navy)}
 h2{font-size:15px;margin:22px 0 8px;color:var(--muted);letter-spacing:.04em}
 .grid{display:grid;gap:10px}
-.card{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:4px;min-width:0}
-.card[data-on="1"]{border-color:var(--main);background:var(--main-soft)}
-.pick{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;text-align:left;font:inherit;color:inherit;width:100%;cursor:pointer;min-width:0;background:none;border:0;padding:0}
-.pick[disabled]{cursor:default}
-.pick:focus-visible,.hl :focus-visible,.bar :focus-visible,.free :focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:6px}
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;text-align:left;font:inherit;color:inherit;width:100%;box-sizing:border-box;min-width:0}
+.card[data-mode="normal"]{border-color:var(--pick);background:var(--pick-soft)}
+.card[data-mode="long"]{border-color:var(--long);background:var(--long-soft)}
 .mark{grid-row:span 4;width:28px;height:28px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-weight:700;font-size:13px;color:var(--bg);margin-top:2px}
-.card[data-on="1"] .mark{background:var(--main);border-color:var(--main)}
-.hl{display:grid;gap:8px;margin-top:8px;padding-top:10px;border-top:1px solid var(--line);min-width:0}
-.hl-head{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em}
-.hl-list{display:grid;gap:6px;margin:0;padding:0;list-style:none}
-.hl-item{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer;min-width:0}
-.hl-item input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--main);grid-row:span 2}
-.hl-item.off{opacity:.55}
-.hl-item .h{font-weight:700;font-size:14px;line-height:1.45;min-width:0}
-.hl-item .e{font-size:12.5px;color:var(--muted);min-width:0;overflow-wrap:anywhere}
-.hl-item .e a{color:var(--main)}
-.hl-type{display:inline-block;font-size:11px;font-weight:700;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-right:6px;color:var(--muted);vertical-align:1px}
-.hl-wait{font-size:13px;color:var(--gold);background:var(--card);border:1px dashed var(--line);border-radius:8px;padding:8px 10px}
-.hl label.x{font-size:12px;color:var(--muted)}
-.hl textarea{font:inherit;font-size:14px;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink);min-height:52px;resize:vertical}
-.hlcount{font-size:12px;color:var(--muted)}
+.card[data-mode="normal"] .mark{background:var(--pick);border-color:var(--pick)}
+.card[data-mode="long"] .mark{background:var(--long);border-color:var(--long)}
 .meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted)}
 .chip{background:var(--gold-soft);color:var(--ink);border-radius:4px;padding:0 6px;font-weight:700}
+.code{font-variant-numeric:tabular-nums;font-weight:700;color:var(--navy)}
 .title{font-size:16px;font-weight:700;line-height:1.45;min-width:0}
 .sum{color:var(--muted);font-size:13.5px;min-width:0}
-.outline{font-size:12.5px;color:var(--ink);margin-top:4px;padding-left:1.2em}
-.outline li{margin:0}
+.modes{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.modes button{font:inherit;font-size:13px;font-weight:700;border-radius:8px;padding:6px 12px;cursor:pointer;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.modes button.n[aria-pressed="true"]{background:var(--pick);border-color:var(--pick);color:var(--bg)}
+.modes button.l[aria-pressed="true"]{background:var(--long);border-color:var(--long);color:var(--bg)}
+.modes button:disabled{opacity:.4;cursor:default}
 .free{background:var(--card);border:1.5px dashed var(--gold);border-radius:12px;padding:12px 14px;display:grid;gap:8px}
-.free[data-on="1"]{border-style:solid;border-color:var(--main);background:var(--main-soft)}
+.free[data-mode="normal"]{border-style:solid;border-color:var(--pick);background:var(--pick-soft)}
+.free[data-mode="long"]{border-style:solid;border-color:var(--long);background:var(--long-soft)}
 .free label{font-size:12px;color:var(--muted);display:block;margin-bottom:2px}
 .free input,.free textarea{font:inherit;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink)}
 .free textarea{min-height:88px;resize:vertical}
 .free .hint{font-size:12px;color:var(--muted)}
-.modes{display:flex;gap:6px;flex-wrap:wrap}
-.modes button{font:inherit;font-size:13px;font-weight:700;border-radius:8px;padding:6px 12px;cursor:pointer;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
-.modes button[aria-pressed="true"]{background:var(--main);border-color:var(--main);color:var(--bg)}
-.modes button:disabled{opacity:.4;cursor:default}
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);
   padding-block:10px calc(10px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .bar .in{max-width:760px;margin:0 auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.bar .count{font-weight:700;font-size:14px;min-width:6em}
-.bar button{font:inherit;font-weight:700;border-radius:10px;padding:10px 16px;cursor:pointer;border:1.5px solid var(--main)}
-.btn-main{background:var(--main);color:var(--bg)} .btn-sub{background:transparent;color:var(--main)}
+.bar .count{font-weight:700;font-size:14px}
+.bar .count .l{color:var(--long)}
+.bar button{font:inherit;font-weight:700;border-radius:10px;padding:10px 16px;cursor:pointer;border:1.5px solid var(--navy)}
+.btn-main{background:var(--navy);color:var(--bg)} .btn-sub{background:transparent;color:var(--navy)}
 .bar button:disabled{opacity:.45;cursor:default}
 .msg{font-size:13px;color:var(--muted);flex:1 1 200px;min-width:0}
-.empty{background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:24px;color:var(--muted);margin-top:16px}
-.result{background:var(--card);border:1.5px solid var(--main);border-radius:12px;padding:12px 14px;margin-top:14px}
+.empty{background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:24px;color:var(--muted);text-align:left;margin-top:16px}
+.result{background:var(--card);border:1.5px solid var(--navy);border-radius:12px;padding:12px 14px;margin-top:14px}
+.result ul{margin:6px 0 0;padding-left:1.3em}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:0 6px;margin-right:4px;color:var(--bg);background:var(--pick)}
+.tag.l{background:var(--long)}
+.hl{grid-column:1 / -1;display:grid;gap:8px;margin-top:8px;padding-top:10px;border-top:1px solid var(--line);min-width:0}
+.hl-head{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+.hl-list{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.hl-item{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer;min-width:0}
+.hl-item input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--navy);grid-row:span 2}
+.hl-item.off{opacity:.55}
+.hl-item .h{font-weight:700;font-size:14px;line-height:1.45;min-width:0}
+.hl-item .e{font-size:12.5px;color:var(--muted);min-width:0;overflow-wrap:anywhere}
+.hl-item .e a{color:var(--navy)}
+.hl-type{display:inline-block;font-size:11px;font-weight:700;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-right:6px;color:var(--muted);vertical-align:1px}
+.hl-wait{font-size:13px;color:var(--warn);background:var(--card);border:1px dashed var(--line);border-radius:8px;padding:8px 10px}
+.hl label.x{font-size:12px;color:var(--muted)}
+.hl textarea{font:inherit;font-size:14px;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink);min-height:52px;resize:vertical}
+.hlcount{font-size:12px;color:var(--muted)}
+.card :focus-visible,.free :focus-visible,.bar :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
 
 <div class="wrap">
   <header>
-    <h1>週末の有料記事 ネタ選び</h1>
-    <p class="sub">土日・祝日の8:35ごろに、その日の候補5本が届き、9:30までに各候補の「見どころ」（記事に入れると面白い要素）が書き足されます。16:00までに1本を選び、入れたい見どころにチェックして確定すると、その日の有料記事（7,000字級・図5〜6枚）を書きます。自由記述の枠も1つあります。選ばなければその日はお休みです。</p>
+    <h1>週末・祝日 noteネタ選び</h1>
+    <p class="sub">土日・祝日の8:35ごろに候補7本（来週の材料5本＋売買テクニック2本）、9:30までに各候補の「見どころ」（記事に入れると面白い要素）が届きます。16:00までに「通常記事」（短い記事）を1〜3本、「有料記事」（7,000字級）を1本まで選んで確定すると、16:30からその分だけ書きます。選んだ候補の下で、入れたい見どころにチェックし、「これも入れて」を書けます。自由記述の枠も1つあります。選ばなければその日はお休みです。</p>
     <div class="days" id="days" aria-label="日付"></div>
     <div class="status" id="status"></div>
   </header>
-  <main id="main"><div class="empty" id="loading">候補を読み込んでいます…</div></main>
+  <main id="main">
+    <div class="empty" id="loading">候補を読み込んでいます…</div>
+  </main>
 </div>
 <div class="bar" id="bar" hidden>
   <div class="in">
-    <span class="count" id="count">0 / 1本</span>
+    <span class="count" id="count">通常 0/3・<span class="l">有料 0/1</span></span>
     <button class="btn-main" id="confirm" type="button">この内容で確定</button>
     <button class="btn-sub" id="skip" type="button">今日は書かない</button>
     <span class="msg" id="msg" role="status"></span>
@@ -99,11 +111,11 @@ h2{font-size:15px;margin:22px 0 8px;color:var(--muted);letter-spacing:.04em}
 
 <script>
 (function(){
-  const DEADLINE = "16:00", MAX = 1;
+  const DEADLINE = "16:00", MAX_N = 3, MAX_L = 1;
   const $ = (id) => document.getElementById(id);
   let db = null, days = [], current = null, picks = {}, unsubPick = null;
-  let selId = null, free = {use:false, title:"", memo:""};
-  let hl = null, ex = "";  // 入れる見どころidの配列（null なら全部オン）／「これも入れて」
+  let sel = [], longId = null, free = {use: false, mode: "normal", title: "", memo: ""};
+  let hl = {}, ex = {};  // 候補id → 入れる見どころidの配列（未設定なら全部オン）／「これも入れて」
 
   function jstNow(){
     const p = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date());
@@ -113,15 +125,21 @@ h2{font-size:15px;margin:22px 0 8px;color:var(--muted);letter-spacing:.04em}
   function isOpen(day){ const n = jstNow(); return day.date === n.date && n.time < (day.deadline || DEADLINE); }
   function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function label(d){ const [y,m,dd] = d.split("-"); const w = "日月火水木金土"[new Date(+y, +m - 1, +dd).getDay()]; return `${+m}/${+dd}（${w}）`; }
-  function count(){ return (selId ? 1 : 0) + (free.use ? 1 : 0); }
-  function loadDraft(date){ try { const d = JSON.parse(localStorage.getItem("wfree-" + date) || "null"); if (d) free = Object.assign({use:false,title:"",memo:""}, d); } catch (e) {} }
-  function saveDraft(){ try { if (current) localStorage.setItem("wfree-" + current.date, JSON.stringify(free)); } catch (e) {} }
-  function loadHlDraft(date){ try { const d = JSON.parse(localStorage.getItem("whl-" + date) || "null"); if (d && d.id === selId){ hl = d.hl ?? null; ex = d.ex || ""; } } catch (e) {} }
-  function saveHlDraft(){ try { if (current) localStorage.setItem("whl-" + current.date, JSON.stringify({id: selId, hl, ex})); } catch (e) {} }
+  function counts(){
+    const n = sel.length + (free.use && free.mode === "normal" ? 1 : 0);
+    const l = (longId ? 1 : 0) + (free.use && free.mode === "long" ? 1 : 0);
+    return {n, l};
+  }
+  function loadDraft(date){ try { const d = JSON.parse(localStorage.getItem("wkfree-" + date) || "null"); if (d) free = Object.assign({use:false, mode:"normal", title:"", memo:""}, d); } catch (e) {} }
+  function saveDraft(){ try { if (current) localStorage.setItem("wkfree-" + current.date, JSON.stringify(free)); } catch (e) {} }
+  function loadHlDraft(date){ try { const d = JSON.parse(localStorage.getItem("wkhl-" + date) || "null"); if (d){ hl = d.hl || {}; ex = d.ex || {}; } } catch (e) {} }
+  function saveHlDraft(){ try { if (current) localStorage.setItem("wkhl-" + current.date, JSON.stringify({hl, ex})); } catch (e) {} }
   function hlOf(c){ return Array.isArray(c.highlights) ? c.highlights.filter(h => h && h.id) : []; }
-  function chosenHl(c){ const all = hlOf(c).map(h => h.id); return Array.isArray(hl) ? hl.filter(id => all.includes(id)) : all; }
+  function chosenHl(c){ const all = hlOf(c).map(h => h.id); return Array.isArray(hl[c.id]) ? hl[c.id].filter(id => all.includes(id)) : all; }
+  function hlStatus(){ return current ? current.highlights_status : null; }
+
   function hlBox(c){
-    const box = el("div","hl"), open = isOpen(current), items = hlOf(c), st = current.highlights_status;
+    const box = el("div","hl"), open = isOpen(current), items = hlOf(c), st = hlStatus();
     if (items.length){
       const on = chosenHl(c);
       box.appendChild(el("div","hl-head",`見どころ（${on.length}/${items.length} を記事に入れる）`));
@@ -131,7 +149,7 @@ h2{font-size:15px;margin:22px 0 8px;color:var(--muted);letter-spacing:.04em}
         const cb = el("input"); cb.type = "checkbox"; cb.id = `hl-${c.id}-${h.id}`; cb.checked = on.includes(h.id); cb.disabled = !open;
         cb.addEventListener("change", () => {
           const cur = chosenHl(c);
-          hl = cb.checked ? items.map(x => x.id).filter(id => cur.includes(id) || id === h.id) : cur.filter(id => id !== h.id);
+          hl[c.id] = cb.checked ? items.map(x => x.id).filter(id => cur.includes(id) || id === h.id) : cur.filter(id => id !== h.id);
           saveHlDraft(); render();
         });
         const head = el("span","h"); if (h.type) head.appendChild(el("span","hl-type",h.type)); head.append(h.headline || "");
@@ -145,74 +163,109 @@ h2{font-size:15px;margin:22px 0 8px;color:var(--muted);letter-spacing:.04em}
     } else if (st){
       box.appendChild(el("div","hl-wait","この候補の見どころは届きませんでした。執筆のときにチームが見どころを足します。"));
     }
-    const lab = el("label","x","これも入れて（任意。入れてほしい数字・事例・章の希望など）"); lab.htmlFor = `ex-${c.id}`;
-    const ta = el("textarea"); ta.id = `ex-${c.id}`; ta.value = ex; ta.disabled = !open; ta.placeholder = "例：1990年のバブル崩壊との比較を1章ほしい";
-    ta.addEventListener("input", () => { ex = ta.value; saveHlDraft(); });
+    const lab = el("label","x","これも入れて（任意。入れてほしい数字・事例・切り口など）"); lab.htmlFor = `ex-${c.id}`;
+    const ta = el("textarea"); ta.id = `ex-${c.id}`; ta.value = ex[c.id] || ""; ta.disabled = !open; ta.placeholder = "例：過去20年の同じ月の勝率も入れてほしい";
+    ta.addEventListener("input", () => { ex[c.id] = ta.value; saveHlDraft(); });
     box.append(lab, ta);
     return box;
   }
 
   function renderDays(){
     const box = $("days"); box.textContent = "";
-    days.forEach(d => { const b = el("button", null, label(d.date)); b.type = "button"; b.setAttribute("aria-pressed", String(current && current.date === d.date)); b.addEventListener("click", () => select(d.date)); box.appendChild(b); });
+    days.forEach(d => {
+      const b = el("button", null, label(d.date)); b.type = "button";
+      b.setAttribute("aria-pressed", String(current && current.date === d.date));
+      b.addEventListener("click", () => select(d.date));
+      box.appendChild(b);
+    });
   }
   function renderStatus(){
     const s = $("status"); s.textContent = "";
     if (!current) return;
     const open = isOpen(current), p = picks[current.date];
     s.appendChild(el("span", open ? "pill open" : "pill closed", open ? `受付中・締切 ${current.deadline || DEADLINE}` : "締切済み"));
-    if (p) s.appendChild(el("span","pill done", (p.id || p.free) ? "1本で確定済み" : "今日は書かない（確定済み）"));
+    if (p){
+      const n = (p.ids || []).length + (p.free && p.free.mode === "normal" ? 1 : 0);
+      const l = (p.long ? 1 : 0) + (p.free && p.free.mode === "long" ? 1 : 0);
+      s.appendChild(el("span","pill done", n + l ? `確定済み：通常${n}本・有料${l}本` : "今日は書かない（確定済み）"));
+    }
   }
+
+  function setMode(id, mode){
+    if (!isOpen(current)) return;
+    const c = counts();
+    const wasN = sel.includes(id), wasL = longId === id;
+    sel = sel.filter(x => x !== id); if (longId === id) longId = null;
+    if (mode === "normal" && !wasN){
+      if (c.n - (wasN ? 1 : 0) >= MAX_N){ $("msg").textContent = "通常記事は3本までです。外してから選んでください。"; render(); return; }
+      sel.push(id);
+    } else if (mode === "long" && !wasL){
+      if (c.l - (wasL ? 1 : 0) >= MAX_L){ $("msg").textContent = "有料記事は1日1本までです。外してから選んでください。"; render(); return; }
+      longId = id;
+    }
+    $("msg").textContent = ""; render();
+  }
+
   function card(c){
-    const on = selId === c.id;
-    const wrap = el("div","card"); if (on) wrap.dataset.on = "1";
-    const b = el("button","pick"); b.type = "button"; b.id = `pick-${c.id}`; b.setAttribute("aria-pressed", String(on));
-    const mark = el("span","mark", on ? "✓" : "");
-    const meta = el("div","meta"); meta.appendChild(el("span","chip", c.genre || "有料記事")); if (c.price) meta.appendChild(el("span",null,c.price));
+    const mode = sel.includes(c.id) ? "normal" : (longId === c.id ? "long" : "");
+    const b = el("div","card"); if (mode) b.dataset.mode = mode;
+    const mark = el("span","mark", mode === "normal" ? String(sel.indexOf(c.id) + 1) : (mode === "long" ? "有" : ""));
+    const meta = el("div","meta");
+    meta.appendChild(el("span","chip", c.genre || (c.kind === "trade" ? "売買テクニック" : (c.kind === "stock" ? "個別銘柄" : "来週の材料"))));
+    if (c.kind === "stock"){ meta.appendChild(el("span","code", `${c.code || ""} ${c.name || ""}`.trim())); if (c.sector) meta.appendChild(el("span",null,c.sector)); }
     const nh = hlOf(c).length; if (nh) meta.appendChild(el("span","hlcount",`見どころ ${nh}点`));
     const title = el("div","title", c.title || "（無題）");
     const sum = el("div","sum", c.summary || "");
-    b.append(mark, meta, title, sum);
-    if (Array.isArray(c.outline) && c.outline.length){ const ol = el("ol","outline"); c.outline.slice(0,5).forEach(x => ol.appendChild(el("li",null,x))); b.appendChild(ol); }
-    if (!isOpen(current)) b.disabled = true;
-    b.addEventListener("click", () => {
-      if (!isOpen(current)) return;
-      if (selId === c.id) selId = null;
-      else if (count() >= MAX) { $("msg").textContent = "有料記事は1日1本です。外してから選んでください。"; return; }
-      else { selId = c.id; hl = null; ex = ""; loadHlDraft(current.date); }
-      $("msg").textContent = ""; render();
-    });
-    wrap.appendChild(b);
-    if (on) wrap.appendChild(hlBox(c));
-    return wrap;
+    const modes = el("div","modes");
+    const bn = el("button","n", mode === "normal" ? "✓ 通常記事" : "通常記事"); bn.type = "button"; bn.setAttribute("aria-pressed", String(mode === "normal"));
+    const bl = el("button","l", mode === "long" ? "✓ 有料記事" : "有料記事"); bl.type = "button"; bl.setAttribute("aria-pressed", String(mode === "long"));
+    const open = isOpen(current); bn.disabled = !open; bl.disabled = !open;
+    bn.addEventListener("click", () => setMode(c.id, "normal"));
+    bl.addEventListener("click", () => setMode(c.id, "long"));
+    modes.append(bn, bl);
+    b.append(mark, meta, title, sum, modes);
+    if (mode) b.appendChild(hlBox(c));
+    return b;
   }
+
   function freeCard(){
-    const box = el("div","free"); if (free.use) box.dataset.on = "1";
+    const box = el("div","free"); if (free.use) box.dataset.mode = free.mode;
+    const h = el("div","title","自由記述（自分でネタを書く）");
     const open = isOpen(current);
-    const h = el("div","title","自由記述（自分でテーマを書く）");
-    const l1 = el("label",null,"タイトル案（必須）"); const t = el("input"); t.id = "free-title"; t.value = free.title; t.disabled = !open; t.placeholder = "例：今週のAI株急落を、2000年と2022年と比べて7,000字で";
-    const l2 = el("label",null,"書いてほしい内容のメモ（切り口・銘柄・章立ての希望など）"); const m = el("textarea"); m.id = "free-memo"; m.value = free.memo; m.disabled = !open;
+    const l1 = el("label",null,"タイトル案（必須）"); const t = el("input"); t.id = "free-title"; t.value = free.title; t.placeholder = "例：決算発表の翌朝、寄りで売られすぎた銘柄はどこまで戻るか"; t.disabled = !open;
+    const l2 = el("label",null,"書いてほしい内容のメモ（切り口・銘柄・比べたい過去の例など）"); const m = el("textarea"); m.id = "free-memo"; m.value = free.memo; m.disabled = !open;
     t.addEventListener("input", () => { free.title = t.value; saveDraft(); updateBar(); });
     m.addEventListener("input", () => { free.memo = m.value; saveDraft(); });
     const modes = el("div","modes");
-    const bu = el("button",null, free.use ? "✓ この枠を記事にする" : "この枠を記事にする"); bu.type = "button"; bu.setAttribute("aria-pressed", String(free.use)); bu.disabled = !open;
-    bu.addEventListener("click", () => {
-      if (free.use) { free.use = false; }
-      else if (count() >= MAX) { $("msg").textContent = "有料記事は1日1本です。候補の選択を外してから選んでください。"; return; }
-      else free.use = true;
-      $("msg").textContent = ""; saveDraft(); render();
-    });
-    modes.appendChild(bu);
-    const hint = el("div","hint","メモはこのページだけに保存され、確定するとClaudeに渡ります。");
+    const bn = el("button","n", free.use && free.mode === "normal" ? "✓ 通常記事にする" : "通常記事にする"); bn.type = "button"; bn.setAttribute("aria-pressed", String(free.use && free.mode === "normal"));
+    const bl = el("button","l", free.use && free.mode === "long" ? "✓ 有料記事にする" : "有料記事にする"); bl.type = "button"; bl.setAttribute("aria-pressed", String(free.use && free.mode === "long"));
+    const bx = el("button",null,"使わない"); bx.type = "button";
+    bn.disabled = bl.disabled = bx.disabled = !open;
+    function pick(mode){
+      const c = counts(); const wasThis = free.use && free.mode === mode;
+      if (wasThis) { free.use = false; saveDraft(); render(); return; }
+      const nFree = free.use ? (free.mode === "normal" ? 1 : 0) : 0, lFree = free.use ? (free.mode === "long" ? 1 : 0) : 0;
+      if (mode === "normal" && c.n - nFree >= MAX_N){ $("msg").textContent = "通常記事は3本までです。"; return; }
+      if (mode === "long" && c.l - lFree >= MAX_L){ $("msg").textContent = "有料記事は1日1本までです。"; return; }
+      free.use = true; free.mode = mode; $("msg").textContent = ""; saveDraft(); render();
+    }
+    bn.addEventListener("click", () => pick("normal"));
+    bl.addEventListener("click", () => pick("long"));
+    bx.addEventListener("click", () => { free.use = false; saveDraft(); render(); });
+    modes.append(bn, bl, bx);
+    const hint = el("div","hint","タイトルを書いてから「通常」か「有料」を押すと、この枠も1本として数えます。メモはこのページだけに保存され、確定するとClaudeに渡ります。");
     box.append(h, l1, t, l2, m, modes, hint);
     return box;
   }
+
   function updateBar(){
-    const c = count(); $("count").textContent = `${c} / ${MAX}本`;
-    const ok = !free.use || free.title.trim().length > 0;
-    $("confirm").disabled = c === 0 || !ok;
-    $("confirm").textContent = free.use && !ok ? "自由記述のタイトルを入力" : "この内容で確定";
+    const c = counts();
+    const cnt = $("count"); cnt.textContent = ""; cnt.append(`通常 ${c.n}/${MAX_N}・`); const l = el("span","l",`有料 ${c.l}/${MAX_L}`); cnt.appendChild(l);
+    const freeOk = !free.use || free.title.trim().length > 0;
+    $("confirm").disabled = (c.n + c.l === 0) || !freeOk;
+    $("confirm").textContent = free.use && !freeOk ? "自由記述のタイトルを入力" : "この内容で確定";
   }
+
   function render(){
     const fa = document.activeElement, faId = fa && fa.id, faSel = fa && "selectionStart" in fa ? [fa.selectionStart, fa.selectionEnd] : null;
     draw();
@@ -221,25 +274,50 @@ h2{font-size:15px;margin:22px 0 8px;color:var(--muted);letter-spacing:.04em}
   function draw(){
     renderDays(); renderStatus();
     const main = $("main"); main.textContent = "";
-    if (!current){ main.appendChild(el("div","empty","まだ候補がありません。土日・祝日の8:35ごろに、その日の候補5本がここに届きます。")); $("bar").hidden = true; return; }
+    if (!current){
+      main.appendChild(el("div","empty","まだ候補がありません。土日・祝日の8:35ごろに、その日の候補7本がここに届きます。"));
+      $("bar").hidden = true; return;
+    }
     const cands = Array.isArray(current.candidates) ? current.candidates : [];
-    main.appendChild(el("h2",null,`今日の候補（${cands.length}）`)); const g = el("div","grid"); cands.forEach(c => g.appendChild(card(c))); main.appendChild(g);
+    const isTrade = (c) => c.kind === "trade" || c.genre === "売買テクニック";
+    const news = cands.filter(c => !isTrade(c)), trades = cands.filter(isTrade);
+    if (news.length){ main.appendChild(el("h2",null,`来週の材料（ニュース・展望・個別株）（${news.length}）`)); const g = el("div","grid"); news.forEach(c => g.appendChild(card(c))); main.appendChild(g); }
+    if (trades.length){ main.appendChild(el("h2",null,`売買テクニック（${trades.length}）`)); const g = el("div","grid"); trades.forEach(c => g.appendChild(card(c))); main.appendChild(g); }
     main.appendChild(el("h2",null,"自由記述（1枠）")); main.appendChild(freeCard());
     const p = picks[current.date];
     if (p){
-      const r = el("div","result");
-      if (p.id){ const c = cands.find(x => x.id === p.id); r.appendChild(el("strong",null,"確定した記事：")); r.append((c ? c.title : p.id) + (Array.isArray(p.highlights) ? `（見どころ${p.highlights.length}点` + (p.extra ? "・追加の要望あり）" : "）") : (p.extra ? "（追加の要望あり）" : ""))); }
-      else if (p.free){ r.appendChild(el("strong",null,"確定した記事（自由記述）：")); r.append(p.free.title || ""); }
-      else r.appendChild(el("strong",null,"この日は書かない、で確定しています"));
+      const r = el("div","result"); const n = (p.ids || []).length + (p.free && p.free.mode === "normal" ? 1 : 0), l = (p.long ? 1 : 0) + (p.free && p.free.mode === "long" ? 1 : 0);
+      r.appendChild(el("strong",null, n + l ? "確定した記事" : "この日は書かない、で確定しています"));
+      if (n + l){
+        const ul = el("ul");
+        const name = (id) => { const c = cands.find(x => x.id === id); return c ? c.title : id; };
+        const note = (id) => { const k = p.highlights && Array.isArray(p.highlights[id]) ? p.highlights[id].length : null, e = p.extra && p.extra[id]; return (k != null ? `（見どころ${k}点` + (e ? "・追加の要望あり）" : "）") : (e ? "（追加の要望あり）" : "")); };
+        (p.ids || []).forEach(id => { const li = el("li"); li.appendChild(el("span","tag","通常")); li.append(name(id) + note(id)); ul.appendChild(li); });
+        if (p.long){ const li = el("li"); li.appendChild(el("span","tag l","有料")); li.append(name(p.long) + note(p.long)); ul.appendChild(li); }
+        if (p.free){ const li = el("li"); li.appendChild(el("span", p.free.mode === "long" ? "tag l" : "tag", p.free.mode === "long" ? "有料・自由記述" : "通常・自由記述")); li.append(p.free.title || ""); ul.appendChild(li); }
+        r.appendChild(ul);
+      }
       main.appendChild(r);
     }
-    $("bar").hidden = !isOpen(current); updateBar();
+    $("bar").hidden = !isOpen(current);
+    updateBar();
+  }
+
+  // 2026-12-19 より前の週末の選択（{id, free, highlights: [...], extra: "..."}、有料1本だけ）を今の形に読み替える
+  function norm(p){
+    if (!p || Array.isArray(p.ids)) return p;
+    const q = {date: p.date, ids: [], long: p.id || null, free: p.free ? Object.assign({mode: "long"}, p.free) : null, highlights: {}, extra: {}};
+    if (p.id && Array.isArray(p.highlights)) q.highlights[p.id] = p.highlights;
+    if (p.id && typeof p.extra === "string" && p.extra) q.extra[p.id] = p.extra;
+    return q;
   }
   function applyPick(p){
-    selId = p && p.id ? p.id : null; free = {use:false,title:"",memo:""}; hl = null; ex = "";
+    sel = p && Array.isArray(p.ids) ? p.ids.slice() : []; longId = p && p.long ? p.long : null;
+    free = {use:false, mode:"normal", title:"", memo:""}; hl = {}; ex = {};
     if (current){ loadDraft(current.date); loadHlDraft(current.date); }
-    if (p && p.id){ if (Array.isArray(p.highlights)) hl = p.highlights.slice(); if (typeof p.extra === "string") ex = p.extra; }
-    if (p && p.free) free = {use:true, title:p.free.title || "", memo:p.free.memo || ""};
+    if (p && p.highlights && typeof p.highlights === "object") Object.assign(hl, p.highlights);
+    if (p && p.extra && typeof p.extra === "object") Object.assign(ex, p.extra);
+    if (p && p.free){ free = {use:true, mode:p.free.mode || "normal", title:p.free.title || "", memo:p.free.memo || ""}; }
   }
   function select(date){
     current = days.find(d => d.date === date) || null;
@@ -249,7 +327,7 @@ h2{font-size:15px;margin:22px 0 8px;color:var(--muted);letter-spacing:.04em}
     if (current && db){
       let first = true; const date0 = current.date;
       unsubPick = db.doc("picks/" + date0).onSnapshot(s => {
-        if (s.exists) picks[date0] = s.data(); else delete picks[date0];
+        if (s.exists) picks[date0] = norm(s.data()); else delete picks[date0];
         if (first){ first = false; if (current && current.date === date0) applyPick(picks[date0]); }  // 開き直したとき、確定済みの選択を画面に戻す
         render();
       }, () => {});
@@ -257,34 +335,46 @@ h2{font-size:15px;margin:22px 0 8px;color:var(--muted);letter-spacing:.04em}
     render();
   }
 
+
   async function save(clear){
     if (!db || !current || !isOpen(current)) return;
-    const btns = [$("confirm"), $("skip")]; btns.forEach(b => b.disabled = true); $("msg").textContent = "保存しています…";
-    const doc = clear ? {date: current.date, id: null, free: null, confirmed_at: new Date().toISOString()}
-                      : {date: current.date, id: selId, free: free.use ? {title: free.title.trim(), memo: free.memo.trim(), mode: "long"} : null, highlights: null, extra: "", confirmed_at: new Date().toISOString()};
-    if (!clear && selId){
-      const c = (current.candidates || []).find(x => x.id === selId);
-      if (c && hlOf(c).length) doc.highlights = chosenHl(c);
-      doc.extra = (ex || "").trim();
+    const btns = [$("confirm"), $("skip")]; btns.forEach(b => b.disabled = true);
+    $("msg").textContent = "保存しています…";
+    const doc = clear ? {date: current.date, ids: [], long: null, free: null, confirmed_at: new Date().toISOString()}
+                      : {date: current.date, ids: sel.slice(), long: longId, free: free.use ? {title: free.title.trim(), memo: free.memo.trim(), mode: free.mode} : null, highlights: {}, extra: {}, confirmed_at: new Date().toISOString()};
+    if (!clear){
+      const cands = Array.isArray(current.candidates) ? current.candidates : [];
+      sel.concat(longId ? [longId] : []).forEach(id => {
+        const c = cands.find(x => x.id === id); if (!c) return;
+        if (hlOf(c).length) doc.highlights[id] = chosenHl(c);
+        const e = (ex[id] || "").trim(); if (e) doc.extra[id] = e;
+      });
     }
-    try { await db.doc("picks/" + current.date).set(doc); $("msg").textContent = clear ? "今日は書かない、で確定しました。" : "1本で確定しました。16:30から書き始めます。締切までは選び直せます。"; }
-    catch (e) { $("msg").textContent = "保存できませんでした。通信を確認して、もう一度押してください。"; }
-    finally { btns.forEach(b => b.disabled = false); render(); }
+    try {
+      await db.doc("picks/" + current.date).set(doc);
+      const c = clear ? {n:0,l:0} : counts();
+      $("msg").textContent = clear ? "今日は書かない、で確定しました。" : `通常${c.n}本・有料${c.l}本で確定しました。16:30から書き始めます。締切までは選び直せます。`;
+    } catch (e) {
+      $("msg").textContent = "保存できませんでした。通信を確認して、もう一度押してください。";
+    } finally { btns.forEach(b => b.disabled = false); render(); }
   }
   $("confirm").addEventListener("click", () => save(false));
-  $("skip").addEventListener("click", () => { selId = null; free.use = false; save(true); });
+  $("skip").addEventListener("click", () => { sel = []; longId = null; free.use = false; save(true); });
+
   async function start(){
     const timer = setTimeout(() => { if (!days.length) { const l = $("loading"); if (l) l.textContent = "候補を読み込めませんでした。ページを開き直してください。"; } }, 10000);
     db = await claude.use("db");
     if (!db){ clearTimeout(timer); $("main").textContent = ""; $("main").appendChild(el("div","empty","このページは、サインインした本人だけが使えます。")); return; }
-    db.collection("days").orderBy("date","desc").limit(6).onSnapshot(snap => {
-      clearTimeout(timer); days = snap.docs.map(d => d.data()).filter(d => d && d.date);
+    db.collection("days").orderBy("date","desc").limit(7).onSnapshot(snap => {
+      clearTimeout(timer);
+      days = snap.docs.map(d => d.data()).filter(d => d && d.date);
       const keep = current && days.find(d => d.date === current.date);
-      if (keep){ current = keep; render(); }  // 見どころの書き足しなどで同じ日が更新されたときは、選択中の状態を保つ
+      if (keep && db){ current = keep; render(); }  // 見どころの書き足しなどで同じ日が更新されたときは、選択中の状態を保つ
       else select(days[0] ? days[0].date : null);
     }, () => { clearTimeout(timer); $("main").textContent = ""; $("main").appendChild(el("div","empty","候補を読み込めませんでした。ページを開き直してください。")); });
     setInterval(() => { if (current) render(); }, 60000);
   }
-  if (window.claude && claude.use) start(); else { $("main").textContent = ""; $("main").appendChild(el("div","empty","claude.ai の中で開いてください。")); }
+  if (window.claude && claude.use) start();
+  else { $("main").textContent = ""; $("main").appendChild(el("div","empty","claude.ai の中で開いてください。")); }
 })();
 </script>
