@@ -1,0 +1,17 @@
+{
+ "date": "2026-12-19",
+ "run_id": "r2",
+ "finished_at": "2026-12-19T17:16:42+09:00",
+ "auth": "ok",
+ "panels": {
+  "1": "ok"
+ },
+ "render": {
+  "1": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 114,
+   "images": 1
+  }
+ }
+}
