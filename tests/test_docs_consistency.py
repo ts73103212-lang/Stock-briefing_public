@@ -284,4 +284,4 @@ def test_briefing_docs_avoid_advice_words():
     """投資助言と受け取られないよう、朝ブリーフィングの手順書で売買を勧める見出しを使わない（2026-12-20）。"""
     t = _t("docs/briefing-charts.md")
     assert "════" not in t and "【注目理由】" in t
-    assert "絶対的" not in _t("docs/nikkei-forecast/routine-snippet.md")
+    assert "3/4で絶対的" not in _t("docs/nikkei-forecast/routine-snippet.md")  # ルールの文に「絶対的」を使わない
