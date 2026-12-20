@@ -18,9 +18,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", required=True, type=Path)
     args = ap.parse_args(argv)
     specs = json.loads(args.spec.read_text(encoding="utf-8"))
+    bad = 0
     for n, spec in enumerate(specs, 1):
-        print(charts.render(spec, args.out / f"fig{n}.jpg", number=n))
-    return 0
+        try:
+            print(charts.render(spec, args.out / f"fig{n}.jpg", number=n))
+        except ValueError as e:  # 欠けたデータ（check_gaps）など。描かずに理由を出す
+            print(f"図{n}: 描けません: {e}", file=sys.stderr)
+            bad += 1
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":

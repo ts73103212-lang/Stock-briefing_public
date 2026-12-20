@@ -21,11 +21,12 @@ note `aicorgi_frank17` / X の記事を作るチームの共通ルール。各�
 
 - **WebFetch はこの環境のプロキシを通らず、名前解決に失敗することがある。** ページ本文は Bash の `curl -s -m 20 <URL>` で取得する（User-Agent の偽装はしない）。PDF は `curl -s -o file.pdf <URL>` で保存して `pdftotext -layout file.pdf -` で読む。
 - 本文を読める主なサイト（環境の許可リスト）: TDnet `www.release.tdnet.info`（決算短信・業績修正のPDF。一覧は `/inbs/I_list_001_YYYYMMDD.html`、続きは `_002`…）、`www.jpx.co.jp`、`www.nikkei.com`、`www.jiji.com`、`www3.nhk.or.jp`、`jp.reuters.com`、`minkabu.jp`、`finance.yahoo.co.jp`、`www.traders.co.jp`。
-- **個別株の日足は Yahoo!ファイナンスの時系列ページで取れる**: `curl -s -m 20 "https://finance.yahoo.co.jp/quote/{コード}.T/history?page=N"`（1ページ20営業日、N=1〜7で約6か月）。型Aの図と出来高倍率の計算はこれを使う（引けJSONの vol_ratio は算出期間が不明なので記事に使わない）。
-- **サイト側が自動アクセスを拒否するもの**（403・429・ブラウザ確認）: 株探 `kabutan.jp`、IR BANK、stooq、Yahoo Finance API（query1/query2）。回避しない。WebSearch の要約で見出しを拾うのは可、数字は上の一次情報で確認する。
+- **日足（個別株・指数・米国株）は `note_pipeline.prices` で期間を指定して1回で取る**（2026-12-20〜）: `.venv/bin/python -m note_pipeline.prices --codes 8035.T,^N225 --from YYYY-MM-DD --to YYYY-MM-DD --out WORK/deep/prices_*.json`。Yahoo Finance の chart API を使い、東証の営業日と突き合わせて欠けた日を `missing` に出す（欠けがあれば終了コード2）。型A・G の図と出来高倍率の計算はこれを使う（引けJSONの vol_ratio は算出期間が不明なので記事に使わない）。Yahoo!ファイナンスの時系列ページ（`finance.yahoo.co.jp/quote/{コード}.T/history?page=N`、1ページ20営業日）は、prices が取れなかったときの予備。ページをめくる取り方は取りこぼしやすい（2026-12-20 に図①の途中2区間が欠けた）。
+- **図にするデータに欠けがあってはいけない**（2026-12-20 ユーザー指示）: 期間の途中が欠けたら**取り直す**。取り直せなければ、欠けのない期間に縮めるか、別の図にする。線を切る・直線でつなぐ・「取得できず」と注記するなど、**見せ方で欠けを隠して出さない**。型A・G は途中に3日以上の欠けがあると描画がエラーで止まる（`charts.check_gaps`）。売買停止など本当に値が無いときだけ spec に `"allow_gaps": "理由"` を書き、subtitle にも理由を書く。
+- **サイト側が自動アクセスを拒否するもの**（403・429・ブラウザ確認）: 株探 `kabutan.jp`、IR BANK、stooq、（Yahoo Finance の chart API（query1）は 2026-12-19・20 に取れることを確かめた。上の prices を使う）。回避しない。WebSearch の要約で見出しを拾うのは可、数字は上の一次情報で確認する。
 - 会社IRサイトは許可リストにないことが多い。決算資料は TDnet で取る。
 - それでも日足が取れないときは、確認できた点データで型Aを描くか、型D（指標カード）にする。
-- **米国株**: 日足は同じ Yahoo!ファイナンスの時系列ページで取れる（`https://finance.yahoo.co.jp/quote/{ティッカー}/history?page=N`、例 NVDA。2026-11-22 確認）。SEC（`www.sec.gov`）・`us.kabutan.jp`・`us.minkabu.jp` はこの環境では接続できない。決算の数字は日経・ロイター・会社の発表を報じた記事など、出典を確かめられる報道から取る。
+- **米国株**: 日足も `note_pipeline.prices`（`--codes NVDA` のようにティッカーで）。予備は Yahoo!ファイナンスの時系列ページ（`https://finance.yahoo.co.jp/quote/{ティッカー}/history?page=N`）。SEC（`www.sec.gov`）・`us.kabutan.jp`・`us.minkabu.jp` はこの環境では接続できない。決算の数字は日経・ロイター・会社の発表を報じた記事など、出典を確かめられる報道から取る。
 
 ## 3. 文体
 

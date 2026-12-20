@@ -101,6 +101,7 @@ def _draw_hlines(ax, lines: list[dict]) -> None:
 
 def chart_a(spec: dict, out: Path, number: int) -> Path:
     """株価（終値線）＋出来高、重要日に注釈。指数・為替は出来高を null にすると上の段だけになる。"""
+    check_gaps(spec["dates"], spec["close"], spec.get("title", "終値"), bool(spec.get("allow_gaps")))
     fig, ax = _canvas(spec, number)
     x0, y0, w, h = ax.get_position().bounds
     ax.remove()
@@ -364,6 +365,32 @@ def chart_f(spec: dict, out: Path, number: int) -> Path:
     return save_jpeg(fig, out)
 
 
+MAX_GAP_DAYS = 2  # 途中の欠けはこの日数まで（日米の休場日のずれなど）。これより長い欠けは図にしない（2026-12-20）
+
+
+def check_gaps(dates: list[str], values: list, label: str, allow: bool = False) -> None:
+    """系列の途中（最初と最後の値の間）に MAX_GAP_DAYS を超えて続く欠け（null）があれば ValueError。
+
+    データの取り損ねを「線を切る」「直線でつなぐ」で見せ方だけ直して出す事故（2026-12-20 図①）を止める。
+    取り直しは `python -m note_pipeline.prices`。売買停止など本当に値が無いときだけ spec に
+    `"allow_gaps": "理由"` を書いて通す（理由は subtitle にも書く）。
+    """
+    if allow:
+        return
+    idx = [i for i, v in enumerate(values) if v is not None]
+    if not idx:
+        raise ValueError(f"系列「{label}」に値がない")
+    run_start = None
+    for i in range(idx[0], idx[-1] + 1):
+        if values[i] is None:
+            run_start = i if run_start is None else run_start
+            continue
+        if run_start is not None and i - run_start > MAX_GAP_DAYS:
+            raise ValueError(f"系列「{label}」の途中 {dates[run_start]}〜{dates[i - 1]}（{i - run_start}日分）の値が欠けている。"
+                             "note_pipeline.prices で取り直す（見せ方で隠さない）")
+        run_start = None
+
+
 # ---- 型G: 折れ線の比較 ----
 
 def rebase_100(values: list) -> list:
@@ -415,6 +442,7 @@ def chart_g(spec: dict, out: Path, number: int) -> Path:
         vals = s["values"]
         if len(vals) != len(dates):
             raise ValueError(f"系列「{s['label']}」の値の数が dates と合わない")
+        check_gaps(spec["dates"], vals, s["label"], bool(spec.get("allow_gaps")))
         lines.append(rebase_100(vals) if normalize else list(vals))
     fig, ax = _canvas(spec, number)
     x0, y0, w, h = ax.get_position().bounds

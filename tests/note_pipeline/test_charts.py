@@ -320,3 +320,47 @@ def test_chart_x_falls_back_when_src_missing(tmp_path):
     out = charts.render(spec, tmp_path / "f.jpg", number=2)
     with Image.open(out) as im:
         assert im.size == (1920, 1080)
+
+
+# ---- 途中の欠け（2026-12-20 図①の事故）----
+
+def _g_spec(values):
+    dates = [f"2026-11-{d:02d}" for d in range(2, 2 + len(values))]
+    return {"type": "G", "title": "t", "dates": dates, "normalize": True,
+            "series": [{"label": "A", "values": values}, {"label": "B", "values": [100 + i for i in range(len(values))]}]}
+
+
+def test_g_rejects_long_gap(tmp_path):
+    import pytest
+    v = [100, 101, None, None, None, 99, 98]
+    with pytest.raises(ValueError, match="欠けている"):
+        charts.render(_g_spec(v), tmp_path / "g.jpg", number=1)
+
+
+def test_g_allows_short_gap_and_edges(tmp_path):
+    # 日米の休場日のずれ（1〜2日）と、始まり・終わりの欠けは通す
+    v = [None, 100, None, None, 99, 98, None]
+    charts.render(_g_spec(v), tmp_path / "g.jpg", number=1)
+
+
+def test_allow_gaps_with_reason(tmp_path):
+    spec = _g_spec([100, None, None, None, 99])
+    spec["allow_gaps"] = "売買停止"
+    charts.render(spec, tmp_path / "g.jpg", number=1)
+
+
+def test_a_rejects_long_gap(tmp_path):
+    import pytest
+    dates = [f"2026-11-{d:02d}" for d in range(2, 10)]
+    spec = {"type": "A", "title": "t", "dates": dates, "close": [1, 2, None, None, None, None, 3, 4]}
+    with pytest.raises(ValueError, match="取り直す"):
+        charts.render(spec, tmp_path / "a.jpg", number=1)
+
+
+def test_figs_cli_reports_gap(tmp_path, capsys):
+    import json as _json
+    from note_pipeline import figs
+    p = tmp_path / "s.json"
+    p.write_text(_json.dumps([_g_spec([100, None, None, None, 99])]), encoding="utf-8")
+    assert figs.main(["--spec", str(p), "--out", str(tmp_path / "o")]) == 1
+    assert "描けません" in capsys.readouterr().err

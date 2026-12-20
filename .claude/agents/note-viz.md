@@ -37,7 +37,8 @@ model: sonnet
    **型V の図は、`docs/figs/visual-figure-style.md` の「組み方」どおり、部品の絵を Read で見て確かめ、`v.cutout` で切り抜き、`v.grid_preview` で指す点の座標を読み、`WORK/figs/visual/a{id}_f{n}/fig.py` を書いて `v.image` で貼って名前・数字・データの図形を組み、画像を見て自己チェックし、納得いくまで直す**（日次は1枚3回、長文・有料は5回まで）。部品の絵がだめなら `fix.md`（英語、直す点だけ）を書き、返答で進行役に描き直しを頼む（日次1回・長文と有料2回まで）。部品がまだ届いていなければ、ほかの図を先に作り、返答に「部品待ち」と書く。spec には `{"type": "V", "title": "...", "alt": "...", "src": "<採用した rN.png の絶対パス>", "fallback": {型A〜I の spec}}` を入れる。`fallback` は描けなかったときにそのまま使われるので、手を抜かずに作る
    型Xの図は、依頼文 `WORK/figs/codex/a{id}_f{n}/brief.md` を書き（書き方は下）、spec には `{"type": "X", "title": "...", "alt": "...", "fallback": {型A〜I の spec}}` を入れる（`src` は「図の確認」で採用してから書く）
 3. 配列にして `WORK/figs/a{id}.json` に保存（配列の順番＝図番号。型V・型Xの `n` と同じ番号）
-4. 描画（リポジトリのルートで実行）: `.venv/bin/python -m note_pipeline.figs --spec WORK/figs/a{id}.json --out WORK/figs/a{id}/`（型Xは `src` がまだ無いので `fallback` が描かれる。代わりの図の確認になる）
+4. **データに欠けがないか先に確かめる**（2026-12-20 ユーザー指示）: 型A・G の系列の途中が欠けていたら、自分で `note_pipeline.prices` で取り直して埋める（編集ルール 2a）。欠けたまま「線を切る」「直線でつなぐ」「取得できずと注記する」で描かない。途中3日以上の欠けは `figs` がエラーで止まる（`描けません`）。取り直せなければ期間を縮めるか別の型に替え、返答に書く。
+5. 描画（リポジトリのルートで実行）: `.venv/bin/python -m note_pipeline.figs --spec WORK/figs/a{id}.json --out WORK/figs/a{id}/`（型Xは `src` がまだ無いので `fallback` が描かれる。代わりの図の確認になる）
 5. 生成された画像を**すべて Read で見て**、文字の重なり・はみ出し・桁区切り・単位・色（ゴールドは強調1点のみ、上昇=緑・下落=赤）を確認し、問題があれば spec を直して描き直す
 6. データが足りない依頼は、作れる範囲の別の型に変えるか、作らずに理由を書く
 7. Codex への依頼そのもの（`figreq`・`fig_run.sh`）は進行役が全記事分まとめて出す。自分では出さない
