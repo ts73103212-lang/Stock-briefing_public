@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-21 03:04 JST",
+  "fetched_at": "2026-12-21 06:35 JST",
   "status": "OK",
   "note": "fast_info.last_priceを優先取得（市場クローズ後はその日の終値）。sourceがfast_infoなら最新値、daily_historyならdata_date日の終値。change_pctは前営業日終値比。statusがOK以外はweb検索で補完。韓国KOSPI・ビットコインは任意項目（失敗しても全体は失敗にしない）。",
   "macro": [
@@ -138,9 +138,9 @@
     {
       "name": "ビットコイン",
       "ticker": "BTC-USD",
-      "close": 46659.76,
+      "close": 46630.37,
       "prev_close": 47045.29,
-      "change_pct": -0.82,
+      "change_pct": -0.88,
       "data_date": null,
       "source": "fast_info",
       "comment": "ドル建て。前日比はUTC0時（日本時間9時）基準。リスク選好の目安",
