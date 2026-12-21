@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-22 06:35 JST",
+  "fetched_at": "2026-12-22 06:54 JST",
   "status": "OK",
   "note": "fast_info.last_priceを優先取得（市場クローズ後はその日の終値）。sourceがfast_infoなら最新値、daily_historyならdata_date日の終値。change_pctは前営業日終値比。statusがOK以外はweb検索で補完。韓国KOSPI・ビットコインは任意項目（失敗しても全体は失敗にしない）。",
   "macro": [
@@ -61,9 +61,9 @@
     {
       "name": "WTI原油",
       "ticker": "CL=F",
-      "close": 81.79,
+      "close": 81.84,
       "prev_close": 81.37,
-      "change_pct": 0.52,
+      "change_pct": 0.58,
       "data_date": null,
       "source": "fast_info",
       "comment": "エネルギー・ナフサ・輸送コスト",
@@ -72,9 +72,9 @@
     {
       "name": "金(XAUUSD)",
       "ticker": "GC=F",
-      "close": 3636.5,
+      "close": 3633.7,
       "prev_close": 3685.1,
-      "change_pct": -1.32,
+      "change_pct": -1.39,
       "data_date": null,
       "source": "fast_info",
       "comment": "リスクオフ・インフレ指標",
@@ -83,7 +83,7 @@
     {
       "name": "ドル円",
       "ticker": "JPY=X",
-      "close": 161.68,
+      "close": 161.69,
       "prev_close": 161.78,
       "change_pct": -0.06,
       "data_date": null,
@@ -105,9 +105,9 @@
     {
       "name": "日経CME先物",
       "ticker": "NKD=F",
-      "close": 61670.0,
+      "close": 61635.0,
       "prev_close": 61835.0,
-      "change_pct": -0.27,
+      "change_pct": -0.32,
       "data_date": null,
       "source": "fast_info",
       "comment": "ドル建てCME先物。^N225終値との差分でGU/GD予測に使う",
@@ -138,9 +138,9 @@
     {
       "name": "ビットコイン",
       "ticker": "BTC-USD",
-      "close": 44775.0,
+      "close": 44848.59,
       "prev_close": 46403.84,
-      "change_pct": -3.51,
+      "change_pct": -3.35,
       "data_date": null,
       "source": "fast_info",
       "comment": "ドル建て。前日比はUTC0時（日本時間9時）基準。リスク選好の目安",
