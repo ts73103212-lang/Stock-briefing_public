@@ -1,28 +1,7 @@
 {
-  "fetched_at": "2026-12-23 12:23 JST",
+  "fetched_at": "2026-12-23 15:35 JST",
   "status": "OK",
   "note": "騰落率+15%以上・強気引け・高値引け(close/high≥0.97)の銘柄。stock_typeで寄らず/ザラ場を判別。ema5_above_ema25・close_above_ema25・change_1dはフィルタなし参考値。ルーティン側で3銘柄に絞ること。",
   "total_hits": 1,
-  "candidates": [
-    {
-      "ticker": "2586",
-      "close": 47.0,
-      "change": 23.68,
-      "high": 49.0,
-      "close_to_high": 0.959,
-      "volume": 6018900,
-      "vol_ratio": 5.4,
-      "stock_type": "ザラ場ストップ高（出来高急増）",
-      "turnover_mil": 282.9,
-      "market_cap_bil": 45.3,
-      "rsi": 65.2,
-      "vwap": 45.7,
-      "ema5": 40.9,
-      "ema25": 40.0,
-      "atr": 3.2,
-      "ema5_above_ema25": true,
-      "close_above_ema25": true,
-      "change_1d": null
-    }
-  ]
+  "candidates": []
 }
