@@ -89,6 +89,8 @@ def test_header_proposal_merged(tmp_path):
     assert "16:9" not in a1["header_proposal"]["prompt"]
     assert "3枚すべてにウェルシュ・コーギー" in a1["header_proposal"]["prompt"]
     assert "15%" not in a1["header_proposal"]["prompt"]
+    assert "パターン3は情景の水彩画（温かい色調）" in a1["header_proposal"]["prompt"]
+    assert "別々のテイスト" not in a1["header_proposal"]["prompt"]
     assert a1["header"]["callouts"] == ["−3,643円"]
     assert "header_proposal" not in day["articles"][1]
 
