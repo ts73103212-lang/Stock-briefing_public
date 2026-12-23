@@ -285,3 +285,12 @@ def test_briefing_docs_avoid_advice_words():
     t = _t("docs/briefing-charts.md")
     assert "════" not in t and "【注目理由】" in t
     assert "3/4で絶対的" not in _t("docs/nikkei-forecast/routine-snippet.md")  # ルールの文に「絶対的」を使わない
+
+
+def test_mailmag_orchestrator_must_spawn_subagents():
+    # 2026-12-22 の実行で、進行役が開始0分で「時間の都合」と判断し、担当を1体も起動せずに単独で送った
+    o = _t("docs/mailmag-team/orchestrator-prompt.md")
+    for s in ("必ず起動する", "時間を理由に省かない", "進行役が自分で読解・分析・執筆してはいけない",
+              "単独で作ってよいのは", "【単独作成】", "送信前の確認", "reading.md", "checks_", "review.md"):
+        assert s in o, s
+    assert "使えればそれを使い" not in o
