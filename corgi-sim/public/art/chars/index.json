@@ -167,6 +167,38 @@
    "w": 198,
    "h": 720,
    "char": "mirai"
+  },
+  {
+   "id": "daniele_closed",
+   "file": "daniele_closed.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "daniele"
+  },
+  {
+   "id": "daniele_normal",
+   "file": "daniele_normal.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "daniele"
+  },
+  {
+   "id": "daniele_sharp",
+   "file": "daniele_sharp.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "daniele"
+  },
+  {
+   "id": "daniele_stand34",
+   "file": "daniele_stand34.webp",
+   "kind": "full",
+   "w": 467,
+   "h": 720,
+   "char": "daniele"
   }
  ]
 }

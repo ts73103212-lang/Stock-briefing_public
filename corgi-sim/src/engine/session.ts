@@ -4,7 +4,7 @@ import { Coach, type CoachSay } from './coach';
 import { DaySim, type StepInfo } from './day';
 import { evaluate, type Score } from './evaluate';
 import { calmOnEntry, calmOnExit, calmOnLoosen, calmTotal, type CalmEvent } from './judge';
-import { Rival, type RivalId } from './rivals';
+import { REGULARS, Rival, type RivalId } from './rivals';
 import { sealOf } from './rng';
 import { probUp } from './tape';
 import type { DayConfig, News } from './types';
@@ -12,8 +12,10 @@ import type { DayConfig, News } from './types';
 export type Action =
   | { k: 'order'; o: OrderReq } | { k: 'close'; i: number; q?: number } | { k: 'stop'; i: number; p: number | null } | { k: 'target'; i: number; p: number | null } | { k: 'cancel'; id: number };
 export interface LoggedAction { t: number; a: Action }
-export type SessionMode = 'free' | 'daily' | 'stage' | 'replay';
-export interface SessionInit { cfg: DayConfig; mode: SessionMode; stageId?: string; leverage: number; coach: boolean; assisted?: boolean }
+export type SessionMode = 'free' | 'daily' | 'stage' | 'replay' | 'battle';
+/** バトルの1日。相手と、何日目かだけを持つ */
+export interface BattleDay { foe: RivalId; day: number; days: number }
+export interface SessionInit { cfg: DayConfig; mode: SessionMode; stageId?: string; leverage: number; coach: boolean; assisted?: boolean; battle?: BattleDay }
 /** 相場の作り方が変わる変更（乱数の使い方・係数・シナリオの分岐など）をしたら1つ増やす。中断データは再計算で復元するため、版が違うと別の展開になる */
 export const ENGINE = 1;
 export interface SavedSession { init: SessionInit; ticks: number; log: LoggedAction[]; at: number; v?: number }
@@ -31,7 +33,7 @@ export class Session {
   constructor(init: SessionInit) {
     this.init = init; this.sim = new DaySim(init.cfg); this.seal = sealOf(init.cfg.code);
     this.broker = new Broker(this.sim, init.cfg.capital, init.leverage, probUp); this.peak = init.cfg.capital;
-    this.rivals = (['mirai', 'daisuke', 'kuro'] as RivalId[]).map(id => new Rival(id, this.sim, init.cfg.capital));
+    this.rivals = (init.battle ? [init.battle.foe] : REGULARS).map(id => new Rival(id, this.sim, init.cfg.capital));
     this.coaches = this.sim.stocks.map(s => new Coach(s, (init.coach ? init.cfg.difficulty : 5) as Difficulty));
     for (const s of this.sim.stocks) for (const n of s.news) this.seen.add(n);
   }

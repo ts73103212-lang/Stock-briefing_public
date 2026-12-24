@@ -14,7 +14,7 @@ import { go, play, route, sheetOpen } from './nav';
 
 export interface Feed { m: number; who: CharId; mood: string; text: string; term?: string; hot?: boolean }
 const RIVAL_MOOD: Record<string, Record<string, string>> = { mirai: { buy: 'think', short: 'think', win: 'happy', lose: 'worry', stop: 'worry' }, daisuke: { buy: 'hype', short: 'cool', win: 'hype', lose: 'panic', stop: 'sorry' }, kuro: { buy: 'loupe', short: 'doubt', win: 'smile', lose: 'doubt' } };
-export const SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
+export const SPEEDS = [0.5, 1, 2, 4, 8] as const;
 export interface DraftOrder { side: Side; qty: number; limit: number | null; stop: number | null; rr: number; tag: ReasonTag | null; touched: boolean }
 
 /** 取引画面の進行役。時計を進め、起きた出来事をセリフ・音・演出に変える */

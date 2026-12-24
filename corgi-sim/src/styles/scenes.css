@@ -43,3 +43,9 @@
   .dress { display: grid; grid-template-columns: 40% 60%; grid-template-rows: auto auto minmax(0, 1fr) auto; } .dress .bar { grid-column: 1 / -1; } .dress .fit { grid-row: 2 / 5; height: auto; min-height: 0; } .try { padding: 8px 12px; margin-bottom: 6px; }
   .tabs { min-height: 46px; } .tabs button { flex-direction: row; gap: 6px; padding-block: 6px; }
 }
+
+/* ── 背の低いスマホのホーム（試作）: 吹き出しの下に先生の顔が必ず出るよう、上半身を大きく見せる ── */
+@media (max-height: 720px) and (max-width: 480px) and (orientation: portrait) {
+  .home .stagebox { overflow: hidden; } .home .bub { top: 0; } .home .bub .say { padding: 7px 14px; line-height: 1.5; }
+  .home .hero { top: 84px; bottom: auto; height: 330px; } .home .buddy { top: 100px; bottom: auto; height: 250px; right: 8px; }
+}

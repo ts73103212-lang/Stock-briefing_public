@@ -4,13 +4,22 @@ import { calmOnEntry, calmOnExit, type CalmEvent } from './judge';
 import { probUp } from './tape';
 import { CONT, LOT } from './tse';
 
-export type RivalId = 'mirai' | 'daisuke' | 'kuro';
+export type RivalId = 'mirai' | 'daisuke' | 'kuro' | 'frank' | 'daniele';
+/** ふだんの相場に同席する3人。フランク先生とダニエレは、バトルのときだけ売買する */
+export const REGULARS: RivalId[] = ['mirai', 'daisuke', 'kuro'];
 export interface RivalSay { m: number; who: RivalId; act: 'buy' | 'sell' | 'short' | 'cover' | 'win' | 'lose' | 'stop'; price: number }
 
-/** 同じ相場を、同じ情報だけで売買する3人。未来も脚本も見ていない */
+/** 強い2人の流儀。見込みの傾きと、入る・守る・伸ばすの基準だけが違う */
+interface Pro { up: number; stop: number; target: number; risk: number; max: number; flip: number; from: number; trail: number; ext: number }
+export const PRO: Record<'frank' | 'daniele', Pro> = {
+  frank: { up: 0.62, stop: 0.45, target: 1, risk: 1, max: 3, flip: 0.42, from: 14, trail: 0.55, ext: 0.6 },
+  daniele: { up: 0.62, stop: 0.42, target: 1.3, risk: 1.2, max: 4, flip: 0.42, from: 10, trail: 0.6, ext: 0.6 },
+};
+
+/** 同じ相場を、同じ情報だけで売買する仲間。未来も脚本も見ていない */
 export class Rival {
   readonly broker: Broker; says: RivalSay[] = []; calm: CalmEvent[] = []; private cool = 0; private n = 0;
-  constructor(readonly id: RivalId, readonly sim: DaySim, capital: number) { this.broker = new Broker(sim, capital, 1, probUp); }
+  constructor(readonly id: RivalId, readonly sim: DaySim, capital: number) { this.broker = new Broker(sim, capital, id === 'daisuke' || id === 'daniele' ? 2 : 1, probUp); }
 
   onTick() {
     this.broker.onTick();
@@ -32,13 +41,22 @@ export class Rival {
     this.sim.stocks.forEach((s, i) => {
       if (s.quoting || m < s.openAt + 1) return; const p = b.pos.get(i), f = s.features(), up = probUp(f);
       if (this.id === 'daisuke') {
+        // 大勝ちか、大負けか。勢いに全力で乗り、遠い損切りと遠い利確で1日を賭ける
         if (p) {
-          const mv = p.side * (s.u - s.toU(p.avg));
-          if (mv > 0.38) b.close(i); else if (mv < -1.5) { b.close(i); this.cool = m + 25; }
-          else if (mv < -0.5 && p.trade.entries.length < 3) { const q = b.maxQty(i, 1); if (q >= LOT) b.order({ stock: i, side: 1, qty: Math.min(q, p.qty), tag: 'none' }); }
-        } else if (m > this.cool && this.n < 9 && m < 300) {
-          const r5 = s.ret(5); const top = s.toU(s.last) > s.dayHigh - 0.06;
-          if ((r5 > 0.24 && f.rvol > 0.1 && top) || r5 > 0.5) { const q = Math.floor((b.maxQty(i, 1) * 0.62) / LOT) * LOT; if (q >= LOT) { b.order({ stock: i, side: 1, qty: q, tag: 'none' }); this.n++; this.cool = m + 12; } }
+          const mv = p.side * (s.u - s.toU(p.avg)); if (mv > 1.5) b.close(i); else if (mv < -1.15) { b.close(i); this.cool = m + 40; }
+          else if (mv < -0.45 && p.trade.entries.length < 2) { const q = b.maxQty(i, p.side); if (q >= LOT) b.order({ stock: i, side: p.side, qty: q, tag: 'none' }); }
+        } else if (m > this.cool && this.n < 2 && m < 240) {
+          const r5 = s.ret(5), side: Side = r5 > 0 ? 1 : -1, edge = side > 0 ? s.toU(s.last) > s.dayHigh - 0.08 : s.toU(s.last) < s.dayLow + 0.08, feel = (side > 0 ? up : 1 - up) > 0.53;
+          if (feel && ((Math.abs(r5) > 0.18 && edge) || Math.abs(r5) > 0.45 || (m > 50 && !this.n && edge))) { const q = Math.floor((b.maxQty(i, side) * (this.sim.stocks.length > 1 ? 0.5 : 0.8)) / LOT) * LOT; if (q >= LOT) { b.order({ stock: i, side, qty: q, tag: 'none' }); this.n++; this.cool = m + 20; } }
+        }
+      } else if (this.id === 'frank' || this.id === 'daniele') {
+        const K = PRO[this.id];
+        if (p) {
+          const mv = p.side * (s.u - s.toU(p.avg)), mine = p.side > 0 ? up : 1 - up, held = m - p.trade.entries[0]!.m;
+          if (m > 316 || (held > 10 && mine < K.flip)) b.close(i);
+          else if (mv > K.trail && p.stop !== null) { const st = s.px(s.u - p.side * K.trail), be = s.px(s.toU(p.avg) + p.side * 0.03), to = p.side > 0 ? Math.max(st, be) : Math.min(st, be); if (p.side * (to - p.stop) > 0) b.setStop(i, to); }
+        } else if (this.n < K.max && m >= K.from && m < 285 && m > this.cool) {
+          const side: Side = up > 0.5 ? 1 : -1; if (Math.max(up, 1 - up) > K.up && f.burst < K.ext) { this.enter(i, side, K.stop, K.target, K.risk, f.ext * side > 0.35 ? 'fade' : 'pullback'); this.cool = m + 22; }
         }
       } else if (this.id === 'kuro') {
         if (p) { const against = p.side > 0 ? up < 0.4 : up > 0.6; if (against && m - p.trade.entries[0]!.m > 12) b.close(i); else if (m > 312) b.close(i); }
