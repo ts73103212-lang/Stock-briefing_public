@@ -67,8 +67,28 @@
   .tags { display: flex; overflow-x: auto; scrollbar-width: none; margin-inline: -12px; padding-inline: 12px; } .tags button { flex: none; padding: 0 12px; min-height: 32px; font-size: 12.5px; }
   .riskbar.ok { display: none; } .order .btn.wide small { display: block; font: 500 12px/1.3 var(--gothic, sans-serif); opacity: .92; } .order .btn.wide { line-height: 1.25; }
 }
-@media (max-width: 480px) { .order .btn.wide { flex-direction: column; gap: 0; min-height: 52px; } .order .btn.wide small { white-space: nowrap; } .cbox { overflow: hidden; } }
+@media (max-width: 480px) { .order .btn.wide { flex-direction: column; gap: 0; min-height: 52px; } .order .btn.wide small { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 12px; } .cbox { overflow: hidden; } }
 @media (max-width: 350px) { .quote { gap: 5px; font-size: 11px; } .quote .last { font-size: 23px; } .ctool .seg.tiny button { padding: 0 3px; } .ctool .tb { width: 27px; } .order > .row:first-child { gap: 6px; } .order > .row:first-child h2 { white-space: nowrap; font-size: 15px; } .order > .row:first-child .seg button { padding-inline: 9px; min-width: 0; } .order .pxin { display: none; } }
 .hold .pq { white-space: nowrap; } .hold .pq span { margin-left: .7em; } .tonow { position: absolute; right: 70px; bottom: 26px; z-index: 5; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px 0 14px; border-radius: 99px; font-size: 13px; font-weight: 700; color: var(--gold-hi); background: #1b3363f2; border: 1px solid var(--gold-line); }
 @media (max-width: 480px), (min-width: 620px) and (max-height: 520px) { .hold.own .btn.small { flex-direction: column; gap: 0; min-width: 46px; padding: 3px 5px; font-size: 12px; line-height: 1.2; } .hold.own { gap: 6px; } }
 @media (max-width: 370px) { .hold.own .pq { white-space: normal; } .hold.own .pq span { margin-left: 0; display: block; } }
+
+.order .btn.wide small i { font-style: normal; white-space: nowrap; } .sideboard { max-height: calc(100% - 12px); overflow: hidden; } @media (max-height: 640px) { .sideboard .tape { display: none; } } .of .lb { white-space: nowrap; }
+@media (max-width: 350px) { .order .btn.wide { padding-inline: 4px; } .order .btn.wide small { font-size: 11.5px; column-gap: 8px; } .tbar b { font-size: 13px; } .tbar .cd { display: none; } .ctool .seg.tiny button { min-height: 34px; } }
+/* スマホの横向きの注文票: 値段は見出しに、損益はボタンに入れ、スクロールせずに発注できる高さにする */
+@media (min-width: 620px) and (max-height: 520px) {
+  .desk .tr { width: clamp(336px, 42vw, 360px); } .desk .tr:has(.order) .strip { display: none; }
+  .desk .order { gap: 5px; padding: 6px 8px; } .desk .order .of { gap: 6px; min-height: 34px; } .desk .order .of.mk, .desk .order .riskbar.ok { display: none; } .desk .order .of .lb { width: 38px; font-size: 12.5px; } .desk .order .step button:not(.val) { width: 32px; height: 34px; } .desk .order .step .val { height: 34px; font-size: 16px; } .desk .order .minis { gap: 3px; } .desk .order .minis button { min-width: 0; min-height: 34px; padding: 0 8px; } .desk .order .minis.grow button { padding: 0 1px; } .desk .order .tgv { min-width: 52px; padding: 0 2px; }
+  .desk .order > .row:first-child > div { width: 122px !important; }  .desk .order > .row:first-child h2 { font-size: 15px; white-space: nowrap; } .desk .order > .row:first-child .ibtn { height: 34px; } .desk .order > .row:first-child .seg button { min-height: 30px; } .desk .order .pxin { font: 600 17px/1 var(--num); }
+  .desk .order .tags { display: flex; overflow-x: auto; scrollbar-width: none; } .desk .order .tags button { flex: none; padding: 0 11px; min-height: 31px; font-size: 12.5px; }
+  .desk .order .btn.wide { flex: none; flex-direction: column; gap: 0; min-height: 46px; padding: 3px 6px; line-height: 1.25; } .desk .order .btn.wide small { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 10px; font: 500 11.5px/1.3 var(--gothic); opacity: .92; }
+  .desk .ctl { grid-template-columns: minmax(0, 1fr) 236px; } .desk .trio { gap: 8px; } .desk .trio .btn { padding-inline: 4px; font-size: 15px; }
+}
+@media (min-width: 620px) and (max-width: 760px) and (max-height: 520px) {
+  .desk .ctl { grid-template-columns: 1fr; gap: 5px; } .desk .speeds button { min-height: 30px; } .desk .trio .btn { min-height: 40px; } .desk .pp { width: 42px; height: 42px; }
+}
+@media (min-width: 620px) and (max-width: 840px) and (max-height: 520px) {
+  .desk .quote { position: relative; gap: 7px; font-size: 12px; } .desk .quote .chip.bad { position: absolute; left: 8px; top: 40px; z-index: 4; pointer-events: none; background: #5a1f1fee; }
+  .desk .ctool { padding: 0 4px 0 0; justify-content: flex-end; gap: 0; pointer-events: none; position: relative; } .desk .ctool > * { pointer-events: auto; } .desk .ctool > .grow { pointer-events: none; order: -1; } .desk .ctool .seg.tiny button { padding: 0 5px; font-size: 12px; } .desk .ctool .tb { width: 31px; height: 33px; }
+}
+@media (min-width: 620px) and (max-height: 370px) { .desk .order { gap: 4px; padding-block: 5px; } .desk .order .of { min-height: 32px; } .desk .order .step button:not(.val), .desk .order .step .val { height: 31px; } .desk .order .minis button { min-height: 32px; } .desk .order .tgv { min-height: 32px; } .desk .order .tags button { min-height: 30px; } .desk .order .btn.wide { min-height: 44px; } }
