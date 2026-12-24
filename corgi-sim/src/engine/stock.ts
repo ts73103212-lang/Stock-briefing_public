@@ -21,7 +21,7 @@ export class StockSim {
   beats: Beat[] = []; decisions: Decision[] = [];
   flowLog: Record<Actor, number[]> = { inst: [], momo: [], contra: [], shorts: [], profit: [], herd: [], market: [] };
   tape: Print[] = []; walls: { price: number; size: number; until: number; fake: boolean }[] = [];
-  minute = -1; quoting = false; openAt = 0; closed = false;
+  idx = 0; minute = -1; quoting = false; openAt = 0; closed = false;
   w: Weights; shortInterest: number;
   /** 脚本が1分ごとに書き込む力 */
   script = zero(); volTarget = 1; private vol = 1;
@@ -51,6 +51,8 @@ export class StockSim {
   px(u: number) { return roundTick(this.spec.prevClose * Math.exp(u * this.spec.sigma), this.spec.large); }
   toU(p: number) { return Math.log(p / this.spec.prevClose) / this.spec.sigma; }
   get tickYen() { return tickSize(this.last, this.spec.large); }
+  /** 寄り付き前の気配（前日比%）。実際の寄り値とは少しずれる */
+  get setupGapPct() { return Math.round(this.spec.setup.gap * this.spec.sigma * 1000) / 10; }
   /** n分前からの動き */
   ret(n: number) { const h = this.uHist; return h.length ? this.u - h[Math.max(0, h.length - 1 - n)]! : 0; }
   get dayHigh() { return this.toU(Math.max(...this.bars.h.slice(this.openAt))); }

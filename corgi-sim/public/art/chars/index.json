@@ -1,0 +1,172 @@
+{
+ "chars": [
+  {
+   "id": "daisuke_cool",
+   "file": "daisuke_cool.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "daisuke"
+  },
+  {
+   "id": "daisuke_hype",
+   "file": "daisuke_hype.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "daisuke"
+  },
+  {
+   "id": "daisuke_normal",
+   "file": "daisuke_normal.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "daisuke"
+  },
+  {
+   "id": "daisuke_panic",
+   "file": "daisuke_panic.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "daisuke"
+  },
+  {
+   "id": "daisuke_rush",
+   "file": "daisuke_rush.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "daisuke"
+  },
+  {
+   "id": "daisuke_sorry",
+   "file": "daisuke_sorry.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "daisuke"
+  },
+  {
+   "id": "daisuke_stand",
+   "file": "daisuke_stand.webp",
+   "kind": "full",
+   "w": 317,
+   "h": 720,
+   "char": "daisuke"
+  },
+  {
+   "id": "daisuke_stand34",
+   "file": "daisuke_stand34.webp",
+   "kind": "full",
+   "w": 284,
+   "h": 720,
+   "char": "daisuke"
+  },
+  {
+   "id": "kuro_doubt",
+   "file": "kuro_doubt.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "kuro"
+  },
+  {
+   "id": "kuro_loupe",
+   "file": "kuro_loupe.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "kuro"
+  },
+  {
+   "id": "kuro_normal",
+   "file": "kuro_normal.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "kuro"
+  },
+  {
+   "id": "kuro_smile",
+   "file": "kuro_smile.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "kuro"
+  },
+  {
+   "id": "kuro_stand",
+   "file": "kuro_stand.webp",
+   "kind": "full",
+   "w": 430,
+   "h": 720,
+   "char": "kuro"
+  },
+  {
+   "id": "kuro_stand34",
+   "file": "kuro_stand34.webp",
+   "kind": "full",
+   "w": 409,
+   "h": 720,
+   "char": "kuro"
+  },
+  {
+   "id": "mirai_happy",
+   "file": "mirai_happy.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "mirai"
+  },
+  {
+   "id": "mirai_normal",
+   "file": "mirai_normal.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "mirai"
+  },
+  {
+   "id": "mirai_surprise",
+   "file": "mirai_surprise.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "mirai"
+  },
+  {
+   "id": "mirai_think",
+   "file": "mirai_think.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "mirai"
+  },
+  {
+   "id": "mirai_worry",
+   "file": "mirai_worry.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "mirai"
+  },
+  {
+   "id": "mirai_stand",
+   "file": "mirai_stand.webp",
+   "kind": "full",
+   "w": 198,
+   "h": 720,
+   "char": "mirai"
+  },
+  {
+   "id": "mirai_stand34",
+   "file": "mirai_stand34.webp",
+   "kind": "full",
+   "w": 198,
+   "h": 720,
+   "char": "mirai"
+  }
+ ]
+}

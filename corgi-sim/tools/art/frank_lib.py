@@ -33,13 +33,18 @@ def matte_white(rgb, shadow_y=None, seeds=()):
     free = mn > 236
     if shadow_y is not None:                          # 足もとの影も背景扱い
         yy = np.arange(H)[:, None]
-        floor = (yy > shadow_y) & (mn > 150) & (mx - mn < 40)
+        floor = (yy > shadow_y) & (mn > 165) & (mx - mn < 52)
         free |= floor
     free = free.astype(np.uint8)
     n, lab = cv2.connectedComponents(free, connectivity=4)
     edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
     ids = set(edge[edge > 0].tolist()) | {int(lab[int(y * 4), int(x * 4)]) for x, y in seeds}
     bg = np.isin(lab, [i for i in ids if i > 0])
+    # 毛先の谷など、少し黄ばんだ細い白にも背景を広げる（輪郭線で止まる）
+    soft = ((mn > 222) & (mx - mn < 34)).astype(np.uint8); g = bg.astype(np.uint8)
+    for _ in range(18):
+        g = cv2.dilate(g, np.ones((3, 3), np.uint8)) & (soft | g)
+    bg = g > 0
     L = rgb.mean(2)
     # 輪郭線の外側の「にじみ帯」だけをたどる
     ramp = ((L > 78) & (mx - mn < 60)).astype(np.uint8)
@@ -111,7 +116,11 @@ class Paint:
         s.c.drawPath(aspath(path), p); return s
     def taper(s, pts, col, w0, w1=None, a=1., tip=.0):
         """筆圧つきの線。pts=[(x,y,w倍率)...] または [(x,y)...]"""
-        s.c.drawPath(taper_path(pts, w0, w1, tip), skia.Paint(AntiAlias=True, Color4f=rgba(col, a))); return s
+        path, caps = taper_path(pts, w0, w1, tip); pt = skia.Paint(AntiAlias=True, Color4f=rgba(col, a))
+        if a < 1: s.c.drawPath(path, pt); return s
+        s.c.drawPath(path, pt)
+        for (x, y), r in caps: s.c.drawCircle(x, y, r, pt)
+        return s
     def np(s):
         a = np.asarray(s.surf.makeImageSnapshot().toarray(colorType=skia.kRGBA_F32_ColorType)) if False else None
         info = skia.ImageInfo.Make(CW * SS, CH * SS, skia.kRGBA_F32_ColorType, skia.kPremul_AlphaType)
@@ -161,9 +170,8 @@ def taper_path(pts, w0, w1=None, tip=.0):
     nrm = np.stack([-d[:, 1], d[:, 0]], 1) * (w / 2)[:, None]
     poly = np.vstack([P + nrm, (P - nrm)[::-1]])
     path = aspath(poly)
-    path.addCircle(*P[0], w[0] / 2); path.addCircle(*P[-1], w[-1] / 2)
     path.setFillType(skia.PathFillType.kWinding)
-    return path
+    return path, [((float(P[0][0]), float(P[0][1])), float(w[0] / 2)), ((float(P[-1][0]), float(P[-1][1])), float(w[-1] / 2))]
 
 
 def over(dst, src):
@@ -174,6 +182,16 @@ def mask(path, xf, blur=0.):
     p = Paint(xf); p.fill(path, (255, 255, 255)); m = p.np()[..., 3]
     if blur: m = cv2.GaussianBlur(m, (0, 0), blur)
     return m
+
+
+def clean_soles(m, y0, y1, x1):
+    """足裏の主線より下に残った床の影を消す。列ごとに下から見て、暗い主線に当たるまでを透明にする"""
+    r = m[y0:y1, :x1]; a = r[..., 3]
+    dark = (a > .6) & (r[..., :3].max(-1) < 105 / 255 * a)
+    k = np.ones((9, 1), np.uint8)                       # 9px 以上つづく暗部だけを主線とみなす（影のかけらの縁を除く）
+    line = cv2.morphologyEx(dark.astype(np.uint8), cv2.MORPH_OPEN, k) > 0
+    below = np.cumsum(line[::-1], 0)[::-1] == 0
+    r[below] = 0
 
 
 def save_webp(img, path, box=None, size=None, q=88):

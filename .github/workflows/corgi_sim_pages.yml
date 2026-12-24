@@ -1,0 +1,72 @@
+name: Corgi Sim (test & deploy)
+
+# コーギー先生の株取引シミュレーターを検査し、GitHub Pages で公開する。
+# 公開するのは corgi-sim/dist だけ（リポジトリ内の取得データや保有銘柄のJSONは含めない）。
+# Pages が有効になっていない間は、検査だけして公開は飛ばす。
+# 有効化: Settings → Pages → Build and deployment → Source を「GitHub Actions」にする。
+on:
+  push:
+    branches: [main]
+    paths: ['corgi-sim/**', '.github/workflows/corgi_sim_pages.yml']
+  schedule:
+    - cron: '22 7 * * 1-5'   # 平日 16:22 JST 大引けデータの取得後に、地合いだけ更新
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: corgi-sim-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      pages: ${{ steps.pages.outputs.on }}
+    defaults:
+      run:
+        working-directory: corgi-sim
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 120   # 直近1週間の市況を履歴から読むため
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: corgi-sim/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: 地合いデータを作る（失敗してもゲームは内部生成で動く）
+        run: npx vite-node tools/build-market-env.ts || true
+      - run: npm run build
+      - name: Pages が有効か調べる
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" --silent 2>/dev/null; then echo "on=true" >> "$GITHUB_OUTPUT"
+          else echo "on=false" >> "$GITHUB_OUTPUT"; echo "::notice::GitHub Pages が未設定のため、公開は飛ばしました"; fi
+      - if: steps.pages.outputs.on == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: corgi-sim/dist
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.pages == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

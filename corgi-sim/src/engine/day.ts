@@ -42,7 +42,7 @@ export class DaySim {
     this.market = new MarketSim(r.fork('market'), cfg.env, tilt, !!cfg.lesson, specs.map(s => s.company.sector));
     specs.forEach((spec, i) => {
       if (cfg.difficulty === 5) spec.setup.weights = { ...spec.setup.weights, noise: (spec.setup.weights?.noise ?? 1) * 1.12 };
-      const st = new StockSim(spec, r.fork('sim' + i)); st.attach(this.market); const dir = new Director(st, this.market, r.fork('dir' + i), cfg.difficulty);
+      const st = new StockSim(spec, r.fork('sim' + i)); st.idx = i; st.attach(this.market); const dir = new Director(st, this.market, r.fork('dir' + i), cfg.difficulty);
       this.stocks.push(st); this.directors.push(dir);
       this.scripts.push([SCENARIOS[spec.pattern].run(dir), ...pickOverlays(dir, cfg.difficulty, !!cfg.lesson).map(o => o(dir))]);
     });

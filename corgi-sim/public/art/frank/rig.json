@@ -1,0 +1,107 @@
+{
+ "canvas": [
+  800,
+  1000
+ ],
+ "hatOrigin": [
+  416.5,
+  182.2
+ ],
+ "faceOrigin": [
+  429.9,
+  281.2
+ ],
+ "neckPivot": [
+  404,
+  440
+ ],
+ "hand": [
+  579,
+  470
+ ],
+ "heads": {
+  "laugh": {
+   "hat": {
+    "x": 0,
+    "y": 0,
+    "rot": 0,
+    "scale": 1
+   },
+   "face": {
+    "x": 0,
+    "y": 0,
+    "rot": 0,
+    "scale": 1
+   },
+   "tuck": "head_laugh_tuck.webp"
+  },
+  "smile": {
+   "hat": {
+    "x": -23.3,
+    "y": 24.9,
+    "rot": -2.98,
+    "scale": 0.91,
+    "sx": 0.986
+   },
+   "face": {
+    "x": -13.7,
+    "y": 17.1,
+    "rot": -2.77,
+    "scale": 0.95,
+    "sx": 0.996
+   },
+   "tuck": "head_smile_tuck.webp"
+  },
+  "teach": {
+   "hat": {
+    "x": -28.8,
+    "y": 23.7,
+    "rot": -5.86,
+    "scale": 0.88,
+    "sx": 0.896
+   },
+   "face": {
+    "x": 19.9,
+    "y": 10.1,
+    "rot": -4.31,
+    "scale": 0.97,
+    "sx": 0.836
+   },
+   "tuck": "head_teach_tuck.webp"
+  },
+  "worry": {
+   "hat": {
+    "x": -37.3,
+    "y": 25.3,
+    "rot": -9.98,
+    "scale": 1.0,
+    "sx": 1.008
+   },
+   "face": {
+    "x": 13.6,
+    "y": 11.9,
+    "rot": -2.94,
+    "scale": 0.97,
+    "sx": 0.8
+   },
+   "tuck": "head_worry.webp"
+  },
+  "wonder": {
+   "hat": {
+    "x": -20.5,
+    "y": -9.5,
+    "rot": -3.05,
+    "scale": 1.0,
+    "sx": 0.913
+   },
+   "face": {
+    "x": 27.6,
+    "y": -22.9,
+    "rot": -2.64,
+    "scale": 1.0,
+    "sx": 0.733
+   },
+   "tuck": "head_wonder_tuck.webp"
+  }
+ }
+}

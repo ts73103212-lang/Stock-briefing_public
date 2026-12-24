@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "asOf": "2026-12-24",
+ "trend": 0,
+ "vol": 1,
+ "label": "中立",
+ "sectors": {
+  "energy": 1,
+  "trading": 1,
+  "realestate": 1,
+  "food": 1,
+  "game": 1,
+  "machinery": 1,
+  "shipping": 1,
+  "bank": 1,
+  "tech": -2,
+  "semi": -2
+ },
+ "notes": [
+  "この1週間の日本株は、ほぼ横ばい",
+  "米国ではエネルギーが強く、半導体が弱め",
+  "投資家の不安は平常の範囲"
+ ]
+}
