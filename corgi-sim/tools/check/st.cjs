@@ -1,0 +1,7 @@
+const { open, base } = require('./lib.cjs'); const [,, W, H, tag, port] = process.argv;
+(async () => { const x = await open(+W, +H, tag, { url: `http://localhost:${port || 5201}/`, save: base({ exp: 'some', settings: { ...base().settings, speed: 1 } }) }), { p, w, shot } = x; p.setDefaultTimeout(8000);
+  const adv = n => p.evaluate(async n => { const u = performance.getEntriesByType('resource').find(e => e.name.includes('/src/ui/nav.ts')).name, m = await import(u), s = m.play.s; for (let i = 0; i < 6 * n; i++) s.tick(); }, n);
+  const hgt = () => p.evaluate(() => Math.round(document.querySelector('.cbox').getBoundingClientRect().height));
+  await p.click('.titlepg'); await w(700); await p.click('.tabs button:nth-child(2)'); await w(300); await p.click('text=この銘柄で取引する >> nth=0'); await w(300); await p.click('text=取引を始める'); await w(2400); await adv(40); await w(300);
+  await p.click('.trio .buy'); await w(450); await p.click('.minis >> text=近'); await w(200); const a = await hgt(); await shot('1'); await p.click('.order .btn.wide'); await w(500); await p.click('.pp'); await w(400);
+  const add = await p.$('.trio .buy'); await add.click(); await w(450); await p.click('.order .minis >> text=近').catch(() => {}); await p.click('.order .seg >> text=指値'); await w(300); await shot('2'); await p.click('.order .btn.wide').catch(() => {}); await w(500); const b = await hgt(); await shot('3'); console.log(tag, 'チャート高さ 注文中', a, '保有中', b); await x.end(); })().catch(e => { console.error('NG', e.message.slice(0, 200)); process.exit(1); });

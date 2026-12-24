@@ -1,0 +1,10 @@
+// 記録・設定・着せ替え・お知らせ・感想
+const { run, rich } = require('./kit.cjs');
+run(async x => { const { p, w, chk, go } = x;
+  await p.click('.titlepg'); await w(500);
+  await go({ n: 'records' }); await chk('rec1'); for (const [i, n] of [[2, 'pat'], [3, 'log'], [4, 'cal']]) { await p.click(`.seg button:nth-child(${i})`); await w(300); await chk('rec_' + n); if (n === 'log') { await p.click('.jr'); await w(350); await chk('rec_logp'); await p.keyboard.press('Escape'); await w(200); } }
+  await go({ n: 'settings' }); await chk('set1'); await p.evaluate(() => document.querySelector('.scroll').scrollTo(0, 700)); await w(150); await x.shot('set2'); await p.click('text=控えを取る'); await w(350); await chk('set_out'); await p.keyboard.press('Escape'); await w(200); await p.click('.btn:has-text("復元する")'); await w(350); await chk('set_in'); await p.keyboard.press('Escape'); await w(200); await p.click('text=記録をすべて消す'); await w(350); await chk('set_wipe'); await p.keyboard.press('Escape'); await w(200); await p.click('text=感想を書く'); await w(350); await chk('fb'); await p.keyboard.press('Escape'); await w(200);
+  await go({ n: 'dress' }); await chk('dress'); await p.click('.itm:not(.no):has(.gold) >> nth=0').catch(() => {}); await w(350); await chk('dress_try'); if (await p.locator('.try .btn:not([disabled])').count()) { await p.click('.try .btn'); await w(350); await chk('dress_buy'); await p.keyboard.press('Escape'); await w(200); } for (const i of [4, 5, 6]) { await p.click(`.slots button:nth-child(${i})`); await w(300); await chk('dress_s' + i); }
+  // お知らせ
+  await go({ n: 'home' }); await p.evaluate(() => st.notify({ t: 'level', from: 6, to: 12 })); await w(500); await chk('t_level'); await p.click('.sheet .btn'); await w(250); await p.evaluate(() => st.notify({ t: 'feature', f: 'indicators' })); await w(400); await chk('t_feat'); await p.click('.sheet .btn'); await w(250); await p.evaluate(() => st.notify({ t: 'info', text: 'おかえりなさい！ 来訪ボーナス 骨コイン+120' })); await w(500); await chk('t_info');
+}, 'c2', process.argv[2].split(''), { save: rich() });

@@ -2,4 +2,5 @@ node_modules/
 dist/
 *.log
 dist-embed/
-tools/check/shots/
+tools/check/**/shots/
+tools/check/**/out/
