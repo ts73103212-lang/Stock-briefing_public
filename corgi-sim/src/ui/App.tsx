@@ -2,7 +2,8 @@ import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { FEATURE_NAME, notify, save, toasts, visit, type Toast } from '../game/store';
 import { titleForLevel } from '../content/titles';
-import { Btn, Guilloche, Icon, Pic, Sheet, TermSheet } from './components/ui';
+import { Btn, Confirm, Guilloche, Icon, Pic, Sheet, TermSheet } from './components/ui';
+import { askStart } from './game';
 import { Rig } from './components/Frank';
 import { mountFx, confetti } from './lib/fx';
 import { sfx } from './lib/audio';
@@ -41,5 +42,5 @@ export function App() {
   const page = r.n === 'title' ? <Title /> : r.n === 'onboard' ? <Onboard /> : r.n === 'home' ? <Home /> : r.n === 'market' ? <Market /> : r.n === 'learn' ? <Learn /> : r.n === 'dress' ? <Dress /> : r.n === 'records' ? <Records /> : r.n === 'settings' ? <Settings /> : r.n === 'academy' ? <Academy chapter={r.chapter} key={r.chapter} /> : r.n === 'dojo' ? <Dojo /> : r.n === 'book' ? <Book open={r.open} /> : r.n === 'terms' ? <Terms /> : r.n === 'proverbs' ? <Proverbs /> : r.n === 'achievements' ? <Achievements /> : r.n === 'story' ? <Story key={r.title} title={r.title} lines={r.lines} room={r.room} then={r.then} /> : r.n === 'trade' ? <Trade /> : <Result />;
   const newItem = false, mis = save.value.missions; const dots: Partial<Record<Tab, boolean>> = { home: !!mis.ids.length && mis.claimed.length < mis.ids.length && !save.value.records.length, dress: newItem };
   return <>{page}{tab && <nav class="tabs" aria-label="メニュー">{TABS.map(t => <button type="button" key={t.n} aria-current={r.n === t.n ? 'page' : undefined} onClick={() => { if (r.n !== t.n) { sfx('tab'); go({ n: t.n }); } }}><Icon n={t.i} />{t.t}{dots[t.n] && <i class="dot" />}</button>)}</nav>}
-    <Toasts />{term.value && <div style={{ position: 'fixed', inset: 0, zIndex: 70 }}><TermSheet /></div>}{updateReady.value && tab && <button type="button" class="toast" onClick={() => updateReady.value?.()}><Icon n="download" cls="gold" /><span class="grow"><b style={{ display: 'block' }}>新しい版があります</b><span class="xs t2">押すと更新します。記録はそのままです。</span></span></button>}<canvas class="fx" ref={mountFx} aria-hidden="true" /></>;
+    <Toasts />{askStart.value && <Confirm a={{ title: '中断中の相場があります', text: '新しく始めると、中断した相場は消えます。', ok: '新しく始める', cancel: '戻る', on: askStart.value }} close={() => (askStart.value = null)} />}{term.value && <div style={{ position: 'fixed', inset: 0, zIndex: 70 }}><TermSheet /></div>}{updateReady.value && tab && <button type="button" class="toast" onClick={() => updateReady.value?.()}><Icon n="download" cls="gold" /><span class="grow"><b style={{ display: 'block' }}>新しい版があります</b><span class="xs t2">押すと更新します。記録はそのままです。</span></span></button>}<canvas class="fx" ref={mountFx} aria-hidden="true" /></>;
 }

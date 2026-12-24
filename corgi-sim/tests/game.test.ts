@@ -9,7 +9,7 @@ import { Session, type SessionInit } from '../src/engine/session';
 import { ANSWERS, drillScore, makeDrill } from '../src/game/drill';
 import { itemState } from '../src/game/entitlements';
 import { exportCode, freshSave, importCode, migrate, START_ACCOUNT } from '../src/game/save';
-import { buy, dailyInit, finishSession, freeInit, level, nextStage, onboard, progress, replaceSave, rescue, save, setting, stageInit, stageOpen, today, toasts, update, visit, weakPatterns } from '../src/game/store';
+import { beginSession, buy, codeInit, dailyInit, dailyOpen, judgeGoal, recordInit, finishSession, freeInit, level, nextStage, onboard, progress, replaceSave, rescue, save, setting, stageInit, stageOpen, today, toasts, update, visit, weakPatterns } from '../src/game/store';
 
 const fresh = () => { replaceSave(freshSave()); toasts.value = []; };
 beforeEach(fresh);
@@ -73,5 +73,35 @@ describe('市況データ', () => {
   it('正しい形だけを受け取り、古い・壊れたデータは使わない', () => {
     const ok = { asOf: '2030-01-09', trend: 1, vol: 2, sectors: { semi: 2, bank: -9, 謎: 1 }, notes: ['a', 3, 'b'] }; const e = parseEnv(ok, now)!; expect(e.trend).toBe(1); expect(e.sectors).toEqual({ semi: 2, bank: -2 }); expect(e.notes).toEqual(['a', 'b']);
     for (const bad of [null, 'x', {}, { ...ok, asOf: '2029-12-01' }, { ...ok, asOf: '2030-03-01' }, { ...ok, trend: 'up' }, { ...ok, vol: NaN }]) expect(parseEnv(bad, now)).toBeNull();
+  });
+});
+
+describe('点検で見つかった不具合の再発防止', () => {
+  it('同じ取引を二度清算しても、報酬・記録・口座は1回分だけ', () => {
+    onboard('pro'); const x = playBot2('churn', freeInit('TW-1', 3, 1)), a = finishSession(x), k = () => { const s = save.value; return [s.xp, s.bones, s.account, s.records.length, s.stats.sessions]; }, was = k();
+    expect(finishSession(x)).toBe(a); expect(k()).toEqual(was);
+  });
+  it('終わった一日は、保存した操作から同じ成績で開き直せる', () => {
+    onboard('pro'); const x = playBot2('textbook', freeInit('RE-1', 3, 3)); finishSession(x); const L = JSON.parse(JSON.stringify(save.value.last!)) as NonNullable<typeof save.value.last>, y = Session.resume(L.s);
+    expect(y.sim.closed).toBe(true); expect(y.result().judgement).toBe(x.result().judgement); expect(y.broker.realized).toBe(x.broker.realized); expect(y.rivalScores().map(r => r.pnlPct)).toEqual(x.rivalScores().map(r => r.pnlPct));
+    beginSession(freeInit('RE-2', 3, 1)); expect(save.value.last).toBeNull();
+  });
+  it('今日の相場は、始めた時点で本番を使ったことになる', () => {
+    onboard('some'); const a = dailyInit(2); expect(a.assisted).toBe(false); beginSession(a); expect(dailyOpen()).toBe(false); expect(dailyInit(2).assisted).toBe(true); finishSession(playBot2('watcher', a)); expect(save.value.daily.date).toBe(today());
+  });
+  it('前の日に始めた「今日の相場」を翌日に終えても、今日の分は残る', () => {
+    onboard('some'); const a = dailyInit(2); a.cfg = { ...a.cfg, code: 'DAY-2020-01-06' }; finishSession(playBot2('watcher', a)); expect(dailyOpen()).toBe(true); expect(save.value.daily.days).toContain('2020-01-06');
+  });
+  it('授業は始めるたびに別の一日になり、下見ができない', () => { onboard('new'); const a = stageInit(STAGES[0]!); beginSession(a); expect(stageInit(STAGES[0]!).cfg.code).not.toBe(a.cfg.code); });
+  it('3銘柄の日の損益は、型ごとに分けて数える（合計が一日の損益に合う）', () => {
+    onboard('pro'); const x = playBot2('churn', freeInit('MU-1', 3, 3)); finishSession(x); const P = Object.values(save.value.patterns), sum = P.reduce((a, p) => a + p!.pnl, 0); expect(P.length).toBe(3); expect(Math.round(sum)).toBe(Math.round(x.broker.realized));
+    for (const p of P) if (p!.n) expect(p!.sumJ / p!.n).toBeLessThanOrEqual(100);
+  });
+  it('日誌の一日は、そのまま同じ値動きで作り直せる', () => {
+    onboard('pro'); const x = playBot2('watcher', freeInit('SAMEDAY', 4, 3)); finishSession(x); const y = playBot2('watcher', recordInit(save.value.records[0]!)!); expect(y.sim.stocks.map(s => s.bars.c)).toEqual(x.sim.stocks.map(s => s.bars.c));
+    expect(codeInit('SAMEDAY', 1, 1)!.cfg.difficulty).toBe(4); expect(codeInit('DAY-2020-01-06', 1, 1)).toBeNull(); expect(codeInit('ST1-1-ABCD', 1, 1)).toBeNull(); expect(codeInit('フランク', 1, 1)!.assisted).toBe(true);
+  });
+  it('売買しなかった日に「飛び乗りをしない」は数えず、「待つ」は数える', () => {
+    onboard('some'); const x = playBot2('watcher', stageInit(STAGES[4]!)); expect(judgeGoal({ id: 'no_chase', text: '' }, x)).toBe(false); expect(judgeGoal({ id: 'wait', minutes: 15, text: '' }, x)).toBe(true);
   });
 });

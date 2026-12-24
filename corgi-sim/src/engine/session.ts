@@ -14,7 +14,9 @@ export type Action =
 export interface LoggedAction { t: number; a: Action }
 export type SessionMode = 'free' | 'daily' | 'stage' | 'replay';
 export interface SessionInit { cfg: DayConfig; mode: SessionMode; stageId?: string; leverage: number; coach: boolean; assisted?: boolean }
-export interface SavedSession { init: SessionInit; ticks: number; log: LoggedAction[]; at: number }
+/** 相場の作り方が変わる変更（乱数の使い方・係数・シナリオの分岐など）をしたら1つ増やす。中断データは再計算で復元するため、版が違うと別の展開になる */
+export const ENGINE = 1;
+export interface SavedSession { init: SessionInit; ticks: number; log: LoggedAction[]; at: number; v?: number }
 
 export type SessionEvent =
   | { type: 'broker'; e: BrokerEvent } | { type: 'calm'; e: CalmEvent } | { type: 'coach'; say: CoachSay; stock: number } | { type: 'news'; n: News; stock: number }
@@ -67,7 +69,7 @@ export class Session {
   result(): Score { return (this.score ??= evaluate(this.broker, this.calm, this.sim.stocks, this.maxDd)); }
   rivalScores() { return this.rivals.map(r => ({ id: r.id, score: evaluate(r.broker, r.calm, this.sim.stocks, 0), pnlPct: (r.broker.realized / r.broker.capital) * 100, trades: r.broker.trades.length })); }
 
-  save(): SavedSession { return { init: this.init, ticks: this.ticks, log: this.log, at: Date.now() }; }
+  save(): SavedSession { return { init: this.init, ticks: this.ticks, log: this.log, at: Date.now(), v: ENGINE }; }
   /** 途中から再開。同じ相場コードなので、記録した操作をなぞるだけで完全に元に戻る */
   static resume(s: SavedSession): Session {
     const x = new Session(s.init); let k = 0; const play = () => { while (k < s.log.length && s.log[k]!.t <= x.ticks) x.act(s.log[k++]!.a); };

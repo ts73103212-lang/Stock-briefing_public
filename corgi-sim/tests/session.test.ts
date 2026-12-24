@@ -6,7 +6,7 @@ import { PATTERN_POOL } from '../src/engine/day';
 import { buildDebrief, flowReveal } from '../src/engine/debrief';
 import { internalEnv } from '../src/engine/env';
 import { runParallel } from '../src/engine/parallel';
-import { Session, type SessionInit } from '../src/engine/session';
+import { ENGINE, Session, type SessionInit } from '../src/engine/session';
 import { levelOf, sessionReward, xpForLevel } from '../src/game/economy';
 
 const init = (code: string, p: PatternId, d: Difficulty = 2): SessionInit => ({ cfg: { code, difficulty: d, patterns: [p], env: internalEnv(code), capital: 3_000_000 }, mode: 'free', leverage: 1, coach: true });
@@ -51,4 +51,21 @@ describe('解説', () => {
 
 describe('成長', () => {
   it('必要経験値は単調に増え、レベル計算が合う', () => { for (let n = 1; n < 60; n++) expect(xpForLevel(n + 1)).toBeGreaterThan(xpForLevel(n)); expect(levelOf(0).level).toBe(1); expect(levelOf(70).level).toBe(2); expect(levelOf(69).into).toBe(69); });
+});
+
+describe('中断データの互換性', () => {
+  it('相場の作り方を変えたら ENGINE を上げる（この指紋が変わったら、ENGINE を1つ増やしてから指紋を更新する）', () => {
+    const h = (['trend_up', 'offering', 'inago_tower', 'v_shape'] as PatternId[]).map((p, i) => { const s = new Session(init('PRINT' + i, p, (1 + i) as Difficulty)); playBot('watcher', s); return s.sim.stocks[0]!.last; });
+    expect({ ENGINE, h }).toMatchInlineSnapshot(`
+      {
+        "ENGINE": 1,
+        "h": [
+          2155.5,
+          1828,
+          2204,
+          1546,
+        ],
+      }
+    `);
+  });
 });

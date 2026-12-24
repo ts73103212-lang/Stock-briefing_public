@@ -1,10 +1,10 @@
 import type { ComponentChildren, CSSProperties } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { GLOSSARY } from '../../content/glossary';
 import { save } from '../../game/store';
 import { readTerm } from '../../game/store';
 import { buzz, sfx, type Sfx } from '../lib/audio';
-import { goBack, term } from '../nav';
+import { addSheet, goBack, isTopSheet, term } from '../nav';
 import { ICONS, type IconName } from './icons';
 import { PICTURES } from './pictures';
 
@@ -30,7 +30,17 @@ export function Count({ v, f = n => Math.round(n).toLocaleString('ja-JP'), ms = 
 }
 
 export function Sheet({ children, onClose, mid, label }: { children: ComponentChildren; onClose?: () => void; mid?: boolean; label: string }) {
-  const ref = useRef<HTMLDivElement>(null); useEffect(() => { const old = document.activeElement as HTMLElement | null; ref.current?.focus(); const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose?.(); } }; addEventListener('keydown', k, true); return () => { removeEventListener('keydown', k, true); old?.focus?.(); }; }, []);
+  const ref = useRef<HTMLDivElement>(null), cl = useRef(onClose); cl.current = onClose;
+  useLayoutEffect(() => {
+    const me = () => { if (!cl.current) return false; cl.current(); return true; }, off = addSheet(me), old = document.activeElement as HTMLElement | null; ref.current?.focus();
+    // 重なった小窓では、いちばん上だけがキーを受け取る。Tab は小窓の中を回る
+    const k = (e: KeyboardEvent) => {
+      if (!isTopSheet(me)) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); me(); }
+      else if (e.key === 'Tab') { const a = [...ref.current!.querySelectorAll<HTMLElement>('button, a[href], input, textarea, select, [tabindex="0"]')].filter(x => !(x as HTMLButtonElement).disabled && x.offsetParent), f = a[0], l = a[a.length - 1], c = document.activeElement; if (!f || !l) e.preventDefault(); else if (e.shiftKey ? c === f || c === ref.current : c === l) { e.preventDefault(); (e.shiftKey ? l : f).focus(); } else if (!ref.current!.contains(c)) { e.preventDefault(); f.focus(); } }
+    };
+    addEventListener('keydown', k, true); return () => { removeEventListener('keydown', k, true); off(); old?.focus?.(); };
+  }, []);
   return <div class={`veil ${mid ? 'mid' : ''}`} onClick={e => { if (e.target === e.currentTarget) onClose?.(); }}><div class="sheet" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={ref} style={{ outline: 'none' }}>{children}</div></div>;
 }
 export interface Ask { title: string; text?: ComponentChildren; ok: string; cancel?: string; kind?: '' | 'sell'; on: () => void }

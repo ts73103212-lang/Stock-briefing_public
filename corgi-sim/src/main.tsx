@@ -10,8 +10,6 @@ import { homeGap } from './ui/screens/Home';
 const v = visit(); if (v) homeGap.v = v.days;
 render(<App />, document.getElementById('app')!);
 addEventListener('pagehide', flush);
-// 開いたまま日付が変わったときも、翌日のミッションと来訪ボーナスを届ける
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { const r = visit(); if (r) homeGap.v = r.days; } });
 void fetchEnv();
 document.fonts?.load("600 12px 'Corgi Num'").catch(() => {});
 // オフライン対応。埋め込み表示など、使えない環境では何もしない

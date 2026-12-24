@@ -4,12 +4,12 @@ import { TITLES, titleForLevel } from '../../content/titles';
 import { PATTERN_IDS } from '../../content/types';
 import type { SessionRecord } from '../../game/save';
 import { DIFF_NAME } from '../../game/economy';
-import { env, freeInit, level, save, today } from '../../game/store';
+import { freeInit, level, newCode, recordInit, save, today } from '../../game/store';
 import { LineChart } from '../components/plots';
 import { Btn, Header, Icon, Meter, Pic, Seg, Sheet } from '../components/ui';
 import { date, pct, signed, tone, yen } from '../lib/fmt';
 import { go } from '../nav';
-import { startSession } from '../game';
+import { guardStart, startSession } from '../game';
 import { QNAME } from './Result';
 
 type V = 'sum' | 'pat' | 'log' | 'cal';
@@ -35,7 +35,7 @@ function Pats() {
 function Log() {
   const s = save.value, [o, setO] = useState<SessionRecord | null>(null); if (!s.records.length) return <div class="card" style={{ textAlign: 'center' }}><p class="t2">まだ日誌は白紙です。</p><Btn cls="mt" onClick={() => go({ n: 'academy' })}>最初の授業へ</Btn></div>;
   return <><div>{s.records.slice(0, 80).map(r => <button type="button" class="jr" key={r.at} onClick={() => setO(r)}><span class="rkb">{r.watch ? '休' : r.rank}</span><div class="grow"><b class="clip" style={{ display: 'block' }}>{PATTERNS[r.pat].name} <span class="t3 sm" style={{ fontWeight: 500 }}>{r.name}</span></b><span class="xs t2"><span class="num">{date(r.at)}</span>　{r.stage ? `授業 ${r.stage}` : { daily: '今日の相場', free: 'フリー', replay: '復習', stage: '' }[r.mode]}・{QNAME[r.q]}</span></div><div style={{ textAlign: 'right', lineHeight: 1.35 }}><b class="num">{r.j}<span class="xs t3">点</span></b><br /><span class={`num sm ${tone(r.pnl)}`}>{signed(r.pnl)}</span></div></button>)}</div>
-    {o && <Sheet label="日誌" onClose={() => setO(null)}><span class="xs t3 num">{new Date(o.at).toLocaleString('ja-JP')}</span><h2>{PATTERNS[o.pat].name}　<span class="t2" style={{ fontSize: 15 }}>{o.name}</span></h2><div class="kv" style={{ margin: '10px 0' }}><div><span class="xs t3">判断点</span><b>{o.j}</b></div><div><span class="xs t3">損益</span><b class={tone(o.pnl)}>{signed(o.pnl)}</b></div><div><span class="xs t3">元手比</span><b class={tone(o.pct)}>{pct(o.pct)}</b></div><div><span class="xs t3">売買</span><b>{o.n}回</b></div></div><div class="axes">{['入口', '守り', '出口', '規律'].map((n, i) => <div key={n}><span class="n">{n}</span><div class="b" style={{ background: '#050b18' }}><i style={{ width: `${o.ax[i]}%`, background: '#8d7bf0' }} /></div><b class="num">{o.ax[i]}</b></div>)}</div><p class="sm t2" style={{ margin: '12px 0' }}>{QNAME[o.q]}・{DIFF_NAME[o.d - 1]}　相場コード <b class="num gold" style={{ userSelect: 'text' }}>{o.code}</b></p><Btn wide icon="replay" onClick={() => { const i = () => ({ ...freeInit(o.code, o.d, 1, o.pat), cfg: { ...freeInit(o.code, o.d, 1, o.pat).cfg, env: env.value, lesson: !!o.stage } }); setO(null); startSession(i(), i); }}>この型をもう一度練習する</Btn></Sheet>}</>;
+    {o && <Sheet label="日誌" onClose={() => setO(null)}><span class="xs t3 num">{new Date(o.at).toLocaleString('ja-JP')}</span><h2>{PATTERNS[o.pat].name}　<span class="t2" style={{ fontSize: 15 }}>{o.name}</span></h2><div class="kv" style={{ margin: '10px 0' }}><div><span class="xs t3">判断点</span><b>{o.j}</b></div><div><span class="xs t3">損益</span><b class={tone(o.pnl)}>{signed(o.pnl)}</b></div><div><span class="xs t3">元手比</span><b class={tone(o.pct)}>{pct(o.pct)}</b></div><div><span class="xs t3">売買</span><b>{o.n}回</b></div></div><div class="axes">{['入口', '守り', '出口', '規律'].map((n, i) => <div key={n}><span class="n">{n}</span><div class="b" style={{ background: '#050b18' }}><i style={{ width: `${o.ax[i]}%`, background: '#8d7bf0' }} /></div><b class="num">{o.ax[i]}</b></div>)}</div><p class="sm t2" style={{ margin: '12px 0' }}>{QNAME[o.q]}・{DIFF_NAME[o.d - 1]}　相場コード <b class="num gold" style={{ userSelect: 'text' }}>{o.code}</b></p><div class="col" style={{ gap: 10 }}>{recordInit(o) && <Btn wide icon="replay" onClick={() => { const i = recordInit(o)!; setO(null); guardStart(() => startSession(i, () => i)); }}>同じ一日をもう一度</Btn>}<Btn wide kind="sub" icon="dice" onClick={() => { const i = () => freeInit(newCode(), o.d, 1, o.pat); setO(null); guardStart(() => startSession(i(), i)); }}>別の日で、この型を練習</Btn></div></Sheet>}</>;
 }
 function Cal() {
   const s = save.value, [off, setOff] = useState(0), n = new Date(), y = new Date(n.getFullYear(), n.getMonth() + off, 1), days = new Date(y.getFullYear(), y.getMonth() + 1, 0).getDate(), by = new Map<string, SessionRecord[]>(); for (const r of s.records) { const k = today(new Date(r.at)); by.set(k, [...(by.get(k) ?? []), r]); } const key = (d: number) => today(new Date(y.getFullYear(), y.getMonth(), d));

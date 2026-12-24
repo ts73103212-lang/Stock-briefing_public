@@ -9,7 +9,7 @@ import { freeInit, newCode, save, stageInit, stageOpen } from '../../game/store'
 import { FEATURE_NAME } from '../../game/store';
 import { Say } from '../components/Frank';
 import { Btn, Confirm, Guilloche, Header, Icon, Meter, Pic, Sheet, Stars, type Ask } from '../components/ui';
-import { startSession } from '../game';
+import { guardStart, startSession } from '../game';
 import { sfx } from '../lib/audio';
 import { signed, tone } from '../lib/fmt';
 import { go, term } from '../nav';
@@ -40,7 +40,7 @@ export function Book({ open }: { open?: string }) {
     <div class="grid2">{PATTERN_IDS.filter(p => c === 'all' || PATTERNS[p].category === c).map(p => { const k = known(p), r = s.patterns[p]; return <button type="button" key={p} class={`card pat ${k ? '' : 'un'}`} onClick={() => { sfx('paper'); if (k) setO(p); }}><span class="xs t3">{PC[PATTERNS[p].category]}　{'★'.repeat(PATTERNS[p].stars)}</span><b style={{ display: 'block', fontSize: 16 }}>{k ? PATTERNS[p].name : '？？？'}</b><div class="st"><span class={`stampm ${r?.tb ? 'on' : ''}`}>教科書</span><span class={`stampm ${r?.bt ? 'on' : ''}`}>裏切り</span></div></button>; })}</div></div></div>
     {P && o && <Sheet label={P.name} onClose={() => setO(null)}><span class="xs t3">{PC[P.category]}・見極めの難しさ {'★'.repeat(P.stars)}</span><h2 style={{ fontSize: 24, color: 'var(--gold-hi)' }}>{P.name}</h2><p style={{ fontWeight: 700 }}>{P.summary}</p>{S && <div class="kv" style={{ margin: '10px 0' }}><div><span class="xs t3">出会った回数</span><b>{S.n}</b></div><div><span class="xs t3">平均の判断点</span><b>{S.n ? Math.round(S.sumJ / S.n) : '―'}</b></div><div><span class="xs t3">損益の合計</span><b class={tone(S.pnl)}>{signed(S.pnl)}</b></div></div>}
       <h2 class="h">なぜ起きる？</h2><p class="t2">{P.why}</p><h2 class="h">見分ける手がかり</h2><ul class="ul">{P.signs.map(x => <li key={x}>{x}</li>)}</ul><h2 class="h">付き合い方</h2><ul class="ul">{P.tactics.map(x => <li key={x}>{x}</li>)}</ul><h2 class="h">はまりやすい失敗</h2><ul class="ul">{P.pitfalls.map(x => <li key={x}>{x}</li>)}</ul><h2 class="h">裏切られるとき</h2><p class="t2">{P.betrayal}</p><div class="col" style={{ gap: 10, margin: '14px 0' }}><Say who="frank" mood="teach" text={P.frank} /><Say who="kuro" mood="normal" text={P.kuro} /></div>
-      <Btn wide icon="replay" onClick={() => { const i = () => freeInit(newCode(), P.stars >= 4 ? 3 : 2, 1, o); const b = i(); setO(null); startSession(b, i); }}>この型を練習する</Btn><p class="xs t3" style={{ textAlign: 'center', marginTop: 6 }}>型が分かっている練習なので、ごほうびは少なめです。中断中の相場は消えます。</p></Sheet>}</div>;
+      <Btn wide icon="replay" onClick={() => { const i = () => freeInit(newCode(), P.stars >= 4 ? 3 : 2, 1, o); setO(null); guardStart(() => startSession(i(), i)); }}>この型を練習する</Btn><p class="xs t3" style={{ textAlign: 'center', marginTop: 6 }}>型が分かっている練習なので、ごほうびは少なめです。</p></Sheet>}</div>;
 }
 
 const GC: Record<GlossaryCategory, string> = { basic: '基本', order: '注文', chart: 'チャート', indicator: '指標', supply: '需給', news: '材料', risk: '守り', mind: '心' };

@@ -4,10 +4,10 @@ import { BOND_STORIES } from '../../content/stories';
 import { titleForLevel } from '../../content/titles';
 import type { CharId, FrankMood, Line } from '../../content/types';
 import { VOL_LABEL } from '../../engine/env';
-import { env, grantItem, level, missions, needsRescue, nextStage, pet, rescue, save, today, update } from '../../game/store';
+import { dailyOpen, env, grantItem, level, missions, needsRescue, nextStage, pet, rescue, save, today, update } from '../../game/store';
 import { charName, Rig, Typed } from '../components/Frank';
 import { Bones, Btn, Confirm, IBtn, Icon, Pic, Sheet, type Ask } from '../components/ui';
-import { resumeSession } from '../game';
+import { reopenLast, resumeSession } from '../game';
 import { sfx, buzz } from '../lib/audio';
 import { hearts } from '../lib/fx';
 import { man, pick } from '../lib/fmt';
@@ -26,7 +26,7 @@ export function Home() {
   const say = (l: Line) => { setTalk(true); setLine(l); }; const chat = (who?: CharId) => { const p = HOME_TALK.filter(l => (!who || l.who === who) && l.text !== line.text); if (p.length) say(pick(p)); };
   const stroke = (e: MouseEvent) => { const first = pet(); setHop(hop + 1); buzz([10, 40, 10]); sfx(Math.random() < 0.3 || first ? 'woof' : 'calm'); hearts(e.clientX || innerWidth / 2, e.clientY || innerHeight / 2, first ? 14 : 6); say(pick(PET_LINES)); };
   useEffect(() => { const t = setInterval(() => { if (!document.hidden) chat(); }, 16000); return () => clearInterval(t); }, []);
-  const main = s.active ? { t: '続きから', h: '中断した相場に戻る', d: `${s.active.init.cfg.code}`, on: () => resumeSession(s.active!) } : st && (s.exp === 'new' || dd || st.chapter <= 1) ? { t: '今日の授業', h: `${st.id} ${st.title}`, d: st.teach, on: () => go({ n: 'academy', chapter: st.chapter }) } : !dd && s.features.includes('daily') ? { t: '今日の相場', h: '日替わりの相場に挑む', d: '同じ日付なら、いつ始めても同じ相場です', on: () => go({ n: 'market' }) } : { t: '相場に出る', h: 'フリートレード', d: '好きな銘柄と難易度で', on: () => go({ n: 'market' }) };
+  const main = s.active ? { t: '続きから', h: '中断した相場に戻る', d: `${s.active.init.cfg.code}`, on: () => resumeSession(s.active!) } : s.last ? { t: '前回の相場', h: '解説の続きを読む', d: '先生が、まだ話し足りないみたいです', on: reopenLast } : st && (s.exp === 'new' || dd || st.chapter <= 1) ? { t: '今日の授業', h: `${st.id} ${st.title}`, d: st.teach, on: () => go({ n: 'academy', chapter: st.chapter }) } : dailyOpen() && s.features.includes('daily') ? { t: '今日の相場', h: '日替わりの相場に挑む', d: '同じ日付なら、いつ始めても同じ相場です', on: () => go({ n: 'market' }) } : { t: '相場に出る', h: 'フリートレード', d: '好きな銘柄と難易度で', on: () => go({ n: 'market' }) };
   return <div class="screen home"><img class="bg" src={roomSrc(s.equip.room)} alt="" /><div class="shade" />
     <header class="bar"><button type="button" class="lv" onClick={() => go({ n: 'records' })} aria-label={`レベル${L.level} ${T.title}`}><span class="rk"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="18.5" fill="none" stroke="#24407a" stroke-width="3.5" /><circle cx="21" cy="21" r="18.5" fill="none" stroke="#e8c871" stroke-width="3.5" stroke-linecap="round" pathLength="100" stroke-dasharray={`${(L.into / L.need) * 100} 100`} transform="rotate(-90 21 21)" /></svg>{L.level}</span><span style={{ minWidth: 0 }}><b class="clip">{T.title}</b><span class="xs t2 num">{man(s.account)}</span></span></button><span class="grow" /><Bones /><IBtn n="settings" label="設定" onClick={() => go({ n: 'settings' })} /></header>
     <div class="stagebox" ref={box}><div class="bub"><button type="button" class="say tail-b" style={{ width: '100%', '--tx': line.who === 'frank' ? '45%' : '82%' }} onClick={() => chat()} aria-live="polite"><b class="who">{charName(line.who)}</b><Typed key={line.text} text={line.text} onDone={() => setTalk(false)} /></button></div>

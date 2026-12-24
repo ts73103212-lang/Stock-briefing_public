@@ -59,7 +59,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'terms_50', name: '歩く用語集', desc: '用語集を50個読む', stat: 'termsRead', need: 50, bones: 400, tier: 3 },
   { id: 'parallel_5', name: '「もしも」の窓', desc: 'パラレル相場を5回のぞく', stat: 'parallels', need: 5, bones: 100, tier: 1 },
   { id: 'parallel_50', name: '並行世界の旅人', desc: 'パラレル相場を50回のぞく', stat: 'parallels', need: 50, bones: 500, tier: 3 },
-  { id: 'reviews_10', name: '昨日の自分と会議', desc: '復習を10回する', stat: 'reviews', need: 10, bones: 200, tier: 2 },
+  { id: 'reviews_10', name: '昨日の自分と会議', desc: '解説を最後まで10回読む', stat: 'reviews', need: 10, bones: 200, tier: 2 },
   { id: 'proverbs_10', name: '格言をひとかじり', desc: '格言カードを10枚集める', stat: 'proverbs', need: 10, bones: 150, tier: 2 },
 
   // ライバル
@@ -94,8 +94,8 @@ export const MISSIONS: Mission[] = [
   { id: 'm_drill_10', kind: 'drill', text: '道場で10問に答える', need: 10, bones: 90 },
   { id: 'm_daily', kind: 'daily', text: '「今日の相場」に挑戦する', need: 1, bones: 60 },
   { id: 'm_stage', kind: 'stage', text: 'アカデミーの授業を1つ受ける', need: 1, bones: 60 },
-  { id: 'm_review_1', kind: 'review', text: '復習を1回する', need: 1, bones: 50 },
-  { id: 'm_review_2', kind: 'review', text: '復習を2回する', need: 2, bones: 90 },
+  { id: 'm_review_1', kind: 'review', text: '取引の解説を最後まで読む', need: 1, bones: 50 },
+  { id: 'm_review_2', kind: 'review', text: '取引の解説を最後まで2回読む', need: 2, bones: 90 },
   { id: 'm_terms_2', kind: 'read_terms', text: '用語集を2つ読む', need: 2, bones: 40 },
   { id: 'm_terms_5', kind: 'read_terms', text: '用語集を5つ読む', need: 5, bones: 70 },
   { id: 'm_pet_3', kind: 'pet', text: '先生を3回なでる', need: 3, bones: 40 },

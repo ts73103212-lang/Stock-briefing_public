@@ -10,7 +10,7 @@ import { internalEnv, parseEnv } from '../engine/env';
 import { hash32, makeCode, Rng } from '../engine/rng';
 import type { Session, SessionInit } from '../engine/session';
 import { levelOf, sessionReward, type Reward } from './economy';
-import { freshSave, loadSave, START_ACCOUNT, wipeSave, writeSave, type Experience, type SaveData, type Settings } from './save';
+import { freshSave, loadSave, START_ACCOUNT, wipeSave, writeSave, type Experience, type SaveData, type SessionRecord, type Settings } from './save';
 
 export const save = signal<SaveData>(loadSave());
 let timer = 0;
@@ -67,7 +67,7 @@ export function progress(s: SaveData, kind: MissionKind, n = 1, ok: (m: Mission)
   if (!s.missions.bonus && s.missions.ids.length && s.missions.claimed.length === s.missions.ids.length) { s.missions = { ...s.missions, bonus: true }; s.bones += 100; s.bond += 2; notify({ t: 'info', text: 'ミッションをすべて達成！ 骨コイン+100' }); }
 }
 export function checkAch(s: SaveData) {
-  s.stats = { ...s.stats, bond: s.bond, patternsSeen: PATTERN_IDS.filter(p => (s.patterns[p]?.n ?? 0) > 0).length, patternsBoth: PATTERN_IDS.filter(p => s.patterns[p]?.tb && s.patterns[p]?.bt).length, stagesCleared: Object.keys(s.stages).length, stars: Object.values(s.stages).reduce((a, x) => a + x.stars.filter(Boolean).length, 0), proverbs: s.proverbs.length, termsRead: s.terms.length, itemsOwned: Math.max(0, s.owned.length - 4), level: levelOf(s.xp).level };
+  s.stats = { ...s.stats, bond: s.bond, patternsSeen: PATTERN_IDS.filter(p => (s.patterns[p]?.tb ?? 0) + (s.patterns[p]?.bt ?? 0) > 0).length, patternsBoth: PATTERN_IDS.filter(p => s.patterns[p]?.tb && s.patterns[p]?.bt).length, stagesCleared: Object.keys(s.stages).length, stars: Object.values(s.stages).reduce((a, x) => a + x.stars.filter(Boolean).length, 0), proverbs: s.proverbs.length, termsRead: s.terms.length, itemsOwned: Math.max(0, s.owned.length - 4), level: levelOf(s.xp).level };
   for (const a of ACHIEVEMENTS) if (!s.achievements[a.id] && stat(s, a.stat) >= a.need) { s.achievements = { ...s.achievements, [a.id]: Date.now() }; s.bones += a.bones; notify({ t: 'ach', a }); if (a.item) grantItem(s, a.item); }
 }
 export const addBond = (s: SaveData, n: number) => { s.bond += n; };
@@ -78,8 +78,16 @@ export function freeInit(code: string, d: SessionInit['cfg']['difficulty'], n: n
   const s = save.value, r = new Rng('pick|' + code), pool = PATTERN_POOL[d]; const pats = forced ? [forced] : r.shuffle(pool).slice(0, n);
   return { cfg: { code, difficulty: d, patterns: pats, env: env.value, capital: Math.round(s.account) }, mode: forced ? 'replay' : 'free', leverage: s.features.includes('margin') && d >= 3 ? 2 : 1, coach: s.settings.coach, assisted: !!forced };
 }
-export function dailyInit(d: SessionInit['cfg']['difficulty']): SessionInit { const t = today(), code = 'DAY-' + t; const r = new Rng(code + d); return { cfg: { code, difficulty: d, patterns: [r.pick(PATTERN_POOL[d])], env: env.value, capital: START_ACCOUNT }, mode: 'daily', leverage: 1, coach: save.value.settings.coach, assisted: save.value.daily.date === t }; }
-export function stageInit(st: Stage): SessionInit { const n = save.value.stages[st.id]?.plays ?? 0; return { cfg: { code: `ST${st.id}-${makeCode(new Rng(`${st.id}|${n}|${save.value.created}`))}`, difficulty: st.difficulty, patterns: [st.scenario], env: internalEnv('stage' + st.id), capital: START_ACCOUNT, lesson: true }, mode: 'stage', stageId: st.id, leverage: 1, coach: save.value.settings.coach }; }
+export function dailyInit(d: SessionInit['cfg']['difficulty']): SessionInit { const t = today(), code = 'DAY-' + t; const r = new Rng(code + d); return { cfg: { code, difficulty: d, patterns: [r.pick(PATTERN_POOL[d])], env: env.value, capital: START_ACCOUNT }, mode: 'daily', leverage: 1, coach: save.value.settings.coach, assisted: !dailyOpen() }; }
+/** 今日の相場にまだ挑んでいないか（始めた時点で、その日の本番は使ったことになる） */
+export const dailyOpen = () => { const t = today(), d = save.value.daily; return d.date !== t && d.started !== t; };
+export function stageInit(st: Stage): SessionInit { const n = save.value.tries[st.id] ?? 0; return { cfg: { code: `ST${st.id}-${makeCode(new Rng(`${st.id}|${n}|${save.value.created}`))}`, difficulty: st.difficulty, patterns: [st.scenario], env: internalEnv('stage' + st.id), capital: START_ACCOUNT, lesson: true }, mode: 'stage', stageId: st.id, leverage: 1, coach: save.value.settings.coach }; }
+/** 取引を始めるときの記録。下見してからのやり直しを、本番として数えないため */
+export function beginSession(i: SessionInit) { update(s => { s.last = null; if (i.mode === 'daily' && !i.assisted) s.daily = { ...s.daily, started: today() }; if (i.stageId) s.tries = { ...s.tries, [i.stageId]: (s.tries[i.stageId] ?? 0) + 1 }; }, true); }
+/** 日誌に残っている一日を、そのまま作り直す */
+export function recordInit(r: SessionRecord): SessionInit | null { return r.pats && r.env ? { cfg: { code: r.code, difficulty: r.d, patterns: r.pats, env: r.env, capital: r.cap, ...(r.lesson ? { lesson: true } : {}) }, mode: 'replay', leverage: save.value.features.includes('margin') && r.d >= 3 ? 2 : 1, coach: save.value.settings.coach, assisted: true } : null; }
+/** 相場コードから始める。日誌にあれば同じ一日、なければ今日の地合いで作る。授業と日替わりのコードは日誌にあるときだけ使える */
+export function codeInit(code: string, d: SessionInit['cfg']['difficulty'], n: number): SessionInit | null { const r = save.value.records.find(x => x.code === code), i = r && recordInit(r); if (i) return i; return /^(ST\d|DAY-)/.test(code) ? null : { ...freeInit(code, d, n), mode: 'replay', assisted: true }; }
 /** 苦手な型を優先して出題する */
 export function weakPatterns(s: SaveData): { id: PatternId; score: number; n: number }[] { return PATTERN_IDS.map(id => { const p = s.patterns[id]; const n = p?.n ?? 0, dr = p?.drills ?? 0; return { id, n: n + dr, score: n ? p!.sumJ / n : dr ? (p!.hits / dr) * 100 : 60 }; }).filter(x => x.n > 0).sort((a, b) => a.score - b.score); }
 
@@ -89,19 +97,22 @@ export function judgeGoal(g: Goal, x: Session): boolean {
   switch (g.id) {
     case 'finish': return true; case 'score': return s.judgement >= g.min; case 'profit': return s.pnl > 0; case 'max_loss_pct': return s.pnlPct >= -g.pct;
     case 'min_trades': return T.length >= g.n; case 'max_trades': return T.length <= g.n; case 'use_stop': return T.length > 0 && E.every(e => e.stop !== null); case 'risk_under': return T.length > 0 && R.every(r => r.entry.riskPct <= g.pct + 0.05);
-    case 'no_chase': return R.every(r => !r.entry.chase); case 'no_nanpin': return R.every(r => !r.adds.some(a => a.nanpin)); case 'win_r': return R.some(r => (r.r ?? 0) >= g.r); case 'tag_all': return T.length > 0 && T.every(t => t.tag && t.tag !== 'none');
+    case 'no_chase': return T.length > 0 && R.every(r => !r.entry.chase); case 'no_nanpin': return T.length > 0 && R.every(r => !r.adds.some(a => a.nanpin)); case 'win_r': return R.some(r => (r.r ?? 0) >= g.r); case 'tag_all': return T.length > 0 && T.every(t => t.tag && t.tag !== 'none');
     case 'wait': return T.every(t => t.entries[0]!.m >= g.minutes); case 'flat_by_close': return T.length > 0 && T.every(t => t.exits.every(e => e.why !== 'close')); case 'use_limit': return x.log.some(l => l.a.k === 'order' && l.a.o.price != null); case 'use_short': return T.some(t => t.side < 0);
     case 'beat': return s.judgement > (x.rivalScores().find(r => r.id === g.rival)?.score.judgement ?? 0);
   }
 }
 export interface Outcome { reward: Reward; goals: { text: string; ok: boolean; fresh: boolean }[] | null; firstClear: boolean; proverb: Proverb | null; stamps: { id: PatternId; tb: boolean; fresh: boolean }[]; xpFrom: number; rescued: boolean; rivals: ReturnType<Session['rivalScores']> }
 
+/** 清算は1つの取引につき1回だけ。もう一度呼ばれても、前の結果を返す */
+const settled = new WeakMap<Session, Outcome>();
 export function finishSession(x: Session): Outcome {
-  const sc = x.result(), I = x.init, rv = x.rivalScores(), reward = sessionReward(sc, I.cfg.difficulty, !!I.assisted), out: Outcome = { reward, goals: null, firstClear: false, proverb: null, stamps: [], xpFrom: save.value.xp, rescued: false, rivals: rv }, st0 = x.sim.stocks[0]!;
+  const was = settled.get(x); if (was) return was;
+  const sc = x.result(), I = x.init, rv = x.rivalScores(), reward = sessionReward(sc, I.cfg.difficulty, !!I.assisted), out: Outcome = { reward, goals: null, firstClear: false, proverb: null, stamps: [], xpFrom: save.value.xp, rescued: false, rivals: rv }, main = x.sim.stocks[x.broker.trades[0]?.stock ?? 0]!, multi = x.sim.stocks.length > 1;
   update(s => {
     s.active = null; const T = x.broker.trades;
     if (I.stageId) {
-      const st = stageById(I.stageId)!, prev = s.stages[st.id], now = st.goals.map(g => judgeGoal(g, x)); out.goals = st.goals.map((g, i) => ({ text: g.text, ok: now[i]!, fresh: now[i]! && !prev?.stars[i] })); out.firstClear = !prev;
+      const st = stageById(I.stageId)!, prev = s.stages[st.id], now = st.goals.map(g => judgeGoal(g, x)); out.goals = st.goals.map((g, i) => ({ text: !T.length && (g.id === 'no_chase' || g.id === 'no_nanpin') ? `${g.text}（売買した日だけ数えます）` : g.text, ok: now[i]!, fresh: now[i]! && !prev?.stars[i] })); out.firstClear = !prev;
       s.stages = { ...s.stages, [st.id]: { stars: st.goals.map((_, i) => now[i]! || !!prev?.stars[i]) as [boolean, boolean, boolean], best: Math.max(prev?.best ?? 0, sc.judgement), plays: (prev?.plays ?? 0) + 1 } };
       const fresh = out.goals.filter(g => g.fresh).length; if (fresh) { reward.parts.push({ name: `新しい★ ×${fresh}`, xp: fresh * 15, bones: fresh * 25 }); reward.xp += fresh * 15; reward.bones += fresh * 25; }
       if (!prev) { reward.parts.push({ name: 'はじめての修了', xp: 30, bones: 40 }); reward.xp += 30; reward.bones += 40; if (st.unlock) unlock(s, st.unlock); if (st.id === '3-5') grantItem(s, 'hat_cap'); if (st.id === '6-5') grantItem(s, 'hat_crown'); }
@@ -109,7 +120,7 @@ export function finishSession(x: Session): Outcome {
     }
     s.bones += reward.bones; addXp(s, reward.xp); s.bond += I.assisted ? 0 : 1;
     if (I.mode === 'free') { s.account = Math.max(0, Math.round(s.account + sc.pnl)); const t = today(), a = s.assets.filter(z => z.d !== t); s.assets = [...a, { d: t, v: s.account }].slice(-400); }
-    if (I.mode === 'daily' && !I.assisted) { const t = today(); s.daily = { date: t, best: sc.judgement, days: [...s.daily.days.filter(d => d !== t), t].slice(-400) }; bump(s, 'dailyDone'); progress(s, 'daily'); }
+    if (I.mode === 'daily' && !I.assisted) { const t = I.cfg.code.slice(4); s.daily = { ...s.daily, ...(t === today() ? { date: t, best: sc.judgement } : {}), days: [...s.daily.days.filter(d => d !== t), t].slice(-400) }; bump(s, 'dailyDone'); progress(s, 'daily'); }
     if (!I.assisted) {
       bump(s, 'sessions'); bump(s, 'trades', T.length); bump(s, 'wins', T.filter(t => t.pnl > 0).length); if (!sc.watch && sc.rank === 'S') bump(s, 'sRanks'); if (!sc.watch && sc.rank === 'A') bump(s, 'aRanks');
       bump(s, 'stopsHonored', x.calm.filter(c => c.key === 'honored').length); bump(s, 'plannedTrades', T.filter(t => t.stop0 !== null && t.tag && t.tag !== 'none').length); if (T.length && sc.calm >= 85) bump(s, 'calmDays');
@@ -117,15 +128,19 @@ export function finishSession(x: Session): Outcome {
       bump(s, 'shortTrades', T.filter(t => t.side < 0).length); bump(s, 'limitOrders', T.filter(t => t.limitEntry).length); if (!sc.watch) peak(s, 'bestScore', sc.judgement); peak(s, 'bigR', Math.floor(Math.max(0, ...sc.reviews.map(r => r.r ?? 0))));
       if (!sc.watch) for (const r of rv) if (sc.judgement > r.score.judgement) bump(s, r.id === 'daisuke' ? 'beatDaisuke' : r.id === 'kuro' ? 'beatKuro' : 'beatMirai');
       const ax: [number, number, number, number] = [sc.entry, sc.risk, sc.exit, sc.discipline];
-      s.records = [{ at: Date.now(), code: I.cfg.code, d: I.cfg.difficulty, pat: st0.spec.pattern, name: st0.spec.company.name, mode: I.mode, ...(I.stageId ? { stage: I.stageId } : {}), pnl: sc.pnl, pct: Math.round(sc.pnlPct * 100) / 100, cap: I.cfg.capital, j: sc.judgement, ax, rank: sc.rank, q: sc.quadrant, n: T.length, watch: sc.watch }, ...s.records].slice(0, 300);
+      s.records = [{ at: Date.now(), code: I.cfg.code, d: I.cfg.difficulty, pat: main.spec.pattern, name: main.spec.company.name, pats: I.cfg.patterns, env: { ...I.cfg.env, notes: [] }, ...(I.cfg.lesson ? { lesson: true } : {}), mode: I.mode, ...(I.stageId ? { stage: I.stageId } : {}), pnl: sc.pnl, pct: Math.round(sc.pnlPct * 100) / 100, cap: I.cfg.capital, j: sc.judgement, ax, rank: sc.rank, q: sc.quadrant, n: T.length, watch: sc.watch }, ...s.records].slice(0, 300);
       progress(s, 'play'); progress(s, 'score', 1, m => !sc.watch && sc.judgement >= (m.param ?? 0)); if (T.length) { if (T.every(t => t.stop0 !== null)) progress(s, 'use_stop'); progress(s, 'low_risk', 1, m => sc.reviews.every(r => r.entry.riskPct <= (m.param ?? 1) + 0.05)); if (T.every(t => t.tag && t.tag !== 'none')) progress(s, 'tag_all'); if (sc.reviews.every(r => !r.entry.chase)) progress(s, 'no_chase'); progress(s, 'win_r', 1, m => sc.reviews.some(r => (r.r ?? 0) >= (m.param ?? 1.5))); progress(s, 'few_trades', 1, m => T.length <= (m.param ?? 3)); }
       const left = PROVERBS.filter(p => !s.proverbs.includes(p.id)); if (left.length && hash32(I.cfg.code) % 100 < 60) { const p = new Rng('pv' + I.cfg.code).weighted(left, q => [0, 6, 3, 1][q.rarity]!); s.proverbs = [...s.proverbs, p.id]; out.proverb = p; }
     }
-    for (const k of x.sim.stocks) { const id = k.spec.pattern, tb = wasTextbook(k), p = s.patterns[id] ?? { n: 0, tb: 0, bt: 0, sumJ: 0, pnl: 0, drills: 0, hits: 0 }; const fresh = tb ? !p.tb : !p.bt; out.stamps.push({ id, tb, fresh }); s.patterns = { ...s.patterns, [id]: { ...p, n: p.n + (I.assisted ? 0 : 1), tb: p.tb + (tb ? 1 : 0), bt: p.bt + (tb ? 0 : 1), sumJ: p.sumJ + (I.assisted ? 0 : sc.judgement), pnl: p.pnl + (I.assisted ? 0 : sc.pnl) } }; }
-    if (stat(s, 'beatKuro') >= 10) grantItem(s, 'hand_loupe'); checkAch(s);
+    for (const k of x.sim.stocks) { const id = k.spec.pattern, tb = wasTextbook(k), p = s.patterns[id] ?? { n: 0, tb: 0, bt: 0, sumJ: 0, pnl: 0, drills: 0, hits: 0 }; const fresh = tb ? !p.tb : !p.bt; out.stamps.push({ id, tb, fresh }); 
+      // 3銘柄の日は、売買した銘柄だけに、その銘柄の損益と判断点を付ける
+      const R = sc.reviews.filter(r => r.trade.stock === k.idx), on = !I.assisted && (!multi || R.length > 0), j = multi ? R.reduce((a, r) => a + r.process, 0) / Math.max(1, R.length) : sc.judgement;
+      s.patterns = { ...s.patterns, [id]: { ...p, n: p.n + (on ? 1 : 0), tb: p.tb + (tb ? 1 : 0), bt: p.bt + (tb ? 0 : 1), sumJ: p.sumJ + (on ? j : 0), pnl: p.pnl + (on ? R.reduce((a, r) => a + r.trade.pnl, 0) : 0) } }; }
+    if (stat(s, 'beatKuro') >= 10) grantItem(s, 'hand_loupe'); checkAch(s); s.last = { s: x.save(), out: { ...out, rivals: [] } };
   }, true);
-  return out;
+  settled.set(x, out); return out;
 }
+export const closeLast = () => { if (save.value.last) update(s => { s.last = null; }); };
 /** 解説を最後まで読んだごほうび */
 export function finishReview() { let n = 0; update(s => { n = 12; s.bones += n; bump(s, 'reviews'); progress(s, 'review'); checkAch(s); }); return n; }
 export const needsRescue = computed(() => save.value.account < 900_000);

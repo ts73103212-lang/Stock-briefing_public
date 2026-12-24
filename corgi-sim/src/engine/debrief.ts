@@ -45,8 +45,9 @@ function forkFacts(d: Decision): Fact[] {
 }
 
 /** 保存済みの1分足で「もしこうしていたら」を計算する（値動きは変わらない前提。参考用） */
-function whatIf(s: StockSim, t: Trade, stopU: number | null, targetU: number | null, half: boolean): number {
-  const e = t.entries[0]!, q = e.qty, b = s.bars, sg = s.spec.sigma, P = (u: number) => e.price * Math.exp(t.side * u * sg); let left = q, pnl = 0, stop = stopU === null ? null : P(-stopU);
+const whatIf = (s: StockSim, t: Trade, stopU: number | null, targetU: number | null, half: boolean) => t.entries.reduce((a, e) => a + whatIfOne(s, t, e, stopU, targetU, half), 0);
+function whatIfOne(s: StockSim, t: Trade, e: Trade['entries'][number], stopU: number | null, targetU: number | null, half: boolean): number {
+  const q = e.qty, b = s.bars, sg = s.spec.sigma, P = (u: number) => e.price * Math.exp(t.side * u * sg); let left = q, pnl = 0, stop = stopU === null ? null : P(-stopU);
   for (let i = e.m + 1; i < b.c.length; i++) {
     if (stop !== null && (t.side > 0 ? b.l[i]! <= stop : b.h[i]! >= stop)) return pnl + t.side * (stop - e.price) * left;
     if (targetU !== null && (t.side > 0 ? b.h[i]! >= P(targetU) : b.l[i]! <= P(targetU))) { if (!half || left < q) { if (!half) return pnl + t.side * (P(targetU) - e.price) * left; } else { const h = Math.floor(q / 200) * 100; pnl += t.side * (P(targetU) - e.price) * h; left -= h; stop = e.price; } }

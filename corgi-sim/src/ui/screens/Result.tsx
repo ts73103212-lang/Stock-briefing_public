@@ -11,7 +11,7 @@ import { clock } from '../../engine/tse';
 import { ACTOR_NAME } from '../../engine/types';
 import { DIFF_NAME, levelOf } from '../../game/economy';
 import { titleForLevel } from '../../content/titles';
-import { finishReview, stageOpen, save } from '../../game/store';
+import { closeLast, finishReview, stageOpen, save } from '../../game/store';
 import { Chart } from '../chart/Chart';
 import { Face, Rig, Say } from '../components/Frank';
 import { ParallelSheet } from '../components/Parallel';
@@ -19,15 +19,15 @@ import { Gauge } from '../components/plots';
 import { Btn, Count, Guilloche, Icon, Meter, Pic, Stars, Term } from '../components/ui';
 import { startSession } from '../game';
 import { pct, pick, signed, tone, yen } from '../lib/fmt';
-import { sfx } from '../lib/audio';
+import { buzz, sfx } from '../lib/audio';
 import { coins, confetti, sparks } from '../lib/fx';
-import { go, hold, play } from '../nav';
+import { go, hold, play, setOnBack } from '../nav';
 import type { PICTURES } from '../components/pictures';
 
 export const QNAME: Record<Quadrant | 'watch', string> = { skillWin: '実力の勝ち', goodLoss: '良い負け', luckyWin: '運の勝ち', badLoss: '反省の負け', watch: '見送り' };
 const STEPS = ['成績', '解説', '種明かし', 'ごほうび'] as const;
 export function Result() {
-  const s = play.s, out = play.out; const [step, setStep] = useState(0), [idx, setIdx] = useState(0), top = useRef<HTMLDivElement>(null); useEffect(() => { top.current?.scrollTo(0, 0); hold.value = step < 3; return () => { hold.value = false; }; }, [step]); useEffect(() => { if (!s || !out) go({ n: 'home' }); }, []); const cards = useMemo(() => (s ? s.sim.stocks.map((st, i) => buildDebrief(st, i, s.result(), s.broker.trades)) : []), []); if (!s || !out) return null;
+  const s = play.s, out = play.out; const [step, setStep] = useState(0), [idx, setIdx] = useState(0), top = useRef<HTMLDivElement>(null); useEffect(() => { top.current?.scrollTo(0, 0); hold.value = step < 3; if (step >= 2) closeLast(); setOnBack(() => { if (!step) return false; setStep(step - 1); return true; }, step); return () => { hold.value = false; setOnBack(null); }; }, [step]); useEffect(() => { if (!s || !out) go({ n: 'home' }); }, []); const cards = useMemo(() => (s ? s.sim.stocks.map((st, i) => buildDebrief(st, i, s.result(), s.broker.trades)) : []), []); if (!s || !out) return null;
   const sc = s.result(), st = s.sim.stocks[idx]!, multi = s.sim.stocks.length > 1; const picker = multi ? <div class="stabs" style={{ padding: '0 0 10px' }}>{s.sim.stocks.map(x => <button type="button" key={x.idx} aria-pressed={x.idx === idx} onClick={() => setIdx(x.idx)}><span class="clip">{x.spec.company.name}</span><span class="xs t3">{s.broker.trades.filter(t => t.stock === x.idx).length}回売買</span></button>)}</div> : null;
   return <div class="screen result"><header class="bar"><ol class="steps">{STEPS.map((x, i) => <li key={x}><button type="button" aria-current={i === step ? 'step' : undefined} class={i < step ? 'did' : ''} onClick={() => { sfx('tab'); setStep(i); }}><i class="num">{i < step ? <Icon n="check" /> : i + 1}</i>{x}</button></li>)}</ol></header>
     {step === 1 ? <Debrief key={idx} st={st} cards={cards[idx]!} trades={s.broker.trades} cfg={s.init.cfg} picker={picker} assisted={!!s.init.assisted} next={() => setStep(2)} /> : <div class="scroll" ref={top}><div class="wrap">{step === 0 ? <Report sc={sc} next={() => setStep(1)} /> : step === 2 ? <>{picker}<Reveal key={idx} st={st} next={() => setStep(3)} /></> : <Rewards />}</div></div>}</div>;
@@ -35,7 +35,7 @@ export function Result() {
 
 function Report({ sc, next }: { sc: Score; next: () => void }) {
   const s = play.s!, out = play.out!, I = s.init, stage = I.stageId ? stageById(I.stageId) : undefined, [on, setOn] = useState(false), ref = useRef<HTMLDivElement>(null); const line = useMemo(() => pick(Math.random() < 0.5 || sc.watch ? QUADRANT_COMMENTS[sc.quadrant] : RANK_COMMENTS[sc.rank]), []);
-  useEffect(() => { const t = setTimeout(() => { setOn(true); sfx('stamp'); navigator.vibrate?.(40); const r = ref.current?.getBoundingClientRect(); if (r) sparks(r.left + r.width / 2, r.top + r.height / 2, sc.rank === 'S' ? 40 : 14); if (sc.rank === 'S' || sc.rank === 'A') { setTimeout(() => { sfx('level'); confetti(sc.rank === 'S' ? 130 : 60); }, 260); } }, 750); return () => clearTimeout(t); }, []);
+  useEffect(() => { const t = setTimeout(() => { setOn(true); sfx('stamp'); buzz(40); const r = ref.current?.getBoundingClientRect(); if (r) sparks(r.left + r.width / 2, r.top + r.height / 2, sc.rank === 'S' ? 40 : 14); if (sc.rank === 'S' || sc.rank === 'A') { setTimeout(() => { sfx('level'); confetti(sc.rank === 'S' ? 130 : 60); }, 260); } }, 750); return () => clearTimeout(t); }, []);
   const ax = [['入口', sc.entry, '根拠のある場面で入ったか'], ['守り', sc.risk, '損切りと株数は適切か'], ['出口', sc.exit, '計画どおりに終えたか'], ['規律', sc.discipline, '平常心を保てたか']] as const;
   const board = [{ id: 'you' as const, j: sc.judgement, p: sc.pnlPct }, ...out.rivals.map(r => ({ id: r.id, j: r.score.judgement, p: r.pnlPct }))].sort((a, b) => b.j - a.j);
   return <><div class="cert"><Guilloche size={330} lobes={18} rings={12} style={{ left: '50%', top: 6, transform: 'translateX(-50%)' }} />
@@ -91,7 +91,7 @@ const wasT = (st: StockSim) => st.decisions.some(d => d.ok);
 function Rewards() {
   const s = play.s!, o = play.out!, I = s.init, stage = I.stageId ? stageById(I.stageId) : undefined, [t, setT] = useState(0), to = o.xpFrom + o.reward.xp, L = levelOf(t ? to : o.xpFrom), from = levelOf(o.xpFrom).level, box = useRef<HTMLDivElement>(null);
   useEffect(() => { const a = setTimeout(() => { setT(1); sfx('coin'); const r = box.current?.getBoundingClientRect(); if (r) coins(r.left + r.width / 2, r.top + 40, 14); if (levelOf(to).level > from) setTimeout(() => { sfx('level'); confetti(); }, 500); }, 350); return () => clearTimeout(a); }, []);
-  const nx = stage ? STAGES[STAGES.indexOf(stage) + 1] : undefined, canNext = nx && stageOpen(save.value, nx); const leave = (f: () => void) => { if (stage && !play.outro) { play.outro = true; go({ n: 'story', title: `${stage.id} ${stage.title}`, lines: stage.outro, then: f }); } else f(); };
+  const nx = stage ? STAGES[STAGES.indexOf(stage) + 1] : undefined, canNext = nx && stageOpen(save.value, nx); const leave = (f: () => void) => { if (stage && !play.outro) { play.outro = true; go({ n: 'story', title: `${stage.id} ${stage.title}`, lines: stage.outro, then: f, back: f }); } else f(); };
   return <><div class="cert" ref={box} style={{ textAlign: 'center' }}><Guilloche size={300} lobes={14} style={{ left: '50%', top: -20, transform: 'translateX(-50%)' }} /><div class="rigw"><Rig mood={s.result().rank < 'C' || s.result().rank === 'S' ? 'laugh' : 'smile'} hop={t} /></div><div class="row" style={{ justifyContent: 'center', gap: 22 }}><div><div class="xs t2">経験値</div><b class="num xl">+<Count v={t ? o.reward.xp : 0} /></b></div><div><div class="xs t2">骨コイン</div><b class="num xl">+<Count v={t ? o.reward.bones : 0} /></b></div></div><ul class="rwl">{o.reward.parts.map((p, i) => <li key={i}><span>{p.name}</span><span class="num">+{p.xp}</span><span class="num">+{p.bones}</span></li>)}</ul><div class="row" style={{ marginTop: 10 }}><b class="num">Lv {L.level}</b><Meter v={(L.into / L.need) * 100} style={{ flex: 1 }} /><span class="xs t2">{titleForLevel(L.level).title}</span></div></div>
     {o.goals && stage && <div class="card gilt"><div class="head"><h2>今日の目標</h2><Stars s={save.value.stages[stage.id]!.stars} size={24} /></div><ul class="goals" style={{ marginTop: 6 }}>{o.goals.map((g, i) => <li class={`row ${g.ok ? '' : 't3'}`} key={i}><Icon n={g.ok ? 'starFull' : 'star'} /><span class="grow">{g.text}</span>{g.fresh && <span class="chip gold">NEW</span>}</li>)}</ul></div>}
     <div class="card"><h2 style={{ fontSize: 17 }}>相場図鑑のスタンプ</h2>{o.stamps.map((x, i) => <div class="row" key={i} style={{ marginTop: 8 }}><span class="stampm on">{x.tb ? '教科書' : '裏切り'}</span><div class="grow"><b>{PATTERNS[x.id].name}</b><div class="xs t2">{x.fresh ? 'はじめて押したスタンプです！' : '2種類そろうと、図鑑の1ページが完成します。'}</div></div>{x.fresh && <span class="chip gold">NEW</span>}</div>)}</div>
