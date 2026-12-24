@@ -20,9 +20,15 @@ export function parseEnv(x: unknown, now = Date.now()): MarketEnv | null {
   if (!x || typeof x !== 'object') return null; const o = x as Record<string, unknown>;
   const num = (v: unknown, a: number, b: number) => (typeof v === 'number' && isFinite(v) ? Math.max(a, Math.min(b, v)) : null);
   const trend = num(o.trend, -2, 2), vol = num(o.vol, 0, 3); if (trend === null || vol === null || typeof o.asOf !== 'string') return null;
-  const at = Date.parse(o.asOf); if (!isFinite(at) || now - at > 9 * 86400e3 || at - now > 2 * 86400e3) return null;
+  const at = Date.parse(o.asOf); if (!isFinite(at) || now - at > 5 * 86400e3 || at - now > 2 * 86400e3) return null;
   const sectors: MarketEnv['sectors'] = {};
   if (o.sectors && typeof o.sectors === 'object') for (const id of SECTOR_IDS) { const v = num((o.sectors as Record<string, unknown>)[id], -2, 2); if (v !== null && v !== 0) sectors[id] = v; }
   const notes = Array.isArray(o.notes) ? o.notes.filter((n): n is string => typeof n === 'string').slice(0, 4).map(n => n.slice(0, 60)) : [];
   return { source: 'live', asOf: o.asOf, trend, vol, label: envLabel(trend), sectors, notes };
+}
+
+/** その日の地合い。実際の市況は、次の営業日までそのまま使う。それより古ければ、同じ日が続かないよう日付から作る */
+export function dayEnv(live: MarketEnv | null, day: string): MarketEnv {
+  if (!live) return internalEnv(day); const at = Date.parse(live.asOf.slice(0, 10)), now = Date.parse(day); if (!isFinite(at) || !isFinite(now)) return internalEnv(day);
+  let n = 0; for (let t = at + 86400e3; t <= now; t += 86400e3) { const w = new Date(t).getUTCDay(); if (w && w < 6) n++; } return n <= 1 ? live : internalEnv(day);
 }

@@ -14,7 +14,7 @@ export type Action =
 export interface LoggedAction { t: number; a: Action }
 export type SessionMode = 'free' | 'daily' | 'stage' | 'replay' | 'battle';
 /** バトルの1日。相手と、何日目かだけを持つ */
-export interface BattleDay { foe: RivalId; day: number; days: number }
+export interface BattleDay { foe: RivalId; day: number; days: number; key: string; short: boolean }
 export interface SessionInit { cfg: DayConfig; mode: SessionMode; stageId?: string; leverage: number; coach: boolean; assisted?: boolean; battle?: BattleDay }
 /** 相場の作り方が変わる変更（乱数の使い方・係数・シナリオの分岐など）をしたら1つ増やす。中断データは再計算で復元するため、版が違うと別の展開になる */
 export const ENGINE = 1;

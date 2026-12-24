@@ -13,6 +13,8 @@ export interface ChartState {
   hideNames: boolean;           // 熟練以上では脚本由来の線の名前を伏せる
   review?: boolean;             // 解説用（1日全体を表示）
   drag?: (k: 'stop' | 'target', p: number, done: boolean) => void;
+  /** 札を動かさずに押したとき */
+  tapLine?: ((k: 'stop' | 'target') => void) | undefined;
   tap?: (pin: number) => void;
 }
 /** 線の色は色覚の違いでも見分けられる組み合わせ（検証済み） */
@@ -77,7 +79,7 @@ export class TradeChart {
     // 価格帯別出来高
     if (S.ind.profile && S.tf !== 'D' && s.bars.c.length > 3) { const n = 26, bins = Array(n).fill(0) as number[], h0 = Math.max(...s.bars.h), l0 = Math.min(...s.bars.l); for (let i = 0; i < s.bars.c.length; i++) { const a = Math.floor(((s.bars.l[i]! - l0) / (h0 - l0 + 1e-9)) * (n - 1)), b = Math.floor(((s.bars.h[i]! - l0) / (h0 - l0 + 1e-9)) * (n - 1)); for (let k = a; k <= b; k++) bins[k]! += s.bars.v[i]! / (b - a + 1); } const mx = Math.max(...bins); g.fillStyle = 'rgba(132,160,220,.2)'; bins.forEach((v, k) => { const a = Y(l0 + ((h0 - l0) * k) / n), b = Y(l0 + ((h0 - l0) * (k + 1)) / n), w = (v / mx) * pw * 0.26; g.fillRect(pw - w, b + 1, w, Math.max(1, a - b - 2)); }); }
     // 節目
-    if (S.ind.levels && S.tf !== 'D') { const pc = Y(s.spec.prevClose), used: number[] = [pc - 7, 10]; for (const l of [...s.levels].sort((a, b) => b.strength - a.strength)) { if (l.from > s.minute || (l.from >= 0 && S.hideNames)) continue; const y = Y(l.price); if (y < 4 || y > pH - 4) continue; g.strokeStyle = `rgba(169,184,216,${l.broken ? 0.18 : 0.4})`; g.setLineDash([7, 5]); g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.setLineDash([]); if (used.some(u => Math.abs(u - y) < 14)) continue; used.push(y); g.font = `500 11px 'Corgi Gothic', sans-serif`; const w = g.measureText(l.label).width; if (W < 480) { if (S.draft) continue; g.font = `500 10px 'Corgi Gothic', sans-serif`; g.fillStyle = 'rgba(169,184,216,.6)'; g.textAlign = 'left'; g.fillText(l.label, 4, y - 7); g.font = `500 11px 'Corgi Num', sans-serif`; continue; } g.fillStyle = 'rgba(13,26,51,.82)'; g.fillRect(3, y - 8, w + 8, 16); g.fillStyle = l.broken ? T3 : T2; g.textAlign = 'left'; g.fillText(l.label, 7, y + 0.5); g.font = `500 11px 'Corgi Num', sans-serif`; } }
+    if (S.ind.levels && S.tf !== 'D') { const pc = Y(s.spec.prevClose), used: number[] = [pc < 34 ? pc + 9 : pc - 7, 10]; for (const l of [...s.levels].sort((a, b) => b.strength - a.strength)) { if (l.from > s.minute || (l.from >= 0 && S.hideNames)) continue; const y = Y(l.price); if (y < 4 || y > pH - 4) continue; g.strokeStyle = `rgba(169,184,216,${l.broken ? 0.18 : 0.4})`; g.setLineDash([7, 5]); g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.setLineDash([]); const at = W < 480 ? y - 7 : y; if (used.some(u => Math.abs(u - at) < 15)) continue; used.push(at); g.font = `500 11px 'Corgi Gothic', sans-serif`; const w = g.measureText(l.label).width; if (W < 480) { if (S.draft) continue; g.font = `500 10px 'Corgi Gothic', sans-serif`; g.fillStyle = 'rgba(169,184,216,.6)'; g.textAlign = 'left'; g.fillText(l.label, 4, y - 7); g.font = `500 11px 'Corgi Num', sans-serif`; continue; } g.fillStyle = 'rgba(13,26,51,.82)'; g.fillRect(3, y - 8, w + 8, 16); g.fillStyle = l.broken ? T3 : T2; g.textAlign = 'left'; g.fillText(l.label, 7, y + 0.5); g.font = `500 11px 'Corgi Num', sans-serif`; } }
     const clipPlot = () => { g.save(); g.beginPath(); g.rect(0, 0, pw, H); g.clip(); };
     // 出来高
     clipPlot(); const vy = pH + 6 + volH; const body = Math.max(1, bw * 0.72);
@@ -144,18 +146,18 @@ export class TradeChart {
     const p = this.pos(e); this.pts.set(e.pointerId, p); try { this.el.setPointerCapture(e.pointerId); } catch { /* 合成イベントでは失敗してよい */ }
     if (this.pts.size === 2) { clearTimeout(this.hold); const [a, b] = [...this.pts.values()]; this.mode = 'pinch'; this.start = { ...this.start, bw: this.bw, d: Math.abs(a!.x - b!.x) || 1 }; return; }
     const tag = this.st?.drag && this.tags.map(t => ({ t, d: Math.abs(t.y - p.y) })).sort((a, b) => a.d - b.d)[0];
-    if (tag && tag.d < 18 && p.x > this.W * 0.4) { this.mode = tag.t.k; this.dragP = this.priceAt(p.y); this.dirty(); return; }
+    if (tag && tag.d < 18 && p.x > this.W * 0.4) { this.mode = tag.t.k; this.start = { ...this.start, x: p.x, y: p.y, d: 0 }; this.dragP = this.priceAt(tag.t.y); this.dirty(); return; }
     const pin = this.pinHit.find(q => Math.hypot(q.x - p.x, q.y - p.y) < 20); if (pin && this.st?.tap) { this.st.tap(pin.n); return; }
     this.mode = 'pan'; this.start = { x: p.x, y: p.y, off: this.off, bw: this.bw, d: 0, t: Date.now() }; if (e.pointerType !== 'mouse') this.hold = setTimeout(() => { this.mode = 'cross'; this.cross = p; this.dirty(); }, 260) as unknown as number;
   };
   private pm = (e: PointerEvent) => {
     const p = this.pos(e); if (this.pts.has(e.pointerId)) this.pts.set(e.pointerId, p);
     if (this.mode === 'pinch' && this.pts.size === 2) { const [a, b] = [...this.pts.values()]; this.bw = Math.max(1, Math.min(30, (this.start.bw * Math.abs(a!.x - b!.x)) / this.start.d)); this.dirty(); return; }
-    if (this.mode === 'stop' || this.mode === 'target') { this.dragP = this.priceAt(p.y); this.st?.drag?.(this.mode, this.dragP, false); this.dirty(); return; }
+    if (this.mode === 'stop' || this.mode === 'target') { if (!this.start.d && Math.abs(p.y - this.start.y) < 5) return; this.start.d = 1; this.dragP = this.priceAt(p.y); this.st?.drag?.(this.mode, this.dragP, false); this.dirty(); return; }
     if (this.mode === 'cross' || (!this.mode && e.pointerType === 'mouse')) { this.cross = p; this.dirty(); return; }
     if (this.mode === 'pan') { if (Math.hypot(p.x - this.start.x, p.y - this.start.y) > 6) clearTimeout(this.hold); if (Math.abs(p.x - this.start.x) > 4) { this.cross = null; this.off = this.start.off + ((p.x - this.start.x) / this.bw) * (this.st?.review ? -1 : 1); this.dirty(); } }
   };
-  private pu = (e: PointerEvent) => { this.pts.delete(e.pointerId); clearTimeout(this.hold); if (this.mode === 'stop' || this.mode === 'target') this.st?.drag?.(this.mode, this.dragP, true); if (this.mode === 'cross') this.cross = null; this.mode = ''; this.dirty(); };
+  private pu = (e: PointerEvent) => { this.pts.delete(e.pointerId); clearTimeout(this.hold); if (this.mode === 'stop' || this.mode === 'target') { const k = this.mode; if (this.start.d) this.st?.drag?.(k, this.dragP, true); else { this.mode = ''; this.st?.tapLine?.(k); } } if (this.mode === 'cross') this.cross = null; this.mode = ''; this.dirty(); };
   private pl = () => { if (!this.mode) { this.cross = null; this.dirty(); } };
   private wh = (e: WheelEvent) => { e.preventDefault(); if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) this.off += ((e.deltaX || e.deltaY) / this.bw) * (this.st?.review ? 1 : -1); else this.bw = Math.max(1, Math.min(30, this.bw * (e.deltaY < 0 ? 1.12 : 0.89))); this.dirty(); };
 }

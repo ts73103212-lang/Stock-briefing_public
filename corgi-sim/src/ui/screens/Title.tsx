@@ -4,12 +4,12 @@ import type { Experience } from '../../game/save';
 import { onboard, save, visit } from '../../game/store';
 import { Rig, Say } from '../components/Frank';
 import { Btn, Icon } from '../components/ui';
-import { music, sfx } from '../lib/audio';
+import { sfx, startMusic } from '../lib/audio';
 import { go } from '../nav';
 import type { IconName } from '../components/icons';
 
 export function Title() {
-  const s = save.value; const start = () => { sfx('woof'); if (s.settings.music) music(true); if (s.onboarded) { visit(); go({ n: 'home' }); } else go({ n: 'story', title: '相場アカデミーへ', lines: OPENING, room: 'room_study_evening', then: () => go({ n: 'onboard' }) }); };
+  const s = save.value; const start = () => { sfx('woof'); startMusic(); if (s.onboarded) { visit(); go({ n: 'home' }); } else go({ n: 'story', title: '相場アカデミーへ', lines: OPENING, room: 'room_study_evening', then: () => go({ n: 'onboard' }) }); };
   return <div class="screen titlepg" onClick={start}><img class="bg" src="./art/rooms/title.webp" alt="" /><div class="shade" /><div class="logo"><img class="em" src="./art/emblem.svg" alt="" /><h1>コーギー先生の<br />株取引シミュレーター</h1><p>遊んでいるうちに、相場が見えてくる</p></div>
     <div class="troupe"><img class="side k" src="./art/chars/kuro_stand34.webp" alt="クロさん" /><img class="side mi" src="./art/chars/mirai_stand34.webp" alt="ミライちゃん" /><Rig mood="laugh" /><img class="side d" src="./art/chars/daisuke_stand34.webp" alt="ダイスケ先輩" /></div>
     <div class="start"><Btn wide sound={null}>{s.onboarded ? '相場アカデミーに入る' : 'はじめる'}</Btn><p class="xs t2" style={{ textAlign: 'center' }}>仮想のお金と架空の会社で遊ぶゲームです。<br />投資の勧誘や助言ではありません。</p></div></div>;

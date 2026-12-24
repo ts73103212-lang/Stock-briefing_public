@@ -13,11 +13,12 @@ import { DIFF_NAME, levelOf } from '../../game/economy';
 import { titleForLevel } from '../../content/titles';
 import { closeLast, finishReview, stageOpen, save } from '../../game/store';
 import { Chart } from '../chart/Chart';
-import { Face, Rig, Say } from '../components/Frank';
+import { charName, Face, MODE_NAME, Rig, Say } from '../components/Frank';
 import { ParallelSheet } from '../components/Parallel';
 import { Gauge } from '../components/plots';
 import { Btn, Count, Guilloche, Icon, Meter, Pic, Stars, Term } from '../components/ui';
 import { startSession } from '../game';
+import { BattleReport, finale, playDay } from './Battle';
 import { pct, pick, signed, tone, yen } from '../lib/fmt';
 import { buzz, sfx } from '../lib/audio';
 import { coins, confetti, sparks } from '../lib/fx';
@@ -38,14 +39,14 @@ function Report({ sc, next }: { sc: Score; next: () => void }) {
   useEffect(() => { const t = setTimeout(() => { setOn(true); sfx('stamp'); buzz(40); const r = ref.current?.getBoundingClientRect(); if (r) sparks(r.left + r.width / 2, r.top + r.height / 2, sc.rank === 'S' ? 40 : 14); if (sc.rank === 'S' || sc.rank === 'A') { setTimeout(() => { sfx('level'); confetti(sc.rank === 'S' ? 130 : 60); }, 260); } }, 750); return () => clearTimeout(t); }, []);
   const ax = [['入口', sc.entry, '根拠のある場面で入ったか'], ['守り', sc.risk, '損切りと株数は適切か'], ['出口', sc.exit, '計画どおりに終えたか'], ['規律', sc.discipline, '平常心を保てたか']] as const;
   const board = [{ id: 'you' as const, j: sc.judgement, p: sc.pnlPct }, ...out.rivals.map(r => ({ id: r.id, j: r.score.judgement, p: r.pnlPct }))].sort((a, b) => b.j - a.j);
-  return <><div class="cert"><Guilloche size={330} lobes={18} rings={12} style={{ left: '50%', top: 6, transform: 'translateX(-50%)' }} />
-    <div class="row" style={{ justifyContent: 'space-between' }}><span class="xs t2">{stage ? `アカデミー ${stage.id}` : { free: 'フリートレード', daily: '今日の相場', replay: '復習プレイ', stage: '' }[I.mode]}・{DIFF_NAME[I.cfg.difficulty - 1]}</span><span class="xs t2 num">{s.sim.stocks[0]!.spec.company.name}</span></div><h1 class="certt">売買報告書</h1>
+  const bt = out.battle; return <>{bt && <BattleReport b={bt} next={() => (bt.end ? finale(bt) : playDay())} />}<div class="cert"><Guilloche size={330} lobes={18} rings={12} style={{ left: '50%', top: 6, transform: 'translateX(-50%)' }} />
+    <div class="row" style={{ justifyContent: 'space-between' }}><span class="xs t2">{stage ? `アカデミー ${stage.id}` : I.mode === 'free' ? 'フリートレード' : MODE_NAME[I.mode]}・{DIFF_NAME[I.cfg.difficulty - 1]}</span><span class="xs t2 num">{s.sim.stocks[0]!.spec.company.name}</span></div><h1 class="certt">売買報告書</h1>
     <div class="rkrow" ref={ref}><div class={`med ${on ? 'on' : ''}`}><Pic n={`rank${sc.rank}` as keyof typeof PICTURES} s={128} /></div><div><div class="xs t2">判断点</div><div class="jp num">{on ? <Count v={sc.judgement} from={0} ms={900} /> : 0}<small>点</small></div></div></div>
     <div class="certpl"><div><span class="xs t2">本日の損益</span><b class={`num ${sc.pnl > 0 ? 'pu' : sc.pnl < 0 ? 'pd' : ''}`}>{signed(sc.pnl)}円</b></div><div><span class="xs t2">元手比</span><b class={`num ${sc.pnl > 0 ? 'pu' : sc.pnl < 0 ? 'pd' : ''}`}>{pct(sc.pnlPct)}</b></div><div><span class="xs t2">平常心</span><b class="num">{sc.calm}</b></div></div>
     <div class="axes">{ax.map(([n, v, t]) => <div key={n}><span class="n">{n}</span><div class="b"><i style={{ width: on ? `${v}%` : 0 }} /></div><b class="num">{v}</b><span class="xs t2 d">{t}</span></div>)}</div></div>
     <Say who={line.who} mood={line.mood} text={line.text} size={64} /><div class="card"><h2 style={{ fontSize: 17 }}>判断と結果の地図</h2><p class="xs t2">株は、良い判断でも負ける日があり、悪い判断でも勝つ日があります。</p><Quad sc={sc} /></div>
-    <div class="card"><h2 style={{ fontSize: 17, marginBottom: 6 }}>今日の判断点くらべ</h2>{board.map((b, i) => <div class={`rv ${b.id}`} key={b.id}><span class="num pl">{i + 1}</span>{b.id === 'you' ? <span class="face" style={{ width: 38, height: 38, display: 'grid', placeItems: 'center' }}><Icon n="paw" /></span> : <Face who={b.id} mood={{ mirai: i < 2 ? 'happy' : 'think', daisuke: b.p < 0 ? 'panic' : 'hype', kuro: 'smile' }[b.id]} size={38} />}<b class="grow">{{ you: '君', mirai: 'ミライちゃん', daisuke: 'ダイスケ先輩', kuro: 'クロさん' }[b.id]}</b><span class={`num sm ${tone(b.p)}`}>{pct(b.p)}</span><b class="num" style={{ fontSize: 19, minWidth: 34, textAlign: 'right' }}>{b.j}</b></div>)}</div>
-    <Btn wide icon="dojo" onClick={next}>フランク先生の解説へ</Btn></>;
+    {!bt && <div class="card"><h2 style={{ fontSize: 17, marginBottom: 6 }}>今日の判断点くらべ</h2>{board.map((b, i) => <div class={`rv ${b.id}`} key={b.id}><span class="num pl">{i + 1}</span>{b.id === 'you' ? <span class="face" style={{ width: 38, height: 38, display: 'grid', placeItems: 'center' }}><Icon n="paw" /></span> : <Face who={b.id} mood={({ mirai: i < 2 ? 'happy' : 'think', daisuke: b.p < 0 ? 'panic' : 'hype', kuro: 'smile' } as Record<string, string>)[b.id]} size={38} />}<b class="grow">{b.id === 'you' ? '君' : charName(b.id)}</b><span class={`num sm ${tone(b.p)}`}>{pct(b.p)}</span><b class="num" style={{ fontSize: 19, minWidth: 34, textAlign: 'right' }}>{b.j}</b></div>)}</div>}
+    <Btn wide icon="dojo" kind={bt ? 'sub' : ''} onClick={next}>フランク先生の解説へ</Btn></>;
 }
 function Quad({ sc }: { sc: Score }) {
   const mx = Math.max(1.5, ...sc.reviews.map(r => Math.abs(r.r ?? 1))); const [t, setT] = useState<number | null>(null);
@@ -97,5 +98,5 @@ function Rewards() {
     <div class="card"><h2 style={{ fontSize: 17 }}>相場図鑑のスタンプ</h2>{o.stamps.map((x, i) => <div class="row" key={i} style={{ marginTop: 8 }}><span class="stampm on">{x.tb ? '教科書' : '裏切り'}</span><div class="grow"><b>{PATTERNS[x.id].name}</b><div class="xs t2">{x.fresh ? 'はじめて押したスタンプです！' : '2種類そろうと、図鑑の1ページが完成します。'}</div></div>{x.fresh && <span class="chip gold">NEW</span>}</div>)}</div>
     {o.proverb && <div class="card gilt pv"><div class="row"><Pic n="scrollCard" s={54} /><div class="grow"><span class="xs t3">格言カード {'★'.repeat(o.proverb.rarity)}</span><h2 style={{ fontSize: 20, color: 'var(--gold-hi)' }}>{o.proverb.text}</h2></div></div><p class="sm t2" style={{ marginTop: 6 }}>{o.proverb.meaning}</p></div>}
     {I.mode === 'free' && <div class="row card"><span class="grow sm t2">運用口座</span><b class="num" style={{ fontSize: 20 }}>{yen(save.value.account)}</b></div>}
-    <div class="col" style={{ gap: 10 }}>{canNext ? <Btn wide icon="next" onClick={() => leave(() => go({ n: 'academy', chapter: nx.chapter }))}>次の授業へ</Btn> : play.again && I.mode === 'free' ? <Btn wide icon="chart" onClick={() => go({ n: 'market' })}>次の相場を選ぶ</Btn> : null}{play.again && <Btn wide kind="sub" icon="replay" onClick={() => { const a = play.again!; startSession(a(), a); }}>{I.mode === 'free' || I.mode === 'replay' ? '同じ相場コードで復習する' : 'もう一度挑戦する'}</Btn>}<Btn wide kind={canNext ? 'sub' : canNext === undefined && !play.again ? '' : 'sub'} icon="home" onClick={() => leave(() => go({ n: 'home' }))}>ホームに戻る</Btn></div></>;
+    <div class="col" style={{ gap: 10 }}>{o.battle && <Btn wide icon="next" onClick={() => (o.battle!.end ? finale(o.battle!) : playDay())}>{o.battle.end ? '決着の場面へ' : `${o.battle.day + 2}日目へ進む`}</Btn>}{canNext ? <Btn wide icon="next" onClick={() => leave(() => go({ n: 'academy', chapter: nx.chapter }))}>次の授業へ</Btn> : play.again && I.mode === 'free' ? <Btn wide icon="chart" onClick={() => go({ n: 'market' })}>次の相場を選ぶ</Btn> : null}{play.again && <Btn wide kind="sub" icon="replay" onClick={() => { const a = play.again!; startSession(a(), a); }}>{I.mode === 'free' || I.mode === 'replay' ? '同じ相場コードで復習する' : 'もう一度挑戦する'}</Btn>}<Btn wide kind={!canNext && !play.again && !o.battle ? '' : 'sub'} icon="home" onClick={() => leave(() => go({ n: 'home' }))}>ホームに戻る</Btn></div></>;
 }

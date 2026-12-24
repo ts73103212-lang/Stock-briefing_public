@@ -5,14 +5,14 @@ import type { Session, SessionInit } from '../engine/session';
 
 export type Tab = 'home' | 'market' | 'learn' | 'dress' | 'records';
 export type Route =
-  | { n: 'title' } | { n: 'onboard' } | { n: Tab } | { n: 'settings' } | { n: 'academy'; chapter?: number } | { n: 'dojo' } | { n: 'book'; open?: string } | { n: 'terms'; open?: string } | { n: 'proverbs' } | { n: 'achievements' }
+  | { n: 'title' } | { n: 'onboard' } | { n: Tab } | { n: 'settings' } | { n: 'battle' } | { n: 'academy'; chapter?: number } | { n: 'dojo' } | { n: 'book'; open?: string } | { n: 'terms'; open?: string } | { n: 'proverbs' } | { n: 'achievements' }
   | { n: 'story'; title: string; lines: Line[]; room?: string; then: () => void; back?: () => void }
   | { n: 'trade' } | { n: 'result' };
 export const route = signal<Route>({ n: 'title' });
 
 // ───────── 画面の行き来 ─────────
 const HOME: Route = { n: 'home' }, one = (...a: string[]) => (n: string) => a.includes(n);
-const isRoot = one('title', 'onboard', 'home'), isTop = one('market', 'learn', 'dress', 'records', 'trade', 'result'), isEnd = one('title', 'onboard', 'story', 'trade', 'result');
+const isRoot = one('title', 'onboard', 'home'), isTop = one('battle', 'market', 'learn', 'dress', 'records', 'trade', 'result'), isEnd = one('title', 'onboard', 'story', 'trade', 'result');
 /** 戻り先。終わった取引や会話劇は積まないので、清算済みの相場に戻ることはない */
 let back: Route[] = [];
 export function go(r: Route) {

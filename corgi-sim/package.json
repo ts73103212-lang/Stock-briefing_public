@@ -1,7 +1,7 @@
 {
   "name": "corgi-sim",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "calibrate": "vite-node tools/calibrate.ts",
     "balance": "vite-node tools/balance.ts",
+    "battle-sim": "vite-node tools/battle-sim.ts",
     "build:embed": "tsc --noEmit && vite build --mode embed --outDir dist-embed",
     "market-env": "vite-node tools/build-market-env.ts"
   },

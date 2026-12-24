@@ -5,11 +5,12 @@ import { DaySim } from '../../engine/day';
 import { SECTOR_IDS, VOL_LABEL } from '../../engine/env';
 import type { SessionInit } from '../../engine/session';
 import { DIFF_MULT, DIFF_NAME } from '../../game/economy';
-import { codeInit, dailyInit, dailyOpen, env, freeInit, level, newCode, save, today } from '../../game/store';
+import { battleOf, BATTLES } from '../../content/battles';
+import { battleOpen, codeInit, dailyInit, dailyOpen, env, freeInit, level, newCode, save, today } from '../../game/store';
 import { MiniDaily } from '../chart/Chart';
 import { Face, Say } from '../components/Frank';
 import { Btn, Confirm, Header, Icon, Pic, Seg, Sheet, type Ask } from '../components/ui';
-import { resumeSession, startSession } from '../game';
+import { dropText, resumeSession, startSession } from '../game';
 import { man, pct, price, tone } from '../lib/fmt';
 import { sfx } from '../lib/audio';
 import { go } from '../nav';
@@ -23,12 +24,13 @@ const keep: { d: Difficulty; n: number; codes: string[] } = { d: 1, n: 1, codes:
 export function Market() {
   const s = save.value, E = env.value; if (first) { first = false; keep.d = s.exp === 'pro' ? 3 : s.exp === 'some' ? 2 : 1; } const [, re] = useState(0), [ask, setAsk] = useState<Ask | null>(null), [info, setInfo] = useState(false), [code, setCode] = useState<string | null>(null), d = keep.d, dd = s.daily.date === today(), on = !!s.active && !s.active.init.assisted && s.active.init.cfg.code === 'DAY-' + today(), open = dailyOpen(), free = s.features.includes('free'), daily = s.features.includes('daily');
   if (!keep.codes.length) keep.codes = [newCode(), newCode(), newCode()]; const inits = useMemo(() => (free ? (keep.n === 3 ? [freeInit(keep.codes[0]!, d, 3)] : keep.codes.map(c => freeInit(c, d, 1))) : []), [keep.codes, d, keep.n, free, E]), prev = useMemo(() => inits.map(i => new DaySim(i.cfg)), [inits]);
-  const begin = (i: SessionInit, again: () => SessionInit) => { const f = () => { keep.codes = []; startSession(i, again); }; if (save.value.active) setAsk({ title: '中断中の相場があります', text: '新しく始めると、中断した相場は消えます。', ok: '新しく始める', cancel: '戻る', on: f }); else f(); };
+  const begin = (i: SessionInit, again: () => SessionInit) => { const f = () => { keep.codes = []; startSession(i, again); }; if (save.value.active) setAsk({ title: '中断中の相場があります', text: dropText(), ok: '新しく始める', cancel: '戻る', on: f }); else f(); };
   const sec = SECTOR_IDS.filter(k => E.sectors[k]).sort((a, b) => E.sectors[b]! - E.sectors[a]!);
   return <div class="screen"><Header title="相場" back={false} /><div class="scroll"><div class="wrap">
     {s.active && <button type="button" class="card gilt row" onClick={() => resumeSession(s.active!)}><Icon n="play" cls="gold" /><b class="grow">中断した相場に戻る</b><Icon n="next" /></button>}
     <button type="button" class="card" onClick={() => { sfx('tap'); setInfo(true); }}><div class="row" style={{ gap: 14 }}><Icon n={E.trend > 0 ? 'sun' : E.trend < 0 ? 'rain' : 'cloud'} style={{ width: 42, height: 42, color: 'var(--gold-hi)' }} /><div class="grow"><b style={{ fontSize: 16 }}>今日の地合い: {E.label}</b><div class="sm t2">荒さは{VOL_LABEL[E.vol]}{sec.length ? `・強い業種は${SECTORS[sec[0]!].short}` : ''}</div></div><Icon n="next" cls="t3" /></div></button>
     <div class="card gilt pick" style={daily ? {} : { opacity: 0.6 }}><div class="row" style={{ gap: 12 }}><Pic n="dailySun" s={52} /><div class="grow"><h2 style={{ fontSize: 18 }}>今日の相場</h2><div class="sm t2">{daily ? (dd ? `今日の記録: 判断点 ${s.daily.best}。何度でも復習できます` : on ? 'まだ途中です。続きから進められます' : open ? '日替わりの1銘柄。本番は1日1回だけ' : '今日の本番は途中でやめました。復習ならできます') : 'アカデミー 1-5 を修了すると開きます'}</div></div></div>{daily && <Btn wide kind={open || on ? '' : 'sub'} onClick={() => (on ? resumeSession(s.active!) : begin(dailyInit(Math.min(d, 4) as Difficulty), () => dailyInit(Math.min(d, 4) as Difficulty)))}>{on ? '続きから' : !open ? '復習する' : `挑戦する（${DIFF_NAME[Math.min(d, 4) - 1]}）`}</Btn>}</div>
+    <button type="button" class="card gilt row btcard" onClick={() => { sfx('tap'); if (battleOpen(s)) go({ n: 'battle' }); else setAsk({ title: 'バトル', text: 'アカデミー 1-3 を修了すると挑めます。', ok: 'わかった', cancel: '閉じる', on: () => {} }); }} style={battleOpen(s) ? {} : { opacity: 0.6 }}><span class="fc">{(['mirai', 'daisuke', 'kuro'] as const).map(w => <Face key={w} who={w} size={40} />)}</span><span class="grow"><b style={{ fontSize: 17, display: 'block' }}>バトル</b><span class="xs t2">{s.battle.cur ? `${battleOf(s.battle.cur.key).name}と勝負の途中` : battleOpen(s) ? BATTLES.some(b => s.battle.win[b.key]) ? `仲間と真剣勝負（${BATTLES.filter(b => s.battle.win[b.key]).length}勝）` : '同じ相場で、仲間と勝負' : 'アカデミー 1-3 の修了で解放'}</span></span><Icon n={battleOpen(s) ? 'next' : 'lock'} cls="t3" /></button>
     <div><div class="head" style={{ marginBottom: 8 }}><h2>難易度</h2><span class="xs t3">ごほうび ×{DIFF_MULT[d - 1]}</span></div><Seg label="難易度" v={d} opts={([1, 2, 3, 4, 5] as Difficulty[]).map(x => ({ v: x, name: diffOpen(x) ? DIFF_NAME[x - 1] : <Icon n="lock" /> }))} on={x => { if (!diffOpen(x)) { setAsk({ title: DIFF_NAME[x - 1]!, text: need(x), ok: 'わかった', cancel: '閉じる', on: () => {} }); return; } keep.d = x; keep.codes = []; re(Math.random()); }} /><p class="sm t2" style={{ marginTop: 6 }}>{DTXT[d - 1]}</p></div>
     {!free ? <div class="card"><Say who="frank" mood="smile" text="フリートレードは、アカデミー 1-3 を終えると始められるよ。まずは基本の動きからいこう。" /><Btn wide kind="sub" cls="mt" onClick={() => go({ n: 'academy' })}>アカデミーへ</Btn></div> : <>
       <div class="head"><h2>銘柄を選ぶ</h2><span class="sm t2">運用口座 <b class="num gold">{man(s.account)}</b></span></div>{s.features.includes('multi') && <Seg label="銘柄の数" v={keep.n} opts={[{ v: 1, name: '1銘柄に集中' }, { v: 3, name: '3銘柄を同時に' }]} on={n => { keep.n = n; re(Math.random()); }} />}

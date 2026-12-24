@@ -1,8 +1,9 @@
 import { save } from '../../game/store';
+import { Player, type Track } from './bgm';
 /** 効果音はすべてその場で合成する（音源ファイルなし） */
 let ctx: AudioContext | null = null, out: GainNode, noise: AudioBuffer;
 function ac(): AudioContext | null {
-  if (!save.value.settings.sound && !save.value.settings.music) return null;
+  if (!save.value.settings.sound && !save.value.settings.bgm) return null;
   if (!ctx) { try { ctx = new AudioContext(); } catch { return null; } const c = ctx.createDynamicsCompressor(); out = ctx.createGain(); out.gain.value = 0.5; out.connect(c).connect(ctx.destination); noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   if (ctx.state !== 'running') void ctx.resume().catch(() => {}); return ctx;
 }
@@ -24,7 +25,14 @@ export type Sfx = keyof typeof SFX;
 export function sfx(k: Sfx) { if (!save.value.settings.sound) return; if (ac()) try { SFX[k](); } catch { /* 音が出せない環境では無音 */ } }
 export function buzz(p: number | number[]) { if (save.value.settings.haptics) try { navigator.vibrate?.(p); } catch { /* 非対応 */ } }
 
-// ── BGM: 兜町の夜っぽい、ゆっくりした和音を自動でつないでいく ──
-let mt = 0, bar = 0; const CH = [[146.8, 349.2, 440, 523.3, 659.3], [98, 349.2, 440, 493.9, 659.3], [130.8, 329.6, 392, 493.9, 587.3], [110, 329.6, 392, 523.3, 587.3]], SC = [523.3, 587.3, 659.3, 784, 880, 987.8];
-function measure() { if (!ctx || document.hidden) return; const c = CH[bar++ % 4]!; tone(c[0]!, 0, 2.6, 0.13, 'triangle'); tone(c[0]! * 1.5, 1.6, 1.2, 0.06, 'triangle'); for (const at of [0.05, 1.45]) c.slice(1).forEach((f, i) => tone(f, at + i * 0.012, at < 1 ? 1.7 : 1.3, 0.026)); for (let i = 0; i < 8; i++) hiss(i * 0.4 + (i % 2 ? 0.07 : 0), 0.05, i % 2 ? 0.009 : 0.016, 7000); if (Math.random() < 0.65) { let k = Math.floor(Math.random() * 6), at = 0.4; for (let i = 0; i < 4; i++) { tone(SC[k]!, at, 0.55, 0.03); at += Math.random() < 0.5 ? 0.4 : 0.47; k = Math.max(0, Math.min(5, k + Math.floor(Math.random() * 3) - 1)); } } }
-export function music(on: boolean) { clearInterval(mt); mt = 0; if (on && ac()) { measure(); mt = setInterval(measure, 3200) as unknown as number; } }
+// ── BGM ──
+let player: Player | null = null, want: Track | null = null;
+/** いまの場面の曲を決める。最初に画面を押すまでは、ブラウザの決まりで音を出せない */
+export function scene(k: Track | null) { want = k; sync(); }
+let ready = false;
+export const startMusic = () => { ready = true; sync(); };
+function sync() { const v = save.value.settings.bgm; if (!ready || !want || !v) { player?.stop(); return; } const c = ac(); if (!c) return; player ??= new Player(c, c.destination); if (player.vol !== v) player.volume(v); player.play(want); }
+export const setVolume = () => { if (player && save.value.settings.bgm) player.volume(save.value.settings.bgm); sync(); };
+/** 値が大きく動いた直後だけ、緊張感のある音を重ねる */
+export const heat = (ms = 9000) => player?.heat(ms);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { player?.halt(); void ctx?.suspend().catch(() => {}); } else if (ctx) { void ctx.resume().catch(() => {}); sync(); } });

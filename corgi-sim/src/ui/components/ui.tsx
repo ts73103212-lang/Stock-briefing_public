@@ -1,9 +1,8 @@
 import type { ComponentChildren, CSSProperties } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { GLOSSARY } from '../../content/glossary';
-import { save } from '../../game/store';
-import { readTerm } from '../../game/store';
-import { buzz, sfx, type Sfx } from '../lib/audio';
+import { readTerm, save, setting } from '../../game/store';
+import { buzz, setVolume, sfx, type Sfx } from '../lib/audio';
 import { addSheet, goBack, isTopSheet, term } from '../nav';
 import { ICONS, type IconName } from './icons';
 import { PICTURES } from './pictures';
@@ -22,6 +21,8 @@ export function Seg<T extends string | number>({ v, opts, on, label }: { v: T; o
 export const Meter = ({ v, style }: { v: number; style?: CSSProperties }) => <div class="meter" style={style}><i style={{ width: `${Math.max(0, Math.min(100, v))}%` }} /></div>;
 export const Toggle = ({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) => <button type="button" class="toggle" role="switch" aria-checked={on} aria-label={label} onClick={() => { sfx('tab'); set(!on); }} />;
 
+/** BGMの音量。動かすとすぐに変わる */
+export function Volume() { const v = save.value.settings.bgm; return <div class="vol row"><input type="range" min={0} max={100} step={5} value={v} aria-label="BGMの音量" style={{ '--v': `${v}%` }} onInput={e => { setting('bgm', Number(e.currentTarget.value)); setVolume(); }} /><span class="num sm">{v || '切'}</span></div>; }
 /** 数字がなめらかに増える */
 export function Count({ v, f = n => Math.round(n).toLocaleString('ja-JP'), ms = 700, from }: { v: number; f?: (n: number) => string; ms?: number; from?: number }) {
   const [n, setN] = useState(from ?? v), cur = useRef(from ?? v);

@@ -34,5 +34,8 @@
  "hand_sensu": {"thumb":[469,216,348,348],"back":false,"front":true},
  "hand_loupe": {"thumb":[470,227,313,313],"back":false,"front":true},
  "hand_soroban": {"thumb":[475,194,340,340],"back":false,"front":false},
- "hand_balloon": {"thumb":[400,68,508,508],"back":false,"front":true}
+ "hand_balloon": {"thumb":[400,68,508,508],"back":false,"front":true},
+ "hat_silver": {"thumb":[297,26,264,264],"back":false,"front":false,"tuck":true},
+ "face_silver": {"thumb":[257,227,230,230],"back":false,"front":false},
+ "body_silver": {"thumb":[110,355,592,592],"back":true,"front":true}
 }

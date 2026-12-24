@@ -1,18 +1,20 @@
 /** 教材・物語データの型。エンジンや画面からはここの型だけを参照する。 */
 
-export type CharId = 'frank' | 'mirai' | 'daisuke' | 'kuro';
+export type CharId = 'frank' | 'mirai' | 'daisuke' | 'kuro' | 'daniele';
 
 export type FrankMood = 'laugh' | 'smile' | 'teach' | 'worry' | 'wonder';
 export type MiraiMood = 'normal' | 'think' | 'worry' | 'surprise' | 'happy';
 export type DaisukeMood = 'normal' | 'hype' | 'cool' | 'rush' | 'panic' | 'sorry';
 export type KuroMood = 'normal' | 'loupe' | 'doubt' | 'smile';
+export type DanieleMood = 'normal' | 'sharp' | 'closed';
 
 /** セリフ1つ。スマホで読むため text は 60字以内。 */
 export type Line =
   | { who: 'frank'; mood: FrankMood; text: string }
   | { who: 'mirai'; mood: MiraiMood; text: string }
   | { who: 'daisuke'; mood: DaisukeMood; text: string }
-  | { who: 'kuro'; mood: KuroMood; text: string };
+  | { who: 'kuro'; mood: KuroMood; text: string }
+  | { who: 'daniele'; mood: DanieleMood; text: string };
 
 /** 相場パターン（= 脚本ID）。図鑑・復習・ステージで共通に使う。 */
 export const PATTERN_IDS = [
@@ -128,7 +130,7 @@ export type StatKey =
   | 'calmDays' | 'goodLosses' | 'skillWins' | 'watchDays' | 'dailyDone' | 'drills' | 'drillHits' | 'loginDays'
   | 'bestStreak' | 'patternsSeen' | 'patternsBoth' | 'level' | 'itemsOwned' | 'bond' | 'stagesCleared'
   | 'stars' | 'beatDaisuke' | 'beatKuro' | 'beatMirai' | 'shortTrades' | 'limitOrders' | 'termsRead'
-  | 'parallels' | 'proverbs' | 'pets' | 'reviews' | 'bestScore' | 'bigR';
+  | 'parallels' | 'proverbs' | 'pets' | 'reviews' | 'bestScore' | 'bigR' | 'battleWins' | 'battleRank';
 
 export interface Achievement {
   id: string;

@@ -40,8 +40,11 @@ export const Rig = memo(function Rig({ mood = 'smile', equip, live = true, talk 
   );
 });
 
-const NAMES: Record<CharId, string> = { frank: 'フランク先生', mirai: 'ミライちゃん', daisuke: 'ダイスケ先輩', kuro: 'クロさん' };
+const NAMES: Record<CharId, string> = { frank: 'フランク先生', mirai: 'ミライちゃん', daisuke: 'ダイスケ先輩', kuro: 'クロさん', daniele: 'ダニエレ' };
 export const charName = (id: CharId) => NAMES[id];
+/** 敬称を外した短い名前 */
+export const shortName = (id: CharId) => NAMES[id].replace(/先生|ちゃん|先輩|さん/, '');
+export const MODE_NAME: Record<string, string> = { free: 'フリー', daily: '今日の相場', replay: '復習', battle: 'バトル', stage: '授業' };
 /** 丸い顔アイコン。先生は着せ替えがそのまま反映される */
 export function Face({ who, mood, size = 52, talk }: { who: CharId; mood?: string; size?: number; talk?: boolean }) {
   return (

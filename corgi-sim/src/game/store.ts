@@ -1,12 +1,14 @@
 import { computed, signal } from '@preact/signals';
 import { ACHIEVEMENTS, MISSIONS } from '../content/achievements';
+import { BATTLES, battleOf, type BattleKey } from '../content/battles';
 import { itemById, type Item, type Slot } from '../content/items';
 import { PROVERBS } from '../content/proverbs';
 import { stageById, STAGES } from '../content/stages';
 import { PATTERN_IDS, type Achievement, type FeatureId, type Goal, type Mission, type MissionKind, type PatternId, type Proverb, type Stage, type StatKey } from '../content/types';
+import { battlePoints, matchOf, type DayPoints } from '../engine/battle';
 import { PATTERN_POOL } from '../engine/day';
 import { wasTextbook } from '../engine/debrief';
-import { internalEnv, parseEnv } from '../engine/env';
+import { dayEnv, internalEnv, parseEnv } from '../engine/env';
 import { hash32, makeCode, Rng } from '../engine/rng';
 import type { Session, SessionInit } from '../engine/session';
 import { levelOf, sessionReward, type Reward } from './economy';
@@ -21,7 +23,7 @@ export const replaceSave = (s: SaveData) => { save.value = s; flush(); };
 export const resetAll = () => { wipeSave(); save.value = freshSave(); flush(); };
 
 export const level = computed(() => levelOf(save.value.xp));
-export const env = computed(() => save.value.env ?? internalEnv(today()));
+export const env = computed(() => dayEnv(save.value.env, today()));
 export const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400e3);
 const stat = (s: SaveData, k: StatKey) => s.stats[k] ?? 0;
@@ -82,8 +84,33 @@ export function dailyInit(d: SessionInit['cfg']['difficulty']): SessionInit { co
 /** 今日の相場にまだ挑んでいないか（始めた時点で、その日の本番は使ったことになる） */
 export const dailyOpen = () => { const t = today(), d = save.value.daily; return d.date !== t && d.started !== t; };
 export function stageInit(st: Stage): SessionInit { const n = save.value.tries[st.id] ?? 0; return { cfg: { code: `ST${st.id}-${makeCode(new Rng(`${st.id}|${n}|${save.value.created}`))}`, difficulty: st.difficulty, patterns: [st.scenario], env: internalEnv('stage' + st.id), capital: START_ACCOUNT, lesson: true }, mode: 'stage', stageId: st.id, leverage: 1, coach: save.value.settings.coach }; }
+// ───────── バトル ─────────
+/** hidden=まだ存在を知らせない / hint=影だけ / lock=前の相手に勝つと開く / open */
+export function battleState(s: SaveData, k: BattleKey): 'hidden' | 'hint' | 'lock' | 'open' {
+  const w = s.battle.win; if (k === 'daniele') return w.oni ? 'open' : w.frank ? 'hint' : 'hidden'; if (k === 'oni') return w.frank ? 'open' : 'hidden';
+  const i = BATTLES.findIndex(b => b.key === k), p = BATTLES[i - 1]; return !p || w[p.key] ? 'open' : 'lock';
+}
+export const battleOpen = (s: SaveData) => s.features.includes('free');
+/** 今日の分の相場。1つの勝負の中では、地合いも型も日ごとに変わる */
+export function battleInit(): SessionInit | null {
+  const R = save.value.battle.cur; if (!R) return null; const B = battleOf(R.key), day = R.me.length, code = `BT-${R.id}-${day + 1}`, pats = new Rng('bt|' + R.id).shuffle(PATTERN_POOL[B.d]);
+  return { cfg: { code, difficulty: B.d, patterns: [pats[day % pats.length]!], env: internalEnv(code), capital: START_ACCOUNT }, mode: 'battle', leverage: B.leverage, coach: false, battle: { foe: B.foe, day, days: B.days, key: R.key, short: B.short } };
+}
+const drop = (s: SaveData) => { const R = s.battle.cur; if (!R) return; s.battle = { ...s.battle, cur: null, lose: { ...s.battle.lose, [R.key]: (s.battle.lose[R.key] ?? 0) + 1 } }; };
+export const startBattle = (key: BattleKey) => update(s => { drop(s); if (s.active?.init.battle) s.active = null; s.battle = { ...s.battle, seen: true, cur: { key, id: makeCode(new Rng(`${Date.now()}|${performance.now()}|${salt++}`)), me: [], foe: [] } }; }, true);
+/** 途中でやめたら、その勝負は負け */
+export const quitBattle = () => update(s => { drop(s); if (s.active?.init.battle) s.active = null; }, true);
+export interface BattleOut { key: BattleKey; day: number; days: number; me: DayPoints[]; foe: DayPoints[]; end: 'win' | 'lose' | null; first: boolean }
+function settleBattle(s: SaveData, x: Session, reward: Reward): BattleOut | null {
+  const b = x.init.battle, R = s.battle.cur, rv = x.rivalScores()[0]; if (!b || !R || !rv || R.key !== b.key || R.me.length !== b.day || !x.init.cfg.code.startsWith(`BT-${R.id}-`)) return null;
+  const B = battleOf(R.key), me = [...R.me, battlePoints(x.result())], foe = [...R.foe, battlePoints(rv.score)], end = me.length >= B.days ? matchOf(me, foe) : null, first = end === 'win' && !s.battle.win[B.key];
+  if (!end) { s.battle = { ...s.battle, cur: { ...R, me, foe } }; return { key: B.key, day: b.day, days: B.days, me, foe, end, first }; }
+  s.battle = { ...s.battle, cur: null, [end]: { ...s.battle[end], [B.key]: (s.battle[end][B.key] ?? 0) + 1 } };
+  if (end === 'win') { const n = first ? B.bones : Math.round(B.bones / 5), e = Math.round(n * 0.6); reward.parts.push({ name: `${B.name}に勝利${first ? '（はじめて）' : ''}`, xp: e, bones: n }); reward.xp += e; reward.bones += n; bump(s, 'battleWins'); peak(s, 'battleRank', BATTLES.indexOf(B) + 1); if (first && B.item) grantItem(s, B.item); if (first && B.key === 'frank') notify({ t: 'info', text: 'バトルに「フランク先生・鬼」があらわれた' }); }
+  return { key: B.key, day: b.day, days: B.days, me, foe, end, first };
+}
 /** 取引を始めるときの記録。下見してからのやり直しを、本番として数えないため */
-export function beginSession(i: SessionInit) { update(s => { s.last = null; if (i.mode === 'daily' && !i.assisted) s.daily = { ...s.daily, started: today() }; if (i.stageId) s.tries = { ...s.tries, [i.stageId]: (s.tries[i.stageId] ?? 0) + 1 }; }, true); }
+export function beginSession(i: SessionInit) { update(s => { s.last = null; if (s.active?.init.battle && !i.battle) { drop(s); s.active = null; } if (i.mode === 'daily' && !i.assisted) s.daily = { ...s.daily, started: today() }; if (i.stageId) s.tries = { ...s.tries, [i.stageId]: (s.tries[i.stageId] ?? 0) + 1 }; }, true); }
 /** 日誌に残っている一日を、そのまま作り直す */
 export function recordInit(r: SessionRecord): SessionInit | null { return r.pats && r.env ? { cfg: { code: r.code, difficulty: r.d, patterns: r.pats, env: r.env, capital: r.cap, ...(r.lesson ? { lesson: true } : {}) }, mode: 'replay', leverage: save.value.features.includes('margin') && r.d >= 3 ? 2 : 1, coach: save.value.settings.coach, assisted: true } : null; }
 /** 相場コードから始める。日誌にあれば同じ一日、なければ今日の地合いで作る。授業と日替わりのコードは日誌にあるときだけ使える */
@@ -102,7 +129,7 @@ export function judgeGoal(g: Goal, x: Session): boolean {
     case 'beat': return s.judgement > (x.rivalScores().find(r => r.id === g.rival)?.score.judgement ?? 0);
   }
 }
-export interface Outcome { reward: Reward; goals: { text: string; ok: boolean; fresh: boolean }[] | null; firstClear: boolean; proverb: Proverb | null; stamps: { id: PatternId; tb: boolean; fresh: boolean }[]; xpFrom: number; rescued: boolean; rivals: ReturnType<Session['rivalScores']> }
+export interface Outcome { reward: Reward; goals: { text: string; ok: boolean; fresh: boolean }[] | null; firstClear: boolean; proverb: Proverb | null; stamps: { id: PatternId; tb: boolean; fresh: boolean }[]; xpFrom: number; rescued: boolean; rivals: ReturnType<Session['rivalScores']>; battle?: BattleOut }
 
 /** 清算は1つの取引につき1回だけ。もう一度呼ばれても、前の結果を返す */
 const settled = new WeakMap<Session, Outcome>();
@@ -118,6 +145,7 @@ export function finishSession(x: Session): Outcome {
       if (!prev) { reward.parts.push({ name: 'はじめての修了', xp: 30, bones: 40 }); reward.xp += 30; reward.bones += 40; if (st.unlock) unlock(s, st.unlock); if (st.id === '3-5') grantItem(s, 'hat_cap'); if (st.id === '6-5') grantItem(s, 'hat_crown'); }
       progress(s, 'stage');
     }
+    if (I.battle) { const b = settleBattle(s, x, reward); if (b) out.battle = b; }
     s.bones += reward.bones; addXp(s, reward.xp); s.bond += I.assisted ? 0 : 1;
     if (I.mode === 'free') { s.account = Math.max(0, Math.round(s.account + sc.pnl)); const t = today(), a = s.assets.filter(z => z.d !== t); s.assets = [...a, { d: t, v: s.account }].slice(-400); }
     if (I.mode === 'daily' && !I.assisted) { const t = I.cfg.code.slice(4); s.daily = { ...s.daily, ...(t === today() ? { date: t, best: sc.judgement } : {}), days: [...s.daily.days.filter(d => d !== t), t].slice(-400) }; bump(s, 'dailyDone'); progress(s, 'daily'); }
@@ -126,7 +154,7 @@ export function finishSession(x: Session): Outcome {
       bump(s, 'stopsHonored', x.calm.filter(c => c.key === 'honored').length); bump(s, 'plannedTrades', T.filter(t => t.stop0 !== null && t.tag && t.tag !== 'none').length); if (T.length && sc.calm >= 85) bump(s, 'calmDays');
       bump(s, 'goodLosses', sc.reviews.filter(r => r.quadrant === 'goodLoss').length); bump(s, 'skillWins', sc.reviews.filter(r => r.quadrant === 'skillWin').length); if (sc.watch) bump(s, 'watchDays');
       bump(s, 'shortTrades', T.filter(t => t.side < 0).length); bump(s, 'limitOrders', T.filter(t => t.limitEntry).length); if (!sc.watch) peak(s, 'bestScore', sc.judgement); peak(s, 'bigR', Math.floor(Math.max(0, ...sc.reviews.map(r => r.r ?? 0))));
-      if (!sc.watch) for (const r of rv) if (sc.judgement > r.score.judgement) bump(s, r.id === 'daisuke' ? 'beatDaisuke' : r.id === 'kuro' ? 'beatKuro' : 'beatMirai');
+      if (!sc.watch) for (const r of rv) if (sc.judgement > r.score.judgement) { const k = ({ mirai: 'beatMirai', daisuke: 'beatDaisuke', kuro: 'beatKuro' } as Partial<Record<string, StatKey>>)[r.id]; if (k) bump(s, k); }
       const ax: [number, number, number, number] = [sc.entry, sc.risk, sc.exit, sc.discipline];
       s.records = [{ at: Date.now(), code: I.cfg.code, d: I.cfg.difficulty, pat: main.spec.pattern, name: main.spec.company.name, pats: I.cfg.patterns, env: { ...I.cfg.env, notes: [] }, ...(I.cfg.lesson ? { lesson: true } : {}), mode: I.mode, ...(I.stageId ? { stage: I.stageId } : {}), pnl: sc.pnl, pct: Math.round(sc.pnlPct * 100) / 100, cap: I.cfg.capital, j: sc.judgement, ax, rank: sc.rank, q: sc.quadrant, n: T.length, watch: sc.watch }, ...s.records].slice(0, 300);
       progress(s, 'play'); progress(s, 'score', 1, m => !sc.watch && sc.judgement >= (m.param ?? 0)); if (T.length) { if (T.every(t => t.stop0 !== null)) progress(s, 'use_stop'); progress(s, 'low_risk', 1, m => sc.reviews.every(r => r.entry.riskPct <= (m.param ?? 1) + 0.05)); if (T.every(t => t.tag && t.tag !== 'none')) progress(s, 'tag_all'); if (sc.reviews.every(r => !r.entry.chase)) progress(s, 'no_chase'); progress(s, 'win_r', 1, m => sc.reviews.some(r => (r.r ?? 0) >= (m.param ?? 1.5))); progress(s, 'few_trades', 1, m => T.length <= (m.param ?? 3)); }

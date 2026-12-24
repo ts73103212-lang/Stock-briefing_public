@@ -3,12 +3,14 @@ import { useEffect, useState } from 'preact/hooks';
 import { FEATURE_NAME, notify, save, toasts, visit, type Toast } from '../game/store';
 import { titleForLevel } from '../content/titles';
 import { Btn, Confirm, Guilloche, Icon, Pic, Sheet, TermSheet } from './components/ui';
-import { askStart } from './game';
+import { askStart, dropText } from './game';
 import { Rig } from './components/Frank';
 import { mountFx, confetti } from './lib/fx';
-import { sfx } from './lib/audio';
-import { go, hold, route, term, type Tab } from './nav';
+import { scene, sfx } from './lib/audio';
+import type { Track } from './lib/bgm';
+import { go, hold, play, route, term, type Route, type Tab } from './nav';
 import type { IconName } from './components/icons';
+import { Battle } from './screens/Battle';
 import { Dojo } from './screens/Dojo';
 import { Dress } from './screens/Dress';
 import { Home, homeGap } from './screens/Home';
@@ -35,12 +37,15 @@ function Toasts() {
   if (x.t === 'feature') { const F = FEATURE_NAME[x.f]; return <Sheet mid label="新しい機能" onClose={next}><div style={{ textAlign: 'center' }}><Pic n="chest" s={92} /><p class="sm gold">新しい機能が開きました</p><h2 style={{ fontSize: 24 }}>{F.name}</h2><p class="t2" style={{ margin: '4px 0 16px' }}>{F.desc}</p><Btn wide onClick={next}>わかった</Btn></div></Sheet>; }
   const z = BODY[x.t](x as never); return <button type="button" class="toast" key={`${z.a}${q.length}`} onClick={next} aria-live="polite"><Pic n={z.pic} /><span class="grow" style={{ lineHeight: 1.45 }}><b style={{ display: 'block' }}>{z.a}</b>{z.b && <span class="xs t2">{z.b}</span>}</span></button>;
 }
+/** 場面ごとの曲 */
+const trackOf = (r: Route): Track | null => { const foe = play.s?.init.battle?.foe; return r.n === 'title' ? null : r.n === 'story' ? (r.lines[0]?.who === 'daniele' || (r.title === '勝負あり' && r.lines.some(l => l.who === 'daniele')) ? 'daniele' : 'talk') : r.n === 'trade' ? (foe === 'daniele' ? 'daniele' : foe ? 'battle' : 'trade') : r.n === 'result' ? 'result' : r.n === 'dojo' ? 'trade' : 'home'; };
 export function App() {
   const r = route.value, tab = TABS.some(t => t.n === r.n); const [, tick] = useState(0);
   useEffect(() => { const f = () => { if (document.hidden) return; const v = visit(); if (v) { homeGap.v = v.days; notify({ t: 'info', text: `おかえりなさい！ 来訪ボーナス 骨コイン+${v.bonus}` }); } tick(Date.now()); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  useEffect(() => scene(trackOf(r)), [r]);
   const c = save.value.settings; useEffect(() => { document.documentElement.dataset.colors = c.colors; document.documentElement.dataset.motion = c.motion ? 'on' : 'off'; }, [c.colors, c.motion]);
-  const page = r.n === 'title' ? <Title /> : r.n === 'onboard' ? <Onboard /> : r.n === 'home' ? <Home /> : r.n === 'market' ? <Market /> : r.n === 'learn' ? <Learn /> : r.n === 'dress' ? <Dress /> : r.n === 'records' ? <Records /> : r.n === 'settings' ? <Settings /> : r.n === 'academy' ? <Academy chapter={r.chapter} key={r.chapter} /> : r.n === 'dojo' ? <Dojo /> : r.n === 'book' ? <Book open={r.open} /> : r.n === 'terms' ? <Terms /> : r.n === 'proverbs' ? <Proverbs /> : r.n === 'achievements' ? <Achievements /> : r.n === 'story' ? <Story key={r.title} title={r.title} lines={r.lines} room={r.room} then={r.then} /> : r.n === 'trade' ? <Trade /> : <Result />;
+  const page = r.n === 'title' ? <Title /> : r.n === 'onboard' ? <Onboard /> : r.n === 'home' ? <Home /> : r.n === 'market' ? <Market /> : r.n === 'learn' ? <Learn /> : r.n === 'dress' ? <Dress /> : r.n === 'records' ? <Records /> : r.n === 'settings' ? <Settings /> : r.n === 'academy' ? <Academy chapter={r.chapter} key={r.chapter} /> : r.n === 'battle' ? <Battle /> : r.n === 'dojo' ? <Dojo /> : r.n === 'book' ? <Book open={r.open} /> : r.n === 'terms' ? <Terms /> : r.n === 'proverbs' ? <Proverbs /> : r.n === 'achievements' ? <Achievements /> : r.n === 'story' ? <Story key={r.title} title={r.title} lines={r.lines} room={r.room} then={r.then} /> : r.n === 'trade' ? <Trade /> : <Result />;
   const newItem = false, mis = save.value.missions; const dots: Partial<Record<Tab, boolean>> = { home: !!mis.ids.length && mis.claimed.length < mis.ids.length && !save.value.records.length, dress: newItem };
   return <>{page}{tab && <nav class="tabs" aria-label="メニュー">{TABS.map(t => <button type="button" key={t.n} aria-current={r.n === t.n ? 'page' : undefined} onClick={() => { if (r.n !== t.n) { sfx('tab'); go({ n: t.n }); } }}><Icon n={t.i} />{t.t}{dots[t.n] && <i class="dot" />}</button>)}</nav>}
-    <Toasts />{askStart.value && <Confirm a={{ title: '中断中の相場があります', text: '新しく始めると、中断した相場は消えます。', ok: '新しく始める', cancel: '戻る', on: askStart.value }} close={() => (askStart.value = null)} />}{term.value && <div style={{ position: 'fixed', inset: 0, zIndex: 70 }}><TermSheet /></div>}{updateReady.value && tab && <button type="button" class="toast" onClick={() => updateReady.value?.()}><Icon n="download" cls="gold" /><span class="grow"><b style={{ display: 'block' }}>新しい版があります</b><span class="xs t2">押すと更新します。記録はそのままです。</span></span></button>}<canvas class="fx" ref={mountFx} aria-hidden="true" /></>;
+    <Toasts />{askStart.value && <Confirm a={{ title: '中断中の相場があります', text: dropText(), ok: '新しく始める', cancel: '戻る', on: askStart.value }} close={() => (askStart.value = null)} />}{term.value && <div style={{ position: 'fixed', inset: 0, zIndex: 70 }}><TermSheet /></div>}{updateReady.value && tab && <button type="button" class="toast" onClick={() => updateReady.value?.()}><Icon n="download" cls="gold" /><span class="grow"><b style={{ display: 'block' }}>新しい版があります</b><span class="xs t2">押すと更新します。記録はそのままです。</span></span></button>}<canvas class="fx" ref={mountFx} aria-hidden="true" /></>;
 }

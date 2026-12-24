@@ -4,7 +4,7 @@ import { charName, Rig, Typed } from '../components/Frank';
 import { Btn, Icon } from '../components/ui';
 import { sfx } from '../lib/audio';
 
-const SPOT: Record<Exclude<CharId, 'frank'>, 'l' | 'r'> = { mirai: 'l', daisuke: 'r', kuro: 'r' };
+const SPOT: Record<Exclude<CharId, 'frank'>, 'l' | 'r'> = { mirai: 'l', daisuke: 'r', kuro: 'r', daniele: 'r' };
 /** 会話劇。話している人だけを明るく、直前の相手は少し暗く残す */
 export function Story({ title, lines, room = 'room_study', then }: { title: string; lines: Line[]; room?: string; then: () => void }) {
   const [i, setI] = useState(0), [done, setDone] = useState(false), [skip, setSkip] = useState(0); const l = lines[i]!, end = i >= lines.length - 1;

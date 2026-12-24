@@ -3,6 +3,7 @@
 遊んでいるうちに、自然と株取引が上手になる。架空の会社だけを使う、仮想の日本株デイトレードゲームです。
 
 - 1日の相場を数分〜十数分に圧縮して売買し、終わったらフランク先生が「なぜ動いたか」「その判断は良かったか」を解説します
+- 慣れてきたら「バトル」。同じ相場で仲間と3〜5日間戦い、損益と判断の合計で勝敗を決めます
 - スマホ（iPhone / Android）・タブレット・PC のブラウザで動き、ホーム画面に追加すればアプリのように、オフラインでも遊べます
 - アカウント不要。記録は端末の中だけ。サーバー費用・データ料金・AI利用料はかかりません
 
@@ -25,6 +26,7 @@ npm test              # テスト
 npm run build         # 本番ビルド（dist/）
 npm run calibrate     # 見込み確率が当たっているかの検査
 npm run balance       # 無謀な遊び方が得にならないかの検査
+npm run battle-sim    # バトルの相手の強さの検査
 npm run market-env    # 取得済みの市況から public/market-env.json を作る
 ```
 
@@ -37,6 +39,8 @@ npm run market-env    # 取得済みの市況から public/market-env.json を�
 | 授業を足す | `src/content/stages.ts` |
 | 値動きの型を足す | `src/content/patterns.ts`（説明）と `src/engine/patterns*`（展開） |
 | 用語・格言・セリフ | `src/content/glossary.ts` / `proverbs.ts` / `lines.ts` |
+| バトルの相手 | `src/content/battles.ts`（日数・セリフ・ごほうび）と `src/engine/rivals.ts`（売買の癖） |
+| BGM | `src/ui/lib/bgm.ts`（曲は数字の配列） |
 | 衣装 | `src/content/items.ts` と `tools/art/README.md` |
 | 有料機能 | `src/game/entitlements.ts` |
 

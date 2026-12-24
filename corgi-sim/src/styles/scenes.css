@@ -44,8 +44,9 @@
   .tabs { min-height: 46px; } .tabs button { flex-direction: row; gap: 6px; padding-block: 6px; }
 }
 
-/* ── 背の低いスマホのホーム（試作）: 吹き出しの下に先生の顔が必ず出るよう、上半身を大きく見せる ── */
+/* ── 背の低いスマホのホーム: 吹き出しの下に先生の顔が必ず出るよう、上半身を大きく見せる ── */
 @media (max-height: 720px) and (max-width: 480px) and (orientation: portrait) {
   .home .stagebox { overflow: hidden; } .home .bub { top: 0; } .home .bub .say { padding: 7px 14px; line-height: 1.5; }
   .home .hero { top: 84px; bottom: auto; height: 330px; } .home .buddy { top: 100px; bottom: auto; height: 250px; right: 8px; }
+  .home .dock .wrap:has(.extra) .duo { display: none; } /* お知らせが出ている間は、先生の顔をかくさない */
 }

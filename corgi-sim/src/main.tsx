@@ -4,6 +4,7 @@ import './styles/base.css';
 import './styles/scenes.css';
 import './styles/trade.css';
 import './styles/result.css';
+import './styles/battle.css';
 import { App, updateReady } from './ui/App';
 import { homeGap } from './ui/screens/Home';
 

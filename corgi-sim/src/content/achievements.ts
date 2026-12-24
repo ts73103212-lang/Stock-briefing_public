@@ -66,6 +66,11 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'daisuke_10', name: '先輩、お先です', desc: 'ダイスケ先輩に判断点で10回勝つ', stat: 'beatDaisuke', need: 10, bones: 120, tier: 1 },
   { id: 'mirai_10', name: '良き同期', desc: 'ミライちゃんに判断点で10回勝つ', stat: 'beatMirai', need: 10, bones: 250, tier: 2 },
   { id: 'kuro_10', name: '黒猫の好敵手', desc: 'クロさんに判断点で10回勝つ', stat: 'beatKuro', need: 10, bones: 500, item: 'hand_loupe', tier: 3 },
+  { id: 'battle_1', name: '手合わせの礼', desc: 'バトルではじめて勝つ', stat: 'battleWins', need: 1, bones: 80, tier: 1 },
+  { id: 'battle_kuro', name: '三人抜き', desc: 'バトルでクロさんに勝つ', stat: 'battleRank', need: 3, bones: 200, tier: 2 },
+  { id: 'battle_frank', name: '先生を越えた日', desc: 'バトルでフランク先生に勝つ', stat: 'battleRank', need: 4, bones: 400, tier: 3 },
+  { id: 'battle_last', name: '寡黙なる頂', desc: 'バトルの最後の相手に勝つ', stat: 'battleRank', need: 6, bones: 1000, tier: 4 },
+  { id: 'battle_20', name: '勝負の常連', desc: 'バトルに20回勝つ', stat: 'battleWins', need: 20, bones: 400, tier: 3 },
 
   // 先生となかよく
   { id: 'pets_10', name: 'なでなで係', desc: '先生を10回なでる', stat: 'pets', need: 10, bones: 50, tier: 1 },

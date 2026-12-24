@@ -2,11 +2,17 @@ import type { Outcome } from './store';
 import type { FeatureId, PatternId, StatKey } from '../content/types';
 import type { Slot } from '../content/items';
 import type { SavedSession } from '../engine/session';
+import { BATTLES, type BattleKey } from '../content/battles';
+import type { DayPoints } from '../engine/battle';
 import type { Quadrant, Rank } from '../engine/evaluate';
 import type { MarketEnv } from '../engine/types';
 
 export type Experience = 'new' | 'some' | 'pro';
-export interface Settings { sound: boolean; music: boolean; haptics: boolean; colors: 'jp' | 'us'; pauseOnOrder: boolean; oneTap: boolean; coach: boolean; speed: number; motion: boolean; rivals: boolean }
+/** 進行中のバトル。me と foe は、終わった日の点数 */
+export interface BattleRun { key: BattleKey; id: string; me: DayPoints[]; foe: DayPoints[] }
+export interface BattleBook { cur: BattleRun | null; win: Partial<Record<BattleKey, number>>; lose: Partial<Record<BattleKey, number>>; seen: boolean }
+/** bgm は音量（0〜100、0で鳴らさない） */
+export interface Settings { sound: boolean; bgm: number; haptics: boolean; colors: 'jp' | 'us'; pauseOnOrder: boolean; oneTap: boolean; coach: boolean; speed: number; motion: boolean; rivals: boolean }
 export interface PatternStat { n: number; tb: number; bt: number; sumJ: number; pnl: number; drills: number; hits: number }
 export interface SessionRecord {
   at: number; code: string; d: 1 | 2 | 3 | 4 | 5; pat: PatternId; name: string; mode: string; stage?: string; pnl: number; pct: number; cap: number;
@@ -34,6 +40,9 @@ export interface SaveData {
   pet: { date: string; n: number };
   terms: string[]; proverbs: string[]; stories: number[]; seenItems: string[];
   records: SessionRecord[]; assets: { d: string; v: number }[];
+  battle: BattleBook;
+  /** 感想のお願いを出したか */
+  asked: boolean;
   active: SavedSession | null; env: MarketEnv | null;
   /** 解説を読み終えていない、直前の一日 */
   last: { s: SavedSession; out: Outcome } | null;
@@ -41,11 +50,11 @@ export interface SaveData {
 export const START_ACCOUNT = 3_000_000;
 export const freshSave = (): SaveData => ({
   v: 1, created: Date.now(), updated: Date.now(), onboarded: false, exp: 'new', tutorial: false,
-  settings: { sound: true, music: false, haptics: true, colors: 'jp', pauseOnOrder: true, oneTap: false, coach: true, speed: 1, motion: true, rivals: true },
+  settings: { sound: true, bgm: 35, haptics: true, colors: 'jp', pauseOnOrder: true, oneTap: false, coach: true, speed: 1, motion: true, rivals: true },
   xp: 0, bones: 120, bond: 0, account: START_ACCOUNT, restarts: 0, stats: {},
   owned: ['hat_top', 'neck_tie', 'hand_pointer', 'room_study'], equip: { hat: 'hat_top', neck: 'neck_tie', hand: 'hand_pointer', room: 'room_study' },
   stages: {}, features: [], patterns: {}, achievements: {}, missions: { date: '', ids: [], prog: {}, claimed: [], bonus: false }, daily: { date: '', best: 0, days: [] },
-  login: { last: '', streak: 0 }, pet: { date: '', n: 0 }, terms: [], proverbs: [], stories: [], seenItems: [], records: [], assets: [], active: null, env: null, tries: {}, last: null,
+  login: { last: '', streak: 0 }, pet: { date: '', n: 0 }, terms: [], proverbs: [], stories: [], seenItems: [], records: [], assets: [], active: null, env: null, tries: {}, last: null, battle: { cur: null, win: {}, lose: {}, seen: false }, asked: false,
 });
 
 const KEY = 'corgi-sim/save', BAK = 'corgi-sim/save-prev';
@@ -55,7 +64,9 @@ const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
 export function migrate(x: unknown): SaveData | null {
   if (!isObj(x) || x.v !== 1 || typeof x.xp !== 'number') return null; const f = freshSave() as unknown as Record<string, unknown>, out: Record<string, unknown> = { ...f };
   for (const k of Object.keys(f)) { const a = f[k], b = x[k]; if (b === undefined) continue; if (a === null || (k === 'active' || k === 'env' || k === 'last')) out[k] = b; else if (Array.isArray(a)) { if (Array.isArray(b)) out[k] = b; } else if (isObj(a)) { if (isObj(b)) out[k] = { ...a, ...b }; } else if (typeof a === typeof b && (typeof b !== 'number' || Number.isFinite(b))) out[k] = b; }
-  const s = out as unknown as SaveData; s.xp = Math.max(0, s.xp); s.bones = Math.max(0, Math.round(s.bones)); if (s.active && (!isObj(s.active) || !Array.isArray(s.active.log))) s.active = null; if (s.last && (!isObj(s.last) || !isObj(s.last.s) || !isObj(s.last.out))) s.last = null; return s;
+  const s = out as unknown as SaveData; s.xp = Math.max(0, s.xp); s.bones = Math.max(0, Math.round(s.bones)); if (s.active && (!isObj(s.active) || !Array.isArray(s.active.log))) s.active = null; if (s.last && (!isObj(s.last) || !isObj(s.last.s) || !isObj(s.last.out))) s.last = null;
+  const R = s.battle.cur; if (R && (!isObj(R) || typeof R.id !== 'string' || !BATTLES.some(b => b.key === R.key) || !Array.isArray(R.me) || !Array.isArray(R.foe) || R.me.length !== R.foe.length)) s.battle = { ...s.battle, cur: null };
+  if (![0.5, 1, 2, 4, 8].includes(s.settings.speed)) s.settings = { ...s.settings, speed: s.settings.speed < 0.5 ? 0.5 : 1 }; delete (s.settings as unknown as Record<string, unknown>)['music']; return s;
 }
 let mem: string | null = null; // localStorage が使えない環境用
 export let storageOk = true;
