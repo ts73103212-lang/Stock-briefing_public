@@ -4,7 +4,7 @@ let ctx: AudioContext | null = null, out: GainNode, noise: AudioBuffer;
 function ac(): AudioContext | null {
   if (!save.value.settings.sound && !save.value.settings.music) return null;
   if (!ctx) { try { ctx = new AudioContext(); } catch { return null; } const c = ctx.createDynamicsCompressor(); out = ctx.createGain(); out.gain.value = 0.5; out.connect(c).connect(ctx.destination); noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  if (ctx.state === 'suspended') void ctx.resume(); return ctx;
+  if (ctx.state !== 'running') void ctx.resume().catch(() => {}); return ctx;
 }
 function tone(f: number, at: number, len: number, vol: number, type: OscillatorType = 'sine', to?: number, dest?: AudioNode) { const c = ctx!, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(dest ?? out); o.start(t); o.stop(t + len + 0.05); }
 function hiss(at: number, len: number, vol: number, f: number, q = 1) { const c = ctx!, t = c.currentTime + at, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = noise; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(b).connect(g).connect(out); s.start(t, Math.random() * 0.5, len + 0.05); }

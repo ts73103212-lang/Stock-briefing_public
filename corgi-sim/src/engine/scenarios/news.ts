@@ -98,16 +98,16 @@ export const offering: Scenario = {
   setup: (r, co) => { const dil = r.range(3, 16); return { daily: r.chance(0.6) ? 'up' : 'runup', preRun: r.range(0.1, 0.5), gap: -(0.8 + dil * r.range(0.07, 0.12)), quoteDelay: r.int(2, 9), news: [mkOffering(r, co, dil, -1)], weights: { herd: 0.9 } }; },
   *run(c) {
     yield* c.until(() => !c.s.quoting, 20);
-    c.mark('inst', -1, '増資で1株の価値が薄まる', '新しい株が増えると、同じ利益をより多くの株で分けることになる。理屈どおりに売りが殺到し、特別売り気配から始まった。', 1.8, 0);
+    c.mark('inst', -1, '増資で1株の取り分が薄まる', '新しい株が増えると、同じ利益をより多くの株で分けることになる。理屈どおりに売りが殺到し、特別売り気配から始まった。', 1.8, 0);
     yield* c.move('contra', c.u + c.r(0.15, 0.45), c.r(8, 18), { vol: 2 });
     const ok = c.resolve({
       id: 'offering_sold', dir: -1, base: 0.05, w: { news: 1.0, market: 0.5, vwap: 0.6, rvol: 0.3 },
       question: '大きく下げて始まり、少し戻した。まだ売られる？',
-      yes: '増資で株を受け取る投資家が、先に売って値下がりに備えていた。戻りはその売り場になった。',
+      yes: '1株の取り分が薄まるのを嫌う人が、戻ったところで売った。買い手も、公募の値段が決まるまで急がなかった。',
       no: '薄まる分は寄り付きの下げで値段に入り終えていた。成長のための増資と見た買いが入った。',
     });
     if (ok) { c.mark('shorts', -1, '戻りを売られる', '増資の発表後は、売り圧力が数日続くことが多い。値ごろ感だけの買いは、その受け皿になりやすい。', 2.3); yield* c.move('inst', c.open - c.r(0.5, 1.1), c.r(34, 60), { vol: 1.4 }); yield* tail(c, -0.5); }
-    else { c.mark('contra', 1, '下げすぎの修正', '株式が増える割合よりも大きく下げていた。計算すれば「行き過ぎ」に気づけた場面。', 2.3); yield* c.move('contra', c.open + c.r(0.6, 1.2), c.r(38, 66), { vol: 1.4 }); yield* tail(c, 0.4); }
+    else { c.mark('contra', 1, '売りが一巡して戻す', '薄まる分の多くは、始まりの下げで値段に入ったと見る買いが勝った。ただ、下げ幅だけで「行き過ぎ」とは決められない。', 2.3); yield* c.move('contra', c.open + c.r(0.6, 1.2), c.r(38, 66), { vol: 1.4 }); yield* tail(c, 0.4); }
   },
 };
 

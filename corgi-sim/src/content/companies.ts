@@ -53,7 +53,7 @@ export const COMPANIES: Company[] = [
   // 商社・卸
   { code: '0351', name: '帆影物産', sector: 'trading', cap: 'large', desc: '資源から食料まで扱う総合商社。', quirk: '長期の大口が下で待っている。押し目が浅くなりやすい。' },
   { code: '0352', name: '千石通商', sector: 'trading', cap: 'large', desc: '穀物と金属の貿易に強い。', quirk: '自社株買いの発表が多く、下げた日に買いが入りやすい。' },
-  { code: '0353', name: '南蛮屋商事', sector: 'trading', cap: 'mid', desc: '輸入食材と洋酒の卸売り。', quirk: '円高の日に買われる、商社の中の変わり者。' },
+  { code: '0353', name: '舶来屋商事', sector: 'trading', cap: 'mid', desc: '輸入食材と洋酒の卸売り。', quirk: '円高の日に買われる、商社の中の変わり者。' },
   { code: '0354', name: '銅鑼商会', sector: 'trading', cap: 'mid', desc: '工場向けの部品と工具の卸。', quirk: '普段は無風。決算の日だけ銅鑼が鳴ったように動く。' },
   { code: '0355', name: '渡り鳥貿易', sector: 'trading', cap: 'small', desc: '世界の雑貨を探して仕入れる。', quirk: '出来高が少なく、まとまった注文1つで窓を開ける。' },
   // 医薬・バイオ

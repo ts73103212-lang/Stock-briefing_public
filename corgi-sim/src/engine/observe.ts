@@ -63,16 +63,16 @@ export function observe(v: View, t = v.t): Features {
 
 /** 手がかりの呼び名と、良い/悪いときの言い回し（解説・コーチ共通） */
 export const FEATURE_TEXT: Record<EvidenceKey, { name: string; pos: string; neg: string; term?: string }> = {
-  vwap: { name: 'VWAPとの位置', pos: 'VWAPより上（今日買った人の多くが含み益）', neg: 'VWAPより下（今日買った人の多くが含み損）', term: 'vwap' },
+  vwap: { name: 'VWAPとの位置', pos: 'VWAPより上（今日買った人は、ならすと含み益）', neg: 'VWAPより下（今日買った人は、ならすと含み損）', term: 'vwap' },
   slope: { name: 'VWAPの傾き', pos: 'VWAPが右肩上がり', neg: 'VWAPが右肩下がり', term: 'vwap' },
   ma: { name: '移動平均線の並び', pos: '短い線が長い線の上（上向き）', neg: '短い線が長い線の下（下向き）', term: 'ma' },
   mom: { name: '直近20分の勢い', pos: '直近20分は買いが優勢', neg: '直近20分は売りが優勢', term: 'trend' },
   burst: { name: '出来高をともなう動き', pos: '出来高をともなって上げている', neg: '出来高をともなって下げている', term: 'volume' },
-  market: { name: '地合い', pos: '指数が追い風', neg: '指数が向かい風', term: 'market_mood' },
+  market: { name: '地合い', pos: '指数が上向き', neg: '指数が下向き', term: 'market_mood' },
   sector: { name: 'セクターの強さ', pos: '同じ業種に買いが入っている', neg: '同じ業種が売られている', term: 'sector' },
   daily: { name: '日足の流れ', pos: '日足は上向き', neg: '日足は下向き', term: 'trend' },
   room: { name: '値幅の余地', pos: '上の壁まで余地がある', neg: 'すぐ上に壁がある', term: 'resistance' },
-  ext: { name: '行き過ぎ', pos: 'VWAPから下に離れすぎ（戻りやすい）', neg: 'VWAPから上に離れすぎ（反落しやすい）', term: 'fomo' },
+  ext: { name: '行き過ぎ', pos: 'VWAPから下に離れすぎ（反発もありうる）', neg: 'VWAPから上に離れすぎ（反落に注意）', term: 'fomo' },
   wick: { name: '直近の値幅のどこにいるか', pos: '直近の値幅の上の方で粘っている', neg: '直近の高値から押し戻されている', term: 'wick' },
   news: { name: '材料の強さ', pos: '市場予想を上回る材料', neg: '市場予想を下回る材料', term: 'consensus' },
   priced: { name: '織り込み', pos: '事前に売られていて悪材料は織り込み気味', neg: '事前に買われていて好材料は織り込み気味', term: 'priced_in' },
@@ -80,7 +80,7 @@ export const FEATURE_TEXT: Record<EvidenceKey, { name: string; pos: string; neg:
   levelBreak: { name: '節目の突破', pos: '節目を上抜けた直後', neg: '節目を割り込んだ直後', term: 'breakout' },
   rvol: { name: '出来高', pos: '出来高が平常より多い', neg: '出来高が平常より少ない', term: 'rvol' },
   tests: { name: 'ラインを試した回数', pos: '何度も試されて壁が薄くなっている', neg: 'まだ壁が厚い', term: 'resistance' },
-  late: { name: '時間帯', pos: '時間が味方', neg: '残り時間が少ない', term: 'closing_auction' },
+  late: { name: '時間帯', pos: '一日の終わりが近い', neg: 'まだ時間が残っている', term: 'closing_auction' },
   gap: { name: '寄り付きの窓', pos: '窓を開けて高く始まった', neg: '窓を開けて安く始まった', term: 'gap' },
 };
 export const isFeature = (k: EvidenceKey): k is Feature => !['rvol', 'tests', 'late', 'gap'].includes(k);

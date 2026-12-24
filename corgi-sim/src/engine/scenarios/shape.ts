@@ -157,9 +157,9 @@ export const vwap_battle: Scenario = {
         id: 'vwap_test', dir: side, base: 0.35 - n * 0.06, w: { slope: 0.7, market: 0.6, daily: 0.35, rvol: 0.15 },
         question: side > 0 ? `上からVWAP（${c.yen(vw())}）まで下げてきた。支えられる？` : `下からVWAP（${c.yen(vw())}）まで戻してきた。跳ね返される？`,
         yes: side > 0 ? '平均コストで買いたい大口の注文が受け止めた。' : '「平均まで戻ったら逃げたい」売りに押し返された。',
-        no: side > 0 ? 'VWAPを割り、今日買った人の過半が含み損に。逃げる売りが増えた。' : 'VWAPを奪い返し、空気が変わった。買い戻しも入った。',
+        no: side > 0 ? 'VWAPを割り、今日買った人は平均で含み損に。逃げる売りが増えた。' : 'VWAPを奪い返し、空気が変わった。買い戻しも入った。',
       });
-      if (!hold) { side = -side as 1 | -1; c.mark('momo', side, side > 0 ? 'VWAPを奪回' : 'VWAPを割り込む', side > 0 ? '平均コストの上に戻ると、今日買った人の多くが含み益になり、売り急ぐ人が減る。' : '平均コストの下では、今日買った人の多くが含み損。戻ると売られやすくなる。', 1.7); }
+      if (!hold) { side = -side as 1 | -1; c.mark('momo', side, side > 0 ? 'VWAPを奪回' : 'VWAPを割り込む', side > 0 ? '平均コストの上に戻ると、今日買った人は平均で含み益になり、売り急ぐ人が減る。' : '平均コストの下では、今日買った人は平均で含み損。戻ると売られやすくなる。', 1.7); }
       yield* c.move(side > 0 ? 'inst' : 'profit', vw() + side * c.r(0.35, 0.7), c.r(14, 28), { vol: 1.25 });
     }
     yield* tail(c, side * 0.6);

@@ -73,7 +73,7 @@ export const panic_rebound: Scenario = {
   *run(c) {
     const o = c.u; yield* c.move('inst', o - c.r(0.4, 0.6), c.r(22, 38), { vol: 1.2 });
     yield* c.move('contra', c.u + c.r(0.08, 0.16), c.r(6, 12), { vol: 0.8 });
-    c.mark('herd', -1, '下げが加速する', '信用取引で買っていた人の強制的な売り（追い証）も混じり始めた。怖さが怖さを呼ぶ。', 1.6);
+    c.mark('herd', -1, '下げが加速する', '追証（保証金の追加）を払えない人の、強制的な売りも混じり始めた。怖さが怖さを呼ぶ。', 1.6);
     const sold = c.rng.next(); yield* c.move('herd', o - c.r(1.5, 2.2), c.r(16, 28), { vol: 1.8 + sold * 3, max: 0.2 }); const lo = c.u;
     yield* c.move('contra', lo + c.r(0.15, 0.28), c.r(4, 8), { vol: 2 + sold * 2 });
     const ok = c.resolve({

@@ -39,7 +39,7 @@ export const ITEMS: Item[] = [
   // 顔
   { id: 'face_round', slot: 'face', name: '丸メガネ', desc: '決算短信もくっきり。', rarity: 1, price: 160 },
   { id: 'face_monocle', slot: 'face', name: '金のモノクル', desc: '細部を見る目に、品格を。', rarity: 3, price: 880, level: 10 },
-  { id: 'face_sun', slot: 'face', name: 'サングラス', desc: 'まぶしい上髭も平気。', rarity: 2, price: 420, level: 5 },
+  { id: 'face_sun', slot: 'face', name: 'サングラス', desc: 'まぶしい上ヒゲも平気。', rarity: 2, price: 420, level: 5 },
   { id: 'face_star', slot: 'face', name: 'スターメガネ', desc: '今日の主役は先生だ。', rarity: 2, price: 460, level: 7 },
   // 首元
   { id: 'neck_tie', slot: 'neck', name: '紺と金のネクタイ', desc: '毎朝、自分で締めている（たぶん）。', rarity: 1, price: 0, owned: true },

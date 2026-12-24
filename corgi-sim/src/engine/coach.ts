@@ -29,7 +29,7 @@ export class Coach {
       return c('brk', 25, { mood: strong ? 'wonder' : 'teach', text: up ? (strong ? '節目を上に抜けた。出来高もついてきているね。' : '節目を抜けたけれど、出来高は少なめ。後に続く人はいるかな。') : strong ? '節目を割った。出来高も増えている。持っている人は計画を確かめて。' : '節目を少し割った。出来高は少なめだね。', term: 'breakout' });
     }
     if (f.rvolX > 2.4 && m > 15) { const r = c('vol', 45, { mood: 'wonder', text: `出来高がふだんの${f.rvolX.toFixed(1)}倍。誰かが本気で動いている。`, term: 'rvol' }); if (r) return r; }
-    if (crossed && m > 20) { const r = c('vw' + above, 35, { mood: 'teach', text: above ? 'VWAPの上に出た。今日買った人の多くが、ほっとしている値段だよ。' : 'VWAPを下回った。今日買った人の多くが含み損になったところ。', term: 'vwap' }); if (r) return r; }
+    if (crossed && m > 20) { const r = c('vw' + above, 35, { mood: 'teach', text: above ? 'VWAPの上に出た。今日買った人が、ならすと含み益になる位置だよ。' : 'VWAPを下回った。今日買った人は、ならすと含み損になるところ。', term: 'vwap' }); if (r) return r; }
     if (this.diff === 1) {
       if (m > 6 && m < 20) { const r = c('open', 999, { mood: 'teach', text: '寄り付き直後は荒れやすい。最初の15分は、見ているだけでも勉強になるよ。', term: 'opening_auction' }); if (r) return r; }
       if (holding && this.can('hold', m, 60)) return c('hold', 60, { mood: 'smile', text: '持っている間は、値段より「入った理由がまだ生きているか」を見よう。', term: 'scenario' }, 20);

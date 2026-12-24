@@ -36,7 +36,7 @@ export const notify = (x: Toast) => { toasts.value = [...toasts.value, x]; };
 
 export const FEATURE_NAME: Record<FeatureId, { name: string; desc: string }> = {
   free: { name: 'フリートレード', desc: '好きな銘柄と難易度で遊べる' }, daily: { name: '今日の相場', desc: '日替わりの相場に挑戦できる' }, limit: { name: '指値注文', desc: '値段を決めて待ちぶせできる' }, indicators: { name: '分析ツール', desc: 'ボリンジャーバンド・RSI・価格帯別出来高' },
-  dojo: { name: '先読み道場', desc: '分かれ道の見込みを当てる練習' }, board: { name: '板と歩み値', desc: '注文の並びと約定の流れが見える' }, short: { name: '空売り', desc: '下げる局面でも利益をねらえる' }, margin: { name: '信用倍率2倍', desc: '余力が2倍に。リスクも2倍' }, multi: { name: '3銘柄同時', desc: '3つの銘柄を見比べて売買できる' }, oni: { name: '難易度「鬼」', desc: 'フランク先生の本気' },
+  dojo: { name: '先読み道場', desc: '分かれ道の見込みを当てる練習' }, board: { name: '板と歩み値', desc: '注文の並びと約定の流れが見える' }, short: { name: '空売り', desc: '値下がりをねらう売買。損に上限がないので注意' }, margin: { name: '信用倍率2倍', desc: '余力が2倍に。リスクも2倍' }, multi: { name: '3銘柄同時', desc: '3つの銘柄を見比べて売買できる' }, oni: { name: '難易度「鬼」', desc: 'フランク先生の本気' },
 };
 export function unlock(s: SaveData, f: FeatureId, quiet = false) { if (s.features.includes(f)) return; s.features = [...s.features, f]; if (!quiet) notify({ t: 'feature', f }); }
 export function grantItem(s: SaveData, id: string, quiet = false) { const i = itemById(id); if (!i || s.owned.includes(id)) return; s.owned = [...s.owned, id]; bump(s, 'itemsOwned'); if (!quiet) notify({ t: 'item', i }); }
@@ -55,7 +55,7 @@ export const nextStage = computed(() => STAGES.find(x => !save.value.stages[x.id
 
 /** 1日1回の来訪処理。間が空いても責めない（連続は1日までなら途切れない） */
 export function visit(): { days: number; bonus: number } | null {
-  const s0 = save.value, t = today(); if (!s0.onboarded || s0.login.last === t) return null; const gap = s0.login.last ? dayDiff(s0.login.last, t) : 1; let bonus = 0;
+  const s0 = save.value, t = today(); if (!s0.onboarded) return null; if (s0.login.last === t) { if (s0.missions.date !== t) update(s => rollMissions(s, t), true); return null; } const gap = s0.login.last ? dayDiff(s0.login.last, t) : 1; let bonus = 0;
   update(s => { const streak = gap <= 2 ? s.login.streak + 1 : 1; bonus = 20 + Math.min(7, streak) * 5; s.login = { last: t, streak }; s.bones += bonus; bump(s, 'loginDays'); peak(s, 'bestStreak', streak); rollMissions(s, t); checkAch(s); }, true);
   return { days: gap, bonus };
 }
@@ -87,10 +87,10 @@ export function weakPatterns(s: SaveData): { id: PatternId; score: number; n: nu
 export function judgeGoal(g: Goal, x: Session): boolean {
   const s = x.result(), T = x.broker.trades, E = T.flatMap(t => t.entries), R = s.reviews;
   switch (g.id) {
-    case 'finish': return true; case 'score': return s.judgement >= g.min; case 'profit': return s.pnl > 0; case 'max_loss_pct': return s.pnlPct >= -g.pct && s.maxDdPct <= g.pct + 0.3;
+    case 'finish': return true; case 'score': return s.judgement >= g.min; case 'profit': return s.pnl > 0; case 'max_loss_pct': return s.pnlPct >= -g.pct;
     case 'min_trades': return T.length >= g.n; case 'max_trades': return T.length <= g.n; case 'use_stop': return T.length > 0 && E.every(e => e.stop !== null); case 'risk_under': return T.length > 0 && R.every(r => r.entry.riskPct <= g.pct + 0.05);
     case 'no_chase': return R.every(r => !r.entry.chase); case 'no_nanpin': return R.every(r => !r.adds.some(a => a.nanpin)); case 'win_r': return R.some(r => (r.r ?? 0) >= g.r); case 'tag_all': return T.length > 0 && T.every(t => t.tag && t.tag !== 'none');
-    case 'wait': return T.length > 0 && T.every(t => t.entries[0]!.m >= g.minutes); case 'flat_by_close': return T.length > 0 && T.every(t => t.exits.every(e => e.why !== 'close')); case 'use_limit': return T.some(t => t.limitEntry); case 'use_short': return T.some(t => t.side < 0);
+    case 'wait': return T.every(t => t.entries[0]!.m >= g.minutes); case 'flat_by_close': return T.length > 0 && T.every(t => t.exits.every(e => e.why !== 'close')); case 'use_limit': return x.log.some(l => l.a.k === 'order' && l.a.o.price != null); case 'use_short': return T.some(t => t.side < 0);
     case 'beat': return s.judgement > (x.rivalScores().find(r => r.id === g.rival)?.score.judgement ?? 0);
   }
 }

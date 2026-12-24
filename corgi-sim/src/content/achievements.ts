@@ -100,7 +100,7 @@ export const MISSIONS: Mission[] = [
   { id: 'm_terms_5', kind: 'read_terms', text: '用語集を5つ読む', need: 5, bones: 70 },
   { id: 'm_pet_3', kind: 'pet', text: '先生を3回なでる', need: 3, bones: 40 },
   { id: 'm_win_r_15', kind: 'win_r', text: '想定損失の1.5倍以上の利益を1回とる', need: 1, param: 1.5, bones: 100 },
-  { id: 'm_win_r_2', kind: 'win_r', text: '想定損失の2倍以上の利益を1回とる', need: 1, param: 2, bones: 150 },
+  { id: 'm_win_r_2', kind: 'win_r', text: '想定損失の2倍以上の利益を1回とる', need: 1, param: 2, bones: 100 },
   { id: 'm_few_3', kind: 'few_trades', text: '売買3回以内で1日終える（0回でもOK）', need: 1, param: 3, bones: 60 },
   { id: 'm_parallel', kind: 'parallel', text: 'パラレル相場を1回のぞく', need: 1, bones: 40 },
 ];
