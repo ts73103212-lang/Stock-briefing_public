@@ -19,12 +19,13 @@ import { sfx } from '../lib/audio';
 import { go, play, setOnBack } from '../nav';
 
 const has = (f: 'limit' | 'short' | 'board' | 'indicators') => save.value.features.includes(f);
-const wide = () => matchMedia('(min-width: 960px)').matches;
+/** 左右2列にする条件: PC幅、またはスマホの横向き */
+const WIDE = '(min-width: 960px), (min-width: 620px) and (max-height: 520px)', wide = () => matchMedia(WIDE).matches;
 
 export function Trade() {
   const s = play.s; const [g] = useState(() => (s ? new Game(s) : null)); const [tf, setTf] = useState<TF>('1'), [ind, setInd] = useState<Ind>({ ma: true, vwap: true, bb: false, profile: false, rsi: false, levels: true }), [panel, setPanel] = useState<'' | 'ind' | 'news' | 'log' | 'menu'>(''), [board, setBoard] = useState(false), [ask, setAsk] = useState<Ask | null>(null), [brief, setBrief] = useState(() => !!s && s.sim.minute < 0), [tut, setTut] = useState(-1), [desk, setDesk] = useState(wide);
   const chart = useRef<TradeChart | null>(null), box = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (!g) { go({ n: 'home' }); return; } g.at = () => { const r = box.current?.getBoundingClientRect(); return r ? { x: r.left + r.width * 0.5, y: r.top + r.height * 0.45 } : { x: 200, y: 300 }; }; g.start(); setOnBack(() => { g.toggle(false); g.paused.value = true; setPanel('menu'); return true; }); const q = matchMedia('(min-width: 960px)'), f = () => setDesk(q.matches); q.addEventListener('change', f);
+  useEffect(() => { if (!g) { go({ n: 'home' }); return; } g.at = () => { const r = box.current?.getBoundingClientRect(); return r ? { x: r.left + r.width * 0.5, y: r.top + r.height * 0.45 } : { x: 200, y: 300 }; }; g.start(); setOnBack(() => { g.toggle(false); g.paused.value = true; setPanel('menu'); return true; }); const q = matchMedia(WIDE), f = () => setDesk(q.matches); q.addEventListener('change', f);
     const k = (e: KeyboardEvent) => { if ((e.target as HTMLElement).tagName === 'INPUT' || g.done) return; if (e.code === 'Space') { e.preventDefault(); if (s!.sim.minute >= 0) g.toggle(); } else if (e.key === 'b') g.openDraft(1); else if (e.key === 's') { if (g.s.broker.pos.has(g.cur.value) || has('short')) act(-1); } else if (e.key === 'x') g.close(); else if (e.key === 'Escape' && g.draft.value) g.cancelDraft(); }; addEventListener('keydown', k);
     return () => { g.stop(); setOnBack(null); q.removeEventListener('change', f); removeEventListener('keydown', k); }; }, []);
   if (!g || !s) return null;
@@ -35,7 +36,8 @@ export function Trade() {
   const drag = (k: 'stop' | 'target', p: number, done: boolean) => { if (d) { if (k === 'stop') { if (d.side * (px - p) > 0) g.patch({ stop: p, qty: d.touched && d.qty ? Math.min(d.qty, B.maxQty(st.idx, d.side, d.limit ?? undefined)) : d.qty }); } else if (done) g.patch({ rr: Math.max(0.2, Math.round((Math.abs(p - px) / Math.max(st.tickYen, Math.abs(px - (d.stop ?? px)))) * 10) / 10) }); } else if (done) g.move(k, p); };
   const eq = B.equity, un = pos ? B.unrealized(st.idx) : 0, riskNow = pos?.trade.stop0 ? Math.abs(pos.avg - pos.trade.stop0) * pos.qty : 0, dayPnl = eq - s.init.cfg.capital;
   const orderUI = d ? <Order g={g} st={st} /> : null;
-  const Hold = () => pos ? (
+  // 部品にすると毎コマ作り直されてボタンが押せなくなるため、要素のまま持つ
+  const hold = pos ? (
     <div class="hold"><div class="grow"><div class="xs t2 clip">{pos.side > 0 ? '買い' : '空売り'} <b class="num">{pos.qty.toLocaleString()}</b>株　平均 <b class="num">{price(Math.round(pos.avg * 10) / 10)}</b></div><div class={`big num ${tone(un)}`}>{signed(un)}<small>円</small>{riskNow > 0 && <span class="chip" style={{ marginLeft: 8, fontSize: 12 }}>{un >= 0 ? '+' : '−'}{Math.abs(un / riskNow).toFixed(1)}R</span>}</div></div>
       {pos.stop === null ? <Btn small kind="sub" icon="shield" onClick={() => g.move('stop', suggestStop(st, pos.side))}>損切り</Btn> : un > 0 && pos.side * (pos.stop - pos.avg) < 0 && riskNow && un > riskNow * 0.8 ? <Btn small kind="sub" icon="shield" onClick={() => g.move('stop', roundTick(pos.avg, st.spec.large))}>建値へ</Btn> : null}
       <Btn small kind="sub" disabled={pos.qty < 200} onClick={() => g.close('half')}>半分</Btn></div>
@@ -46,7 +48,7 @@ export function Trade() {
   const boardUI = <Board st={st} g={g} />;
   const locked = st.lockedUp ? 'ストップ高' : st.lockedDown ? 'ストップ安' : st.quoting ? '特別気配' : '';
   return (
-    <div class={`screen trade ${desk ? 'desk' : ''}`}>
+    <div class={`screen trade ${desk ? 'desk' : d ? 'ordering' : ''}`}>
       <header class="bar tbar"><IBtn n="pause" label="メニュー" onClick={() => { g.paused.value = true; setPanel('menu'); }} />
         <div class="grow"><div class="row" style={{ gap: 6 }}><b class="clip">{C.name}</b><span class="num t3 sm">{C.code}</span></div><div class="xs t3 clip">{stage ? `${stage.id} ${stage.title}` : { free: 'フリー', daily: '今日の相場', replay: '復習', stage: '' }[s.init.mode]}・{DIFF_NAME[s.init.cfg.difficulty - 1]}</div></div>
         <div class="idx"><span class="xs t3">CG225</span><span class={`num ${tone(s.sim.market.changePct)}`}>{pre ? '―' : pct(s.sim.market.changePct)}</span></div><div class="clock num" aria-label="時刻">{nowClock(s)}</div></header>
@@ -61,10 +63,10 @@ export function Trade() {
           <div class="cbox" ref={box}><Chart label={`${C.name}のチャート 現在値${st.last}円`} api={c => (chart.current = c)} state={{ stock: st, tf, ind, pos: pos ?? null, trades: B.trades, pending: B.pending.filter(o => o.stock === st.idx), draft: d ? { side: d.side, price: px, stop: d.stop, target: targetOf(st, d, px) } : null, hideNames: s.init.cfg.difficulty >= 3, drag }} />{!(board && !desk) && <div class="legend xs">{ind.vwap && tf !== 'D' && <span data-tut="vwap"><i style={{ background: LINE.vwap, height: 3 }} />VWAP</span>}{ind.ma && <><span><i style={{ background: LINE.ma5 }} />5</span><span><i style={{ background: LINE.ma25 }} />25</span><span><i style={{ background: LINE.ma75 }} />75</span></>}</div>}{board && !desk && <div class="sideboard">{boardUI}</div>}
             {g.flash.value && <div class={`flash ${g.flash.value.kind}`} key={g.flash.value.id} role="status">{g.flash.value.kind === 'news' ? <><Icon n="news" /><div><b>{g.flash.value.title}</b><p>{g.flash.value.text}</p></div></> : <><Icon n={g.flash.value.kind === 'lunch' ? 'sun' : 'bell'} /><b>{g.flash.value.title}</b><p>{g.flash.value.text}</p></>}</div>}
             {g.paused.value && !pre && !d && !panel && !g.done && tut < 0 && <button type="button" class="paused" onClick={() => g.toggle(false)}><Icon n="play" />一時停止中</button>}</div>
-          {!desk && (d ? orderUI : <>{strip}<Hold /></>)}
+          {!desk && (d ? orderUI : <>{strip}{hold}</>)}
           {(!d || desk) && <Controls g={g} act={act} desk={desk} onSkip={() => setAsk({ title: '大引けまで進めますか？', text: B.pos.size ? '持っている株は、損切り・利確の設定のまま進みます。' : '売買は終わりにして、結果と解説に進みます。', ok: '進める', on: () => { g.fast.value = true; g.toggle(false); } })} />}
         </div>
-        {desk && <aside class="tr">{strip}{d ? orderUI : <div class="card" style={{ padding: 10 }}><Hold /></div>}{has('board') && <div class="card" style={{ padding: 8 }}>{boardUI}</div>}<div class="card grow" style={{ overflowY: 'auto', minHeight: 120 }}><h2 style={{ fontSize: 15 }}>ニュース</h2><NewsList s={st.news} mk={s.sim.market.news} /><h2 style={{ fontSize: 15, marginTop: 14 }}>売買の記録</h2><Log g={g} /></div></aside>}
+        {desk && <aside class="tr">{strip}{d ? orderUI : <div class="card" style={{ padding: 10 }}>{hold}</div>}{has('board') && <div class="card" style={{ padding: 8 }}>{boardUI}</div>}<div class="card grow" style={{ overflowY: 'auto', minHeight: 120 }}><h2 style={{ fontSize: 15 }}>ニュース</h2><NewsList s={st.news} mk={s.sim.market.news} /><h2 style={{ fontSize: 15, marginTop: 14 }}>売買の記録</h2><Log g={g} /></div></aside>}
       </div>
       {brief && <Brief g={g} onStart={begin} stage={stage} />}
       {tut >= 0 && <Tutorial i={tut} next={() => { if (tut >= 5) { setTut(-1); update(z => { z.tutorial = true; }); g.toggle(false); } else setTut(tut + 1); }} />}

@@ -14,11 +14,12 @@ const [CW, CH] = rig.canvas as [number, number]; const pc = (v: number, of: numb
 const at = (p: Place, o: number[]) => ({ transform: `translate(${pc(p.x, CW)}, ${pc(p.y, CH)}) rotate(${p.rot}deg) scale(${p.scale * (p.sx ?? 1)}, ${p.scale})`, transformOrigin: `${pc(o[0]!, CW)} ${pc(o[1]!, CH)}` });
 const src = (f: string) => `./art/${f}`;
 
+const It = ({ id, at: l }: { id?: string | null; at?: 'back' | 'front' }) => (id && (!l || INFO[id]?.[l]) ? <img src={src(`items/${id}${l ? '_' + l : ''}.svg`)} alt="" draggable={false} /> : null);
+
 /** フランク先生の着せ替え人形。下から順に: 背中側の小物 → 持ち物 → 体 → 服 → 首元 → 腕 → 袖・指先 → 頭(顔・帽子) */
 export const Rig = memo(function Rig({ mood = 'smile', equip, live = true, talk = false, hop = 0 }: { mood?: FrankMood; equip?: Equip; live?: boolean; talk?: boolean; hop?: number }) {
   const E = equip ?? save.value.equip, H = HEADS[mood] ?? HEADS.smile!, tuck = !!(E.hat && INFO[E.hat]?.tuck && H.tuck); const [h, setH] = useState(false);
   useEffect(() => { if (!hop) return; setH(true); const t = setTimeout(() => setH(false), 520); return () => clearTimeout(t); }, [hop]);
-  const It = ({ id, at: l }: { id?: string | null; at?: 'back' | 'front' }) => (id && (!l || INFO[id]?.[l]) ? <img src={src(`items/${id}${l ? '_' + l : ''}.svg`)} alt="" draggable={false} /> : null);
   return (
     <div class={`rig ${live ? 'live' : ''} ${talk ? 'talk' : ''} ${h ? 'hop' : ''}`} style={{ '--px': pc(rig.neckPivot[0]!, CW), '--py': pc(rig.neckPivot[1]!, CH), '--ax': '64%', '--ay': '57%' }}>
       <div class="g breath">

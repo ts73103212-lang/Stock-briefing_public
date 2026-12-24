@@ -10,7 +10,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "calibrate": "vite-node tools/calibrate.ts",
-    "balance": "vite-node tools/balance.ts"
+    "balance": "vite-node tools/balance.ts",
+    "build:embed": "tsc --noEmit && vite build --mode embed --outDir dist-embed",
+    "market-env": "vite-node tools/build-market-env.ts"
   },
   "dependencies": {
     "@preact/signals": "^2.12.0",

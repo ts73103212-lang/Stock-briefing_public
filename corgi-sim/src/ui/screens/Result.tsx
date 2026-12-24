@@ -50,7 +50,7 @@ function Report({ sc, next }: { sc: Score; next: () => void }) {
 function Quad({ sc }: { sc: Score }) {
   const mx = Math.max(1.5, ...sc.reviews.map(r => Math.abs(r.r ?? 1))); const [t, setT] = useState<number | null>(null);
   return <div class="quad"><div class="q" data-on={sc.quadrant === 'goodLoss'}><b>良い負け</b><span>判断○ 結果×</span></div><div class="q" data-on={sc.quadrant === 'skillWin'}><b>実力の勝ち</b><span>判断○ 結果○</span></div><div class="q" data-on={sc.quadrant === 'badLoss'}><b>反省の負け</b><span>判断× 結果×</span></div><div class="q" data-on={sc.quadrant === 'luckyWin'}><b>運の勝ち</b><span>判断× 結果○</span></div>
-    {sc.reviews.map((r, i) => { const v = r.r ?? (r.trade.pnl > 0 ? 0.8 : -0.8); return <button type="button" key={i} class="pt num" style={{ left: `${50 + (v / mx) * 43}%`, top: `${Math.max(7, Math.min(93, 100 - (r.process <= 60 ? (r.process / 60) * 50 : 50 + ((r.process - 60) / 40) * 50)))}%` }} onClick={() => setT(t === i ? null : i)} aria-label={`取引${i + 1} ${QNAME[r.quadrant]}`}>{i + 1}</button>; })}
+    {sc.reviews.map((r, i) => { const v = r.r ?? (r.trade.pnl > 0 ? 0.8 : -0.8); return <button type="button" key={i} class="pt num" style={{ left: `${50 + (v / mx) * 43}%`, top: `${r.process > 60 ? 29 + ((100 - r.process) / 40) * 14 : 57 + ((60 - r.process) / 60) * 15}%` }} onClick={() => setT(t === i ? null : i)} aria-label={`取引${i + 1} ${QNAME[r.quadrant]}`}>{i + 1}</button>; })}
     {t !== null && <div class="qt sm">取引{t + 1}: {QNAME[sc.reviews[t]!.quadrant]}　判断 <b class="num">{sc.reviews[t]!.process}</b>　損益 <b class="num">{signed(sc.reviews[t]!.trade.pnl)}円</b></div>}{sc.watch && <div class="qt sm">今日は見送り。資金も気持ちも、減っていません。</div>}</div>;
 }
 

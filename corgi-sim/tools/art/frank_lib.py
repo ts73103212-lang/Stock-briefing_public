@@ -184,14 +184,20 @@ def mask(path, xf, blur=0.):
     return m
 
 
-def clean_soles(m, y0, y1, x1):
-    """足裏の主線より下に残った床の影を消す。列ごとに下から見て、暗い主線に当たるまでを透明にする"""
+def clean_soles(m, y0, y1, x1, reach=26):
+    """足裏の主線より下に残った床の影を消す。列ごとに一番下の暗い線から reach px 以内で最も太い線を主線とみなし、その下を透明にする"""
     r = m[y0:y1, :x1]; a = r[..., 3]
     dark = (a > .6) & (r[..., :3].max(-1) < 105 / 255 * a)
-    k = np.ones((9, 1), np.uint8)                       # 9px 以上つづく暗部だけを主線とみなす（影のかけらの縁を除く）
-    line = cv2.morphologyEx(dark.astype(np.uint8), cv2.MORPH_OPEN, k) > 0
-    below = np.cumsum(line[::-1], 0)[::-1] == 0
-    r[below] = 0
+    cut = np.full(r.shape[1], -1, np.float32)
+    for x in range(r.shape[1]):
+        ys = np.flatnonzero(dark[:, x])
+        if not len(ys): continue
+        runs = np.split(ys, np.flatnonzero(np.diff(ys) > 1) + 1)
+        cut[x] = max((q for q in runs if ys[-1] - q[-1] <= reach), key=len)[-1]
+    pad = np.pad(cut, 20, mode='edge')                  # 指の線と交わる列の切れ込みをならす
+    med = np.median(np.lib.stride_tricks.sliding_window_view(pad, 41), axis=1)
+    cut = np.where(cut >= 0, np.maximum(cut, med), cut)
+    r[np.arange(r.shape[0])[:, None] > cut[None]] = 0
 
 
 def save_webp(img, path, box=None, size=None, q=88):

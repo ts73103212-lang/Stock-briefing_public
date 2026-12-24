@@ -33,7 +33,7 @@ export class Game {
 
   private loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop); const dt = Math.min(0.25, (now - this.last) / 1000); this.last = now; if (this.paused.value || this.done) return;
-    this.acc += this.fast.value ? 26 : dt * SUB * this.speed; let n = Math.floor(this.acc); if (!n) return; this.acc -= n;
+    this.acc += this.fast.value ? Math.min(140, dt * 1560) : dt * SUB * this.speed; let n = Math.floor(this.acc); if (!n) return; this.acc -= n;
     while (n-- > 0 && !this.done) { this.s.tick(); this.handle(this.s.drain()); if (this.s.sim.closed) { this.finish(); break; } }
     this.frame.value++; if (now - this.saved > 6000) this.persist();
   };

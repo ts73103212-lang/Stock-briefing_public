@@ -32,7 +32,7 @@
  "hand_pointer": {"thumb":[458,233,302,302],"back":false,"front":true},
  "hand_bone": {"thumb":[453,232,317,317],"back":false,"front":true},
  "hand_sensu": {"thumb":[469,216,348,348],"back":false,"front":true},
- "hand_loupe": {"thumb":[471,227,312,312],"back":false,"front":true},
+ "hand_loupe": {"thumb":[470,227,313,313],"back":false,"front":true},
  "hand_soroban": {"thumb":[475,194,340,340],"back":false,"front":false},
- "hand_balloon": {"thumb":[401,68,507,507],"back":false,"front":true}
+ "hand_balloon": {"thumb":[400,68,508,508],"back":false,"front":true}
 }
