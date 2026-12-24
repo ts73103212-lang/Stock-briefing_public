@@ -1,9 +1,9 @@
 {
  "v": 1,
  "asOf": "2026-12-24",
- "trend": 0,
+ "trend": 1,
  "vol": 1,
- "label": "中立",
+ "label": "やや強気",
  "sectors": {
   "energy": 1,
   "trading": 1,

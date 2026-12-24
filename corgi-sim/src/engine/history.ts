@@ -19,7 +19,11 @@ function skeleton(shape: DailyShape, rng: Rng, preRun: number): (k: number) => n
   }
 }
 
-export interface History { daily: Bars; prev: Bars }
+export interface History {
+  daily: Bars; prev: Bars;
+  /** k日前（1=前日、2=前々日…）の1分足。日足の四本値を必ず通る。使うときに初めて作る */
+  back: (k: number) => Bars;
+}
 
 export function buildHistory(rng: Rng, shape: DailyShape, prevClose: number, sigma: number, dayVol: number, large: boolean, preRun = 0.5): History {
   const f = skeleton(shape, rng, preRun);
@@ -42,10 +46,19 @@ export function buildHistory(rng: Rng, shape: DailyShape, prevClose: number, sig
   const w = limitWidth(daily.c[n - 1]!);
   daily.h[n] = Math.min(daily.h[n]!, rt(Math.max(daily.c[n - 1]! + w, prevClose))); daily.l[n] = Math.max(daily.l[n]!, rt(Math.min(daily.c[n - 1]! - w, prevClose)));
   daily.o[n] = Math.min(daily.h[n]!, Math.max(daily.l[n]!, daily.o[n]!));
-  return { daily, prev: prevDay(rng, daily.o[n]!, daily.h[n]!, daily.l[n]!, prevClose, sigma, dayVol, large) };
+  const prev = prevDay(rng, daily.o[n]!, daily.h[n]!, daily.l[n]!, prevClose, sigma, dayVol, large), key = rng.next(), old = new Map<number, Bars>([[1, prev]]);
+  // 前日を作り終えてから種を取るので、相場そのもの（乱数の並び）には影響しない
+  const back = (k: number) => {
+    const had = old.get(k); if (had) return had;
+    const i = n + 1 - k, H = daily.h[i]!, L = daily.l[i]!, C = daily.c[i]!, sg = Math.min(sigma, ((H - L) / C) * 0.6); let best: Bars | null = null, least = Infinity;
+    // 高値や安値に張り付く足がいちばん少ない、自然な一日を選ぶ
+    for (let q = 0; q < 6; q++) { const b = prevDay(new Rng(`back|${key}|${k}|${q}`), daily.o[i]!, H, L, C, sg, daily.v[i]!, large); let t = 0; for (let m = 0; m < BARS; m++) { if (b.h[m] === H) t++; if (b.l[m] === L) t++; } if (t < least) { least = t; best = b; } }
+    old.set(k, best!); return best!;
+  };
+  return { daily, prev, back };
 }
 
-/** 前日の1分足。始値・高値・安値・終値を必ず通る */
+/** 過ぎた一日の1分足。始値・高値・安値・終値を必ず通る */
 function prevDay(rng: Rng, O: number, H: number, L: number, C: number, sigma: number, dayVol: number, large: boolean): Bars {
   const up = C >= O; let a = rng.int(8, 120), b = rng.int(150, 300); if (rng.chance(0.3)) [a, b] = [rng.int(5, 40), rng.int(60, 200)];
   const pts: [number, number][] = [[0, O], [a, up ? L : H], [b, up ? H : L], [BARS - 1, C]];

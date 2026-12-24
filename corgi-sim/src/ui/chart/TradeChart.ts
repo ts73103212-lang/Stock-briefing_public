@@ -1,10 +1,15 @@
 import type { Pending, Position, Trade } from '../../engine/broker';
 import type { StockSim } from '../../engine/stock';
 import { AM, BARS, clock, roundTick } from '../../engine/tse';
+import type { History } from '../../engine/history';
 import type { Bars } from '../../engine/types';
 import { price as P, pct } from '../lib/fmt';
 
-export type TF = '1' | '5' | 'D';
+export type TF = '1' | '5' | '10' | 'D';
+export const TFS: { v: TF; name: string; short: string }[] = [{ v: '1', name: '1分', short: '1分' }, { v: '5', name: '5分', short: '5分' }, { v: '10', name: '10分', short: '10分' }, { v: 'D', name: '日足', short: '日' }];
+/** 1本が何分か / 今日より前を何日分つなげるか（10分足は、75本線が今日の頭から正しく引ける日数） */
+const MIN = { '1': 1, '5': 5, '10': 10, D: 0 } as const, BACK = { '1': 1, '5': 2, '10': 5, D: 0 } as const, BW = { '1': 7, '5': 9, '10': 9, D: 6 } as const;
+const AGO = ['今日', '前日', '前々日']; const ago = (k: number) => AGO[k] ?? `${k}日前`;
 export interface Ind { ma: boolean; vwap: boolean; bb: boolean; profile: boolean; rsi: boolean; levels: boolean }
 export interface Pin { m: number; price: number; n: number; on: boolean; tone: -1 | 0 | 1 }
 export interface Draft { side: 1 | -1; price: number; stop: number | null; target: number | null }
@@ -20,7 +25,7 @@ export interface ChartState {
 /** 線の色は色覚の違いでも見分けられる組み合わせ（検証済み） */
 export const LINE = { vwap: '#c08a1e', ma5: '#2aa39a', ma25: '#8d7bf0', ma75: '#d9608f' } as const;
 const T1 = '#f1f4fb', T2 = '#a9b8d8', T3 = '#7185ad', GRID = 'rgba(150,175,225,.09)', SURF = '#0d1a33', GOLD = '#e8c871';
-interface Series { o: number[]; h: number[]; l: number[]; c: number[]; v: number[]; prevN: number; vwap: (number | null)[]; label: (i: number) => string; ofMinute: (m: number) => number }
+interface Series { o: number[]; h: number[]; l: number[]; c: number[]; v: number[]; prevN: number; days: number[]; vwap: (number | null)[]; label: (i: number) => string; ofMinute: (m: number) => number }
 
 const agg = (b: Bars, n: number): Bars => { const r: Bars = { o: [], h: [], l: [], c: [], v: [] }; for (let i = 0; i < b.c.length; i += n) { const e = Math.min(b.c.length, i + n); r.o.push(b.o[i]!); r.c.push(b.c[e - 1]!); let h = -Infinity, l = Infinity, v = 0; for (let k = i; k < e; k++) { h = Math.max(h, b.h[k]!); l = Math.min(l, b.l[k]!); v += b.v[k]!; } r.h.push(h); r.l.push(l); r.v.push(v); } return r; };
 const join = (a: Bars, b: Bars): Bars => ({ o: a.o.concat(b.o), h: a.h.concat(b.h), l: a.l.concat(b.l), c: a.c.concat(b.c), v: a.v.concat(b.v) });
@@ -29,7 +34,7 @@ const css = (n: string) => getComputedStyle(document.documentElement).getPropert
 export class TradeChart {
   private g: CanvasRenderingContext2D; private ro: ResizeObserver; private raf = 0; private W = 0; private H = 0; private st: ChartState | null = null;
   private bw = 7; private off = 0; private lo = 0; private hi = 0; private snap = true; private cross: { x: number; y: number } | null = null; private pts = new Map<number, { x: number; y: number }>();
-  private mode: '' | 'pan' | 'pinch' | 'cross' | 'stop' | 'target' = ''; private dragP = 0; private start = { x: 0, y: 0, off: 0, bw: 0, d: 0, t: 0 }; private hold = 0; private cache: { b: Bars | null; five: Bars | null } = { b: null, five: null };
+  private mode: '' | 'pan' | 'pinch' | 'cross' | 'stop' | 'target' = ''; private dragP = 0; private start = { x: 0, y: 0, off: 0, bw: 0, d: 0, t: 0 }; private hold = 0; private cache: { h: History | null; tf: TF; bars: Bars; days: number[] } | null = null;
   private up = '#ef5a6b'; private down = '#3c97ee'; private tags: { k: 'stop' | 'target'; y: number }[] = []; private pinHit: { n: number; x: number; y: number }[] = [];
   onView: (() => void) | null = null;
 
@@ -39,23 +44,25 @@ export class TradeChart {
   }
   destroy() { this.ro.disconnect(); cancelAnimationFrame(this.raf); clearTimeout(this.hold); }
   private size() { const r = this.el.getBoundingClientRect(), D = Math.min(3, devicePixelRatio || 1); this.W = r.width; this.H = r.height; AX = r.width < 480 ? 62 : 56; this.el.width = Math.round(r.width * D); this.el.height = Math.round(r.height * D); this.g.setTransform(D, 0, 0, D, 0, 0); this.snap = true; if (this.st) { this.draw(); } }
-  set(s: ChartState) { if (!this.st || this.st.stock !== s.stock || this.st.tf !== s.tf || this.st.review !== s.review) { this.snap = true; this.off = 0; this.bw = s.tf === 'D' ? 6 : s.tf === '5' ? 9 : 7; if (s.review && s.tf !== 'D') this.bw = (this.W - AX - 10) / (s.tf === '5' ? 66 : BARS); this.cache.b = null; this.up = css('--up') || this.up; this.down = css('--down') || this.down; } this.st = s; this.dirty(); }
+  set(s: ChartState) { if (!this.st || this.st.stock !== s.stock || this.st.tf !== s.tf || this.st.review !== s.review) { this.snap = true; this.off = 0; this.bw = this.baseBw(s); this.cache = null; this.up = css('--up') || this.up; this.down = css('--down') || this.down; } this.st = s; this.dirty(); }
   dirty() { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); }); }
-  reset = () => { this.off = 0; this.bw = this.st?.review ? (this.W - AX - 10) / (this.st.tf === '5' ? 66 : BARS) : 7; this.cross = null; this.dirty(); };
+  private baseBw(s: ChartState) { return s.review && s.tf !== 'D' ? (this.W - AX - 10) / Math.ceil(BARS / MIN[s.tf]) : BW[s.tf]; }
+  reset = () => { this.off = 0; if (this.st) this.bw = this.baseBw(this.st); this.cross = null; this.dirty(); };
   zoom(k: number) { this.bw = Math.max(1, Math.min(30, this.bw * k)); this.dirty(); }
 
   private series(): Series {
     const s = this.st!.stock, tf = this.st!.tf;
-    if (tf === 'D') { const live = s.bars.c.length ? agg(s.bars, 9999) : { o: [], h: [], l: [], c: [], v: [] }; const j = join(s.hist.daily, live), n = s.hist.daily.c.length; return { ...j, prevN: n, vwap: [], label: i => (i >= n ? '今日' : `${n - i}日前`), ofMinute: () => n }; }
-    if (this.cache.b !== s.hist.prev) { this.cache.b = s.hist.prev; this.cache.five = agg(s.hist.prev, 5); }
-    const k = tf === '5' ? 5 : 1, prev = this.st!.review ? { o: [], h: [], l: [], c: [], v: [] } : k === 5 ? this.cache.five! : s.hist.prev, today = k === 5 ? agg(s.bars, 5) : s.bars, j = join(prev, today), n = prev.c.length;
+    if (tf === 'D') { const live = s.bars.c.length ? agg(s.bars, 9999) : { o: [], h: [], l: [], c: [], v: [] }; const j = join(s.hist.daily, live), n = s.hist.daily.c.length; return { ...j, prevN: n, days: [n], vwap: [], label: i => (i >= n ? '今日' : `${n - i}日前`), ofMinute: () => n }; }
+    const k = MIN[tf], cut = (b: Bars) => (k === 1 ? b : agg(b, k));
+    if (this.cache?.h !== s.hist || this.cache.tf !== tf) { let bars: Bars = { o: [], h: [], l: [], c: [], v: [] }; const days: number[] = []; if (!this.st!.review) for (let d = BACK[tf]; d >= 1; d--) { days.push(bars.c.length); bars = join(bars, cut(s.hist.back(d))); } this.cache = { h: s.hist, tf, bars, days }; }
+    const prev = this.cache.bars, today = cut(s.bars), j = join(prev, today), n = prev.c.length, days = [...this.cache.days, n];
     const vw: (number | null)[] = Array(n).fill(null); for (let i = 0; i < today.c.length; i++) vw.push(s.vwap[Math.min(s.vwap.length - 1, i * k + k - 1)]!);
-    return { ...j, prevN: n, vwap: vw, label: i => (i >= n ? clock((i - n) * k) : `前日 ${clock(i * k)}`), ofMinute: m => n + Math.floor(m / k) };
+    return { ...j, prevN: n, days, vwap: vw, label: i => { let d = days.length - 1; while (d > 0 && i < days[d]!) d--; const t = clock((i - days[d]!) * k); return i >= n ? t : `${ago(days.length - 1 - d)} ${t}`; }, ofMinute: m => n + Math.floor(m / k) };
   }
 
   private draw() {
     const S = this.st; if (!S || this.W < 20 || this.H < 40) return; const g = this.g, W = this.W, H = this.H, s = S.stock, D = this.series(), N = D.c.length, rsiH = S.ind.rsi ? Math.min(64, H * 0.15) : 0, timeH = 18, volH = Math.max(30, (H - rsiH) * 0.15), pH = H - timeH - rsiH - volH - 6, pw = W - AX, bw = this.bw;
-    const pad = S.review ? 1 : Math.max(3, Math.min(9, Math.round(pw / bw / 9))); const vis = Math.ceil(pw / bw) + 1; const maxOff = Math.max(0, N - 12); this.off = Math.max(S.review ? 0 : -pad * 0, Math.min(maxOff, this.off));
+    const pad = S.review ? 1 : Math.max(3, Math.min(9, Math.round(pw / bw / 9))); const vis = Math.ceil(pw / bw) + 1; const maxOff = Math.max(0, S.review ? N - 12 : N + pad - Math.floor(pw / bw)); /* いちばん古い足が左端に来たら止める */ this.off = Math.max(S.review ? 0 : -pad * 0, Math.min(maxOff, this.off));
     const right = N - 1 - this.off + pad, X = (i: number) => (S.review ? 4 + (i + 0.5) * bw - this.off * bw : pw - (right - i + 0.5) * bw), i1 = Math.min(N - 1, Math.ceil(S.review ? this.off + pw / bw : right)), i0 = Math.max(0, S.review ? Math.floor(this.off) : Math.floor(right - vis));
     // 値幅
     let hi = -Infinity, lo = Infinity, vm = 1; for (let i = i0; i <= i1; i++) { hi = Math.max(hi, D.h[i]!); lo = Math.min(lo, D.l[i]!); vm = Math.max(vm, D.v[i]!); }
@@ -73,7 +80,7 @@ export class TradeChart {
     if (S.range && S.tf !== 'D') { const a = X(D.ofMinute(S.range[0])) - bw / 2 - 2, b = X(D.ofMinute(S.range[1])) + bw / 2 + 2, gr = g.createLinearGradient(0, 0, 0, pH); gr.addColorStop(0, 'rgba(232,200,113,.26)'); gr.addColorStop(1, 'rgba(232,200,113,.05)'); g.fillStyle = gr; g.fillRect(a, 0, Math.max(5, b - a), pH + volH + 6); }
     // 前日・昼休みの区切り
     const sepAt = (i: number, t: string) => { if (i <= i0 || i > i1 + 1) return; const x = Math.round(X(i) - bw / 2) + 0.5; g.strokeStyle = 'rgba(150,175,225,.22)'; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, pH + volH + 6); g.stroke(); g.setLineDash([]); if (t) { g.fillStyle = T3; g.textAlign = 'left'; g.fillText(t, x + 4, pH - 8); } };
-    if (S.tf !== 'D') { if (D.prevN) sepAt(D.prevN, '今日'); sepAt(D.ofMinute(AM), bw > 0.8 ? '後場' : ''); }
+    if (S.tf !== 'D') { D.days.forEach((i, x) => { if (i) sepAt(i, x === D.days.length - 1 || (BARS / MIN[S.tf]) * bw > 60 ? ago(D.days.length - 1 - x) : ''); }); sepAt(D.ofMinute(AM), bw > 0.8 ? '後場' : ''); }
     // 前日終値
     if (S.tf !== 'D') { const y = Y(s.spec.prevClose); if (y > 0 && y < pH) { g.strokeStyle = 'rgba(169,184,216,.5)'; g.setLineDash([1, 3]); g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.setLineDash([]); g.fillStyle = 'rgba(13,26,51,.78)'; const ly = y < 34 ? y + 9 : y - 7; if (W < 480) { if (!S.draft) { g.font = `500 10px 'Corgi Gothic', sans-serif`; g.fillStyle = 'rgba(169,184,216,.6)'; g.textAlign = 'left'; g.fillText('前日終値', 4, ly); g.font = `500 11px 'Corgi Num', sans-serif`; } } else if (ly > 22) { g.fillRect(2, ly - 8, 48, 15); g.fillStyle = T3; g.textAlign = 'left'; g.fillText('前日終値', 4, ly); } } }
     // 価格帯別出来高
@@ -112,7 +119,7 @@ export class TradeChart {
     // 時刻
     g.font = `500 11px 'Corgi Num', sans-serif`; g.fillStyle = T3; g.textAlign = 'center'; const ty = H - timeH / 2; let lastX = -99;
     if (S.tf === 'D') { for (let i = i1; i >= i0; i -= Math.max(5, Math.round(70 / bw))) g.fillText(D.label(i), Math.max(18, X(i)), ty); }
-    else { const k = S.tf === '5' ? 5 : 1; for (const base of [0, D.prevN]) for (let mm = 0; mm < BARS; mm += 30) { const i = base + Math.floor(mm / k); if ((base === 0 && D.prevN && i >= D.prevN) || i < i0 || i > i1 + pad) continue; const x = X(i); if (x < 14 || x > pw - 10 || x - lastX < 52) continue; lastX = x; g.fillText(clock(mm), x, ty); } }
+    else { const k = MIN[S.tf] || 1, gap = [30, 60, 90, 120, 150].find(v => (v / k) * bw >= 52) ?? 999; D.days.forEach((base, x) => { const end = D.days[x + 1] ?? Infinity; for (let mm = 0; mm < BARS; mm += gap) { const i = base + Math.floor(mm / k); if (i >= end || i < i0 || i > i1 + pad) continue; const px = X(i); if (px < 14 || px > pw - 10 || px - lastX < 52) continue; lastX = px; g.fillText(clock(mm), px, ty); } }); }
     // 注文線
     // スマホ: チャートの上には何も置かず、値札はすべて右の目盛りに寄せる。重なる値札はずらして並べる
     const slim = W < 480 && !S.review, slots: { p: number; y: number; at: number; bg: string; fg: string; ch: string; k?: 'stop' | 'target' }[] = [];

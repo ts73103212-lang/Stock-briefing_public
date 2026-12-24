@@ -10,6 +10,12 @@ export const GLOSSARY: GlossaryTerm[] = [
     related: ['closing_auction', 'margin', 'scenario'],
   },
   {
+    id: 'anomaly', term: 'アノマリー', reading: 'あのまりー', category: 'basic',
+    short: '理由ははっきりしないのに、よく見られる相場のクセ。',
+    long: '「節分天井、彼岸底」や「5月に売れ」のように、季節や月にまつわるものが多い。みんなが知って先回りすると、クセが消えることもある。天気のことわざと同じで、参考にはなるけれど、傘を持つかどうかは空を見て決めよう。',
+    related: ['market_mood', 'scenario'],
+  },
+  {
     id: 'lot', term: '単元株（100株）', reading: 'たんげんかぶ', category: 'basic',
     short: '売買の基本の単位。日本の上場株は100株。',
     long: '卵を1パック単位で売るように、株も100株をひとまとめで売買する。1株1,500円の株なら、最低でも1,500円×100株で15万円が必要になるよ。',

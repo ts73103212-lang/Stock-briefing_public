@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { GREETINGS, HOME_TALK, PET_LINES } from '../../content/lines';
 import { battleOf } from '../../content/battles';
+import { seasonOf } from '../../content/seasons';
 import { BOND_STORIES } from '../../content/stories';
 import { titleForLevel } from '../../content/titles';
 import type { CharId, FrankMood, Line } from '../../content/types';
@@ -25,7 +26,7 @@ export function Home() {
   const s = save.value, L = level.value, T = titleForLevel(L.level), st = nextStage.value, E = env.value, ms = missions.value, doneN = ms.filter(m => m.done).length, dd = s.daily.date === today();
   const [line, setLine] = useState<Line>(() => greet(homeGap.v)), last = useRef<Exclude<CharId, 'frank'>>((['mirai', 'daisuke', 'kuro'] as const)[(new Date().getDate() + s.records.length) % 3]!); if (line.who !== 'frank') last.current = line.who; const buddy = last.current; const [talk, setTalk] = useState(true), [hop, setHop] = useState(0), [mis, setMis] = useState(false), [ask, setAsk] = useState<Ask | null>(null), [fb, setFb] = useState(false), box = useRef<HTMLDivElement>(null);
   const story = BOND_STORIES.find(b => s.bond >= b.bond && !s.stories.includes(b.bond));
-  const say = (l: Line) => { setTalk(true); setLine(l); }; const chat = (who?: CharId) => { const p = HOME_TALK.filter(l => (!who || l.who === who) && l.text !== line.text && (l.who !== 'daniele' || s.battle.win.oni)); if (p.length) say(pick(p)); };
+  const say = (l: Line) => { setTalk(true); setLine(l); }; const chat = (who?: CharId) => { const p = HOME_TALK.filter(l => (!who || l.who === who) && l.text !== line.text && (l.who !== 'daniele' || s.battle.win.oni)); const q = seasonOf(today()).line; if (!who && q.text !== line.text && Math.random() < 0.12) say(q); else if (p.length) say(pick(p)); };
   const stroke = (e: MouseEvent) => { const first = pet(); setHop(hop + 1); buzz([10, 40, 10]); sfx(Math.random() < 0.3 || first ? 'woof' : 'calm'); hearts(e.clientX || innerWidth / 2, e.clientY || innerHeight / 2, first ? 14 : 6); say(pick(PET_LINES)); };
   useEffect(() => { const t = setInterval(() => { if (!document.hidden) chat(); }, 16000); return () => clearInterval(t); }, []);
   const main = s.active ? { t: '続きから', h: '中断した相場に戻る', d: `${s.active.init.cfg.code}`, on: () => resumeSession(s.active!) } : s.last ? { t: '前回の相場', h: '解説の続きを読む', d: '先生が、まだ話し足りないみたいです', on: reopenLast } : s.battle.cur ? { t: 'バトル', h: `${battleOf(s.battle.cur.key).name}・${s.battle.cur.me.length + 1}日目`, d: '勝負の続きが待っています', on: () => go({ n: 'battle' }) } : st && (s.exp === 'new' || dd || st.chapter <= 1) ? { t: '今日の授業', h: `${st.id} ${st.title}`, d: st.teach, on: () => go({ n: 'academy', chapter: st.chapter }) } : dailyOpen() && s.features.includes('daily') ? { t: '今日の相場', h: '日替わりの相場に挑む', d: '同じ日付なら、いつ始めても同じ相場です', on: () => go({ n: 'market' }) } : { t: '相場に出る', h: 'フリートレード', d: '好きな銘柄と難易度で', on: () => go({ n: 'market' }) };

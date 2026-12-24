@@ -4,15 +4,16 @@ import { battleOf, type BattleKey } from '../../content/battles';
 import { stageById } from '../../content/stages';
 import { TUTORIAL } from '../../content/stories';
 import { TAG_NAME, type ReasonTag } from '../../engine/broker';
+import { seasonOf } from '../../content/seasons';
 import { VOL_LABEL } from '../../engine/env';
 import type { News } from '../../engine/types';
 import type { StockSim } from '../../engine/stock';
 import { BARS, clock, roundTick, tickSize } from '../../engine/tse';
 import { sumPoints } from '../../engine/battle';
 import { DIFF_NAME } from '../../game/economy';
-import { FEATURE_NAME, quitBattle, save, setting, update } from '../../game/store';
+import { FEATURE_NAME, quitBattle, save, setting, update, today } from '../../game/store';
 import { Chart, MiniDaily } from '../chart/Chart';
-import { LINE, type Ind, type TF, type TradeChart } from '../chart/TradeChart';
+import { LINE, TFS, type Ind, type TF, type TradeChart } from '../chart/TradeChart';
 import { charName, Face, MODE_NAME, Say, shortName } from '../components/Frank';
 import { Keypad, type Pad } from '../components/Keypad';
 import { Points } from './Battle';
@@ -67,7 +68,7 @@ export function Trade() {
         <div class="tl">
           <div class="quote" data-tut="price"><span class={`num last ${tone(chg)}`} key={st.last}>{price(st.last)}</span><span class={`num ${tone(chg)}`}>{chg > 0 ? '+' : chg < 0 ? '−' : ''}{price(Math.abs(Math.round(chg * 10) / 10))}<br />{pct((chg / st.spec.prevClose) * 100)}</span>{locked && <span class="chip bad">{locked}</span>}
             <span class="grow" /><span class="ohl num xs t3">{st.bars.c.length ? <>高 <b class="t2">{price(Math.max(...st.bars.h))}</b><br />安 <b class="t2">{price(Math.min(...st.bars.l))}</b></> : null}</span></div>
-          <div class="ctool"><div class="seg tiny" role="group" aria-label="足の種類">{(['1', '5', 'D'] as TF[]).map(x => <button type="button" key={x} aria-pressed={tf === x} onClick={() => { sfx('tab'); setTf(x); }}>{{ '1': '1分', '5': '5分', D: '日足' }[x]}</button>)}</div>
+          <div class="ctool"><div class="seg tiny" role="group" aria-label="足の種類">{TFS.map(x => <button type="button" key={x.v} aria-label={x.name} aria-pressed={tf === x.v} onClick={() => { sfx('tab'); setTf(x.v); }}>{innerWidth <= 480 ? x.short : x.name}</button>)}</div>
             <span class="grow" />
             <button type="button" class="tb" onClick={() => setPanel('ind')} aria-label="分析ツール"><Icon n="layers" /></button>{has('board') && !desk && <button type="button" class={`tb ${board ? 'on' : ''}`} onClick={() => setBoard(!board)} aria-label="板"><Icon n="board" /></button>}<button type="button" class="tb" onClick={() => setPanel('news')} aria-label="ニュース"><Icon n="news" /></button></div>
           <div class="cbox" ref={box}><Chart label={`${C.name}のチャート 現在値${st.last}円`} api={c => (chart.current = c)} state={{ stock: st, tf, ind, pos: pos ?? null, trades: B.trades, pending: B.pending.filter(o => o.stock === st.idx), draft: d ? { side: d.side, price: px, stop: d.stop, target: targetOf(st, d, px) } : null, hideNames: s.init.cfg.difficulty >= 3, drag, tapLine: d ? undefined : editLine }} />{!(board && !desk) && <div class="legend xs">{ind.vwap && tf !== 'D' && <span data-tut="vwap"><i style={{ background: LINE.vwap, height: 3 }} />VWAP</span>}{ind.ma && <><span><i style={{ background: LINE.ma5 }} />5</span><span><i style={{ background: LINE.ma25 }} />25</span><span><i style={{ background: LINE.ma75 }} />75</span></>}</div>}{board && !desk && <div class="sideboard">{boardUI}</div>}
@@ -147,7 +148,7 @@ function Brief({ g, onStart, stage }: { g: Game; onStart: () => void; stage?: Re
     {s.sim.stocks.length > 1 && <Seg label="銘柄" v={i} opts={s.sim.stocks.map(x => ({ v: x.idx, name: x.spec.company.name.slice(0, 7) }))} on={setI} />}
     <div class="card" style={{ marginTop: 10 }}><div class="row"><div class="grow"><b style={{ fontSize: 17 }}>{C.name}</b> <span class="num t3">{C.code}</span></div><span class="chip" style={{ background: S.color + '40', color: '#fff' }}>{S.name}</span></div><p class="xs t2">{C.desc}{C.quirk}</p><MiniDaily {...H} H={84} /><div class="row xs t2" style={{ justifyContent: 'space-between' }}><span>前日終値 <b class="num t1">{price(st.spec.prevClose)}</b></span><span>気配 <b class={`num ${tone(gap)}`}>{gap > 0.1 ? '上' : gap < -0.1 ? '下' : '前日並み'}{Math.abs(gap) > 0.1 && ` ${pct(gap, 1)}前後`}</b></span><span>1日の値幅 <b class="num">±{(st.spec.sigma * 100).toFixed(1)}%</b></span></div></div>
     <NewsList s={st.news} mk={s.sim.market.news} />
-    {s.init.mode !== 'stage' && <div class="row sm t2" style={{ margin: '6px 0' }}><Icon n={E.trend > 0 ? 'sun' : E.trend < 0 ? 'rain' : 'cloud'} />地合いは「{E.label}」、荒さは「{VOL_LABEL[E.vol]}」</div>}
+    {s.init.mode !== 'stage' && <div class="row sm t2" style={{ margin: '6px 0' }}><Icon n={E.trend > 0 ? 'sun' : E.trend < 0 ? 'rain' : 'cloud'} /><span>地合いは「{E.label}」、荒さは「{VOL_LABEL[E.vol]}」{(s.init.mode === 'free' || s.init.mode === 'daily') && <span class="t3" style={{ whiteSpace: 'nowrap', marginLeft: 10 }}>{seasonOf(today()).month}月「{seasonOf(today()).name}」</span>}</span></div>}
     {b && <div class="card gilt" style={{ margin: '8px 0' }}><div class="row" style={{ marginBottom: 6 }}><b class="gold grow">{battleOf(b.key as BattleKey).name}とのバトル {b.day + 1}日目</b><span class="num sm">{R?.me.length ? `${sumPoints(R.me)} 対 ${sumPoints(R.foe)}` : `${b.days}日勝負`}</span></div><Points me={R?.me ?? []} foe={R?.foe ?? []} days={b.days} k={b.key as BattleKey} now={b.day} /></div>}
     {stage && <div class="card gilt" style={{ margin: '8px 0' }}><b class="gold">今日の目標</b><ul class="goals">{stage.goals.map((x, k) => <li key={k} class="row"><Icon n="star" />{x.text}</li>)}</ul></div>}
     {b ? (() => { const l = lineOf(b.key as BattleKey, R?.me.length ? sumPoints(R.me) >= sumPoints(R.foe) : null, b.day); return <Say who={l.who} mood={l.mood} text={l.text} />; })() : <Say who="frank" mood="teach" text={stage ? stage.points[0]! : s.init.cfg.difficulty <= 2 ? '「どこまで来たら買う？どこで間違いを認める？」を決めてから始めよう。' : '見通しは、いくつか用意しておこう。外れたときの動きが、腕の見せどころだよ。'} />}
