@@ -1,5 +1,6 @@
 import { Broker, type ReasonTag, type Side } from './broker';
 import type { DaySim } from './day';
+import { calmOnEntry, calmOnExit, type CalmEvent } from './judge';
 import { probUp } from './tape';
 import { CONT, LOT } from './tse';
 
@@ -8,13 +9,14 @@ export interface RivalSay { m: number; who: RivalId; act: 'buy' | 'sell' | 'shor
 
 /** 同じ相場を、同じ情報だけで売買する3人。未来も脚本も見ていない */
 export class Rival {
-  readonly broker: Broker; says: RivalSay[] = []; private cool = 0; private n = 0;
+  readonly broker: Broker; says: RivalSay[] = []; calm: CalmEvent[] = []; private cool = 0; private n = 0;
   constructor(readonly id: RivalId, readonly sim: DaySim, capital: number) { this.broker = new Broker(sim, capital, 1, probUp); }
 
   onTick() {
     this.broker.onTick();
     for (const e of this.broker.drain()) {
       const m = Math.max(0, this.sim.minute);
+      if (e.type === 'entry') this.calm.push(...calmOnEntry(this.broker, e.trade, e.entry, this.sim.stocks[e.trade.stock]!)); if (e.type === 'exit') this.calm.push(...calmOnExit(e.trade, e.exit, e.flat));
       if (e.type === 'entry') this.says.push({ m, who: this.id, act: e.trade.side > 0 ? 'buy' : 'short', price: e.entry.price });
       if (e.type === 'exit' && e.flat) this.says.push({ m, who: this.id, act: e.exit.why === 'stop' ? 'stop' : e.trade.pnl > 0 ? 'win' : 'lose', price: e.exit.price });
     }

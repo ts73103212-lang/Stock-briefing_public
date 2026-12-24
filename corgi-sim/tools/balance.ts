@@ -7,7 +7,8 @@ import { Rng } from '../src/engine/rng';
 import { Session } from '../src/engine/session';
 import { sessionReward } from '../src/game/economy';
 const N = +(process.argv[2] ?? 150);
-for (const id of Object.keys(BOTS) as BotId[]) {
+const only = process.argv[3]?.split(',');
+for (const id of (Object.keys(BOTS) as BotId[]).filter(b => !only || only.includes(b))) {
   const r = new Rng('bal'); let j = 0, pnl = 0, xp = 0, bn = 0, win = 0, tr = 0; const rk: Record<string, number> = {}, q: Record<string, number> = {}, ps: number[] = [], riv: Record<string, [number, number]> = {}; const ax = [0, 0, 0, 0];
   for (let k = 0; k < N; k++) {
     const d = (1 + (k % 4)) as Difficulty; const x = new Session({ cfg: { code: 'BAL' + k, difficulty: d, patterns: [r.pick(PATTERN_POOL[d])], env: internalEnv('b' + k), capital: 3e6 }, mode: 'free', leverage: 1, coach: false });

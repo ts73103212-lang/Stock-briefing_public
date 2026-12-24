@@ -1,0 +1,141 @@
+import { computed, signal } from '@preact/signals';
+import { ACHIEVEMENTS, MISSIONS } from '../content/achievements';
+import { itemById, type Item, type Slot } from '../content/items';
+import { PROVERBS } from '../content/proverbs';
+import { stageById, STAGES } from '../content/stages';
+import { PATTERN_IDS, type Achievement, type FeatureId, type Goal, type Mission, type MissionKind, type PatternId, type Proverb, type Stage, type StatKey } from '../content/types';
+import { PATTERN_POOL } from '../engine/day';
+import { wasTextbook } from '../engine/debrief';
+import { internalEnv, parseEnv } from '../engine/env';
+import { hash32, makeCode, Rng } from '../engine/rng';
+import type { Session, SessionInit } from '../engine/session';
+import { levelOf, sessionReward, type Reward } from './economy';
+import { freshSave, loadSave, START_ACCOUNT, wipeSave, writeSave, type Experience, type SaveData, type Settings } from './save';
+
+export const save = signal<SaveData>(loadSave());
+let timer = 0;
+/** 状態を書き換えて保存する。画面は signal 経由で自動更新される */
+export function update(fn: (s: SaveData) => void, now = false) { const s = { ...save.value }; fn(s); save.value = s; clearTimeout(timer); if (now) writeSave(s); else timer = setTimeout(() => writeSave(save.value), 250) as unknown as number; }
+export const flush = () => { clearTimeout(timer); writeSave(save.value); };
+export const replaceSave = (s: SaveData) => { save.value = s; flush(); };
+export const resetAll = () => { wipeSave(); save.value = freshSave(); flush(); };
+
+export const level = computed(() => levelOf(save.value.xp));
+export const env = computed(() => save.value.env ?? internalEnv(today()));
+export const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400e3);
+const stat = (s: SaveData, k: StatKey) => s.stats[k] ?? 0;
+export const bump = (s: SaveData, k: StatKey, n = 1) => { s.stats = { ...s.stats, [k]: stat(s, k) + n }; };
+const peak = (s: SaveData, k: StatKey, v: number) => { if (v > stat(s, k)) s.stats = { ...s.stats, [k]: v }; };
+export const setting = <K extends keyof Settings>(k: K, v: Settings[K]) => update(s => { s.settings = { ...s.settings, [k]: v }; });
+
+/** 獲得のお知らせ。画面側が順番に表示する */
+export type Toast = { t: 'ach'; a: Achievement } | { t: 'mission'; m: Mission } | { t: 'level'; from: number; to: number } | { t: 'feature'; f: FeatureId } | { t: 'item'; i: Item } | { t: 'proverb'; p: Proverb } | { t: 'info'; text: string };
+export const toasts = signal<Toast[]>([]);
+export const notify = (x: Toast) => { toasts.value = [...toasts.value, x]; };
+
+export const FEATURE_NAME: Record<FeatureId, { name: string; desc: string }> = {
+  free: { name: 'フリートレード', desc: '好きな銘柄と難易度で遊べる' }, daily: { name: '今日の相場', desc: '日替わりの相場に挑戦できる' }, limit: { name: '指値注文', desc: '値段を決めて待ちぶせできる' }, indicators: { name: '分析ツール', desc: 'ボリンジャーバンド・RSI・価格帯別出来高' },
+  dojo: { name: '先読み道場', desc: '分かれ道の見込みを当てる練習' }, board: { name: '板と歩み値', desc: '注文の並びと約定の流れが見える' }, short: { name: '空売り', desc: '下げる局面でも利益をねらえる' }, margin: { name: '信用倍率2倍', desc: '余力が2倍に。リスクも2倍' }, multi: { name: '3銘柄同時', desc: '3つの銘柄を見比べて売買できる' }, oni: { name: '難易度「鬼」', desc: 'フランク先生の本気' },
+};
+export function unlock(s: SaveData, f: FeatureId, quiet = false) { if (s.features.includes(f)) return; s.features = [...s.features, f]; if (!quiet) notify({ t: 'feature', f }); }
+export function grantItem(s: SaveData, id: string, quiet = false) { const i = itemById(id); if (!i || s.owned.includes(id)) return; s.owned = [...s.owned, id]; bump(s, 'itemsOwned'); if (!quiet) notify({ t: 'item', i }); }
+export function addXp(s: SaveData, n: number) { const a = levelOf(s.xp).level; s.xp += n; const b = levelOf(s.xp).level; peak(s, 'level', b); if (b > a) { s.bones += 60 * (b - a); notify({ t: 'level', from: a, to: b }); } }
+
+export function onboard(exp: Experience) {
+  update(s => {
+    s.exp = exp; s.onboarded = true; const F: FeatureId[] = exp === 'new' ? [] : exp === 'some' ? ['free', 'daily', 'limit', 'indicators', 'dojo'] : ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi']; for (const f of F) unlock(s, f, true);
+    s.assets = [{ d: today(), v: s.account }];
+  }, true);
+  visit();
+}
+/** 章の開放。経験者は最初から先の章を選べる */
+export function stageOpen(s: SaveData, st: Stage): boolean { const i = STAGES.indexOf(st); if (i === 0) return true; const skip = s.exp === 'pro' ? 6 : s.exp === 'some' ? 3 : 0; if (st.chapter <= skip) return true; return !!s.stages[STAGES[i - 1]!.id]; }
+export const nextStage = computed(() => STAGES.find(x => !save.value.stages[x.id] && stageOpen(save.value, x)) ?? null);
+
+/** 1日1回の来訪処理。間が空いても責めない（連続は1日までなら途切れない） */
+export function visit(): { days: number; bonus: number } | null {
+  const s0 = save.value, t = today(); if (!s0.onboarded || s0.login.last === t) return null; const gap = s0.login.last ? dayDiff(s0.login.last, t) : 1; let bonus = 0;
+  update(s => { const streak = gap <= 2 ? s.login.streak + 1 : 1; bonus = 20 + Math.min(7, streak) * 5; s.login = { last: t, streak }; s.bones += bonus; bump(s, 'loginDays'); peak(s, 'bestStreak', streak); rollMissions(s, t); checkAch(s); }, true);
+  return { days: gap, bonus };
+}
+const USABLE: Partial<Record<MissionKind, FeatureId>> = { daily: 'daily', drill: 'dojo' };
+function rollMissions(s: SaveData, t: string) { const r = new Rng('mission|' + t); const kinds = new Set<string>(), ids: string[] = []; for (const m of r.shuffle(MISSIONS)) { const f = USABLE[m.kind]; if ((f && !s.features.includes(f)) || kinds.has(m.kind)) continue; if (m.kind === 'stage' && STAGES.every(x => s.stages[x.id])) continue; kinds.add(m.kind); ids.push(m.id); if (ids.length === 3) break; } s.missions = { date: t, ids, prog: {}, claimed: [], bonus: false }; }
+export const missions = computed(() => save.value.missions.ids.map(id => MISSIONS.find(m => m.id === id)!).filter(Boolean).map(m => ({ m, n: Math.min(m.need, save.value.missions.prog[m.id] ?? 0), done: (save.value.missions.prog[m.id] ?? 0) >= m.need })));
+export function progress(s: SaveData, kind: MissionKind, n = 1, ok: (m: Mission) => boolean = () => true) {
+  for (const id of s.missions.ids) { const m = MISSIONS.find(x => x.id === id); if (!m || m.kind !== kind || !ok(m)) continue; const p = s.missions.prog[id] ?? 0; if (p >= m.need) continue; s.missions = { ...s.missions, prog: { ...s.missions.prog, [id]: p + n } }; if (p + n >= m.need && !s.missions.claimed.includes(id)) { s.missions.claimed = [...s.missions.claimed, id]; s.bones += m.bones; notify({ t: 'mission', m }); } }
+  if (!s.missions.bonus && s.missions.ids.length && s.missions.claimed.length === s.missions.ids.length) { s.missions = { ...s.missions, bonus: true }; s.bones += 100; s.bond += 2; notify({ t: 'info', text: 'ミッションをすべて達成！ 骨コイン+100' }); }
+}
+export function checkAch(s: SaveData) {
+  s.stats = { ...s.stats, bond: s.bond, patternsSeen: PATTERN_IDS.filter(p => (s.patterns[p]?.n ?? 0) > 0).length, patternsBoth: PATTERN_IDS.filter(p => s.patterns[p]?.tb && s.patterns[p]?.bt).length, stagesCleared: Object.keys(s.stages).length, stars: Object.values(s.stages).reduce((a, x) => a + x.stars.filter(Boolean).length, 0), proverbs: s.proverbs.length, termsRead: s.terms.length, itemsOwned: Math.max(0, s.owned.length - 4), level: levelOf(s.xp).level };
+  for (const a of ACHIEVEMENTS) if (!s.achievements[a.id] && stat(s, a.stat) >= a.need) { s.achievements = { ...s.achievements, [a.id]: Date.now() }; s.bones += a.bones; notify({ t: 'ach', a }); if (a.item) grantItem(s, a.item); }
+}
+export const addBond = (s: SaveData, n: number) => { s.bond += n; };
+
+// ───────── 相場の用意 ─────────
+let salt = 0; export const newCode = () => makeCode(new Rng(`${Date.now()}|${performance.now()}|${salt++}`));
+export function freeInit(code: string, d: SessionInit['cfg']['difficulty'], n: number, forced?: PatternId): SessionInit {
+  const s = save.value, r = new Rng('pick|' + code), pool = PATTERN_POOL[d]; const pats = forced ? [forced] : r.shuffle(pool).slice(0, n);
+  return { cfg: { code, difficulty: d, patterns: pats, env: env.value, capital: Math.round(s.account) }, mode: forced ? 'replay' : 'free', leverage: s.features.includes('margin') && d >= 3 ? 2 : 1, coach: s.settings.coach, assisted: !!forced };
+}
+export function dailyInit(d: SessionInit['cfg']['difficulty']): SessionInit { const t = today(), code = 'DAY-' + t; const r = new Rng(code + d); return { cfg: { code, difficulty: d, patterns: [r.pick(PATTERN_POOL[d])], env: env.value, capital: START_ACCOUNT }, mode: 'daily', leverage: 1, coach: save.value.settings.coach, assisted: save.value.daily.date === t }; }
+export function stageInit(st: Stage): SessionInit { const n = save.value.stages[st.id]?.plays ?? 0; return { cfg: { code: `ST${st.id}-${makeCode(new Rng(`${st.id}|${n}|${save.value.created}`))}`, difficulty: st.difficulty, patterns: [st.scenario], env: internalEnv('stage' + st.id), capital: START_ACCOUNT, lesson: true }, mode: 'stage', stageId: st.id, leverage: 1, coach: save.value.settings.coach }; }
+/** 苦手な型を優先して出題する */
+export function weakPatterns(s: SaveData): { id: PatternId; score: number; n: number }[] { return PATTERN_IDS.map(id => { const p = s.patterns[id]; const n = p?.n ?? 0, dr = p?.drills ?? 0; return { id, n: n + dr, score: n ? p!.sumJ / n : dr ? (p!.hits / dr) * 100 : 60 }; }).filter(x => x.n > 0).sort((a, b) => a.score - b.score); }
+
+// ───────── 終了処理 ─────────
+export function judgeGoal(g: Goal, x: Session): boolean {
+  const s = x.result(), T = x.broker.trades, E = T.flatMap(t => t.entries), R = s.reviews;
+  switch (g.id) {
+    case 'finish': return true; case 'score': return s.judgement >= g.min; case 'profit': return s.pnl > 0; case 'max_loss_pct': return s.pnlPct >= -g.pct && s.maxDdPct <= g.pct + 0.3;
+    case 'min_trades': return T.length >= g.n; case 'max_trades': return T.length <= g.n; case 'use_stop': return T.length > 0 && E.every(e => e.stop !== null); case 'risk_under': return T.length > 0 && R.every(r => r.entry.riskPct <= g.pct + 0.05);
+    case 'no_chase': return R.every(r => !r.entry.chase); case 'no_nanpin': return R.every(r => !r.adds.some(a => a.nanpin)); case 'win_r': return R.some(r => (r.r ?? 0) >= g.r); case 'tag_all': return T.length > 0 && T.every(t => t.tag && t.tag !== 'none');
+    case 'wait': return T.length > 0 && T.every(t => t.entries[0]!.m >= g.minutes); case 'flat_by_close': return T.length > 0 && T.every(t => t.exits.every(e => e.why !== 'close')); case 'use_limit': return T.some(t => t.limitEntry); case 'use_short': return T.some(t => t.side < 0);
+    case 'beat': return s.judgement > (x.rivalScores().find(r => r.id === g.rival)?.score.judgement ?? 0);
+  }
+}
+export interface Outcome { reward: Reward; goals: { text: string; ok: boolean; fresh: boolean }[] | null; firstClear: boolean; proverb: Proverb | null; stamps: { id: PatternId; tb: boolean; fresh: boolean }[]; xpFrom: number; rescued: boolean; rivals: ReturnType<Session['rivalScores']> }
+
+export function finishSession(x: Session): Outcome {
+  const sc = x.result(), I = x.init, rv = x.rivalScores(), reward = sessionReward(sc, I.cfg.difficulty, !!I.assisted), out: Outcome = { reward, goals: null, firstClear: false, proverb: null, stamps: [], xpFrom: save.value.xp, rescued: false, rivals: rv }, st0 = x.sim.stocks[0]!;
+  update(s => {
+    s.active = null; const T = x.broker.trades;
+    if (I.stageId) {
+      const st = stageById(I.stageId)!, prev = s.stages[st.id], now = st.goals.map(g => judgeGoal(g, x)); out.goals = st.goals.map((g, i) => ({ text: g.text, ok: now[i]!, fresh: now[i]! && !prev?.stars[i] })); out.firstClear = !prev;
+      s.stages = { ...s.stages, [st.id]: { stars: st.goals.map((_, i) => now[i]! || !!prev?.stars[i]) as [boolean, boolean, boolean], best: Math.max(prev?.best ?? 0, sc.judgement), plays: (prev?.plays ?? 0) + 1 } };
+      const fresh = out.goals.filter(g => g.fresh).length; if (fresh) { reward.parts.push({ name: `新しい★ ×${fresh}`, xp: fresh * 15, bones: fresh * 25 }); reward.xp += fresh * 15; reward.bones += fresh * 25; }
+      if (!prev) { reward.parts.push({ name: 'はじめての修了', xp: 30, bones: 40 }); reward.xp += 30; reward.bones += 40; if (st.unlock) unlock(s, st.unlock); if (st.id === '3-5') grantItem(s, 'hat_cap'); if (st.id === '6-5') grantItem(s, 'hat_crown'); }
+      progress(s, 'stage');
+    }
+    s.bones += reward.bones; addXp(s, reward.xp); s.bond += I.assisted ? 0 : 1;
+    if (I.mode === 'free') { s.account = Math.max(0, Math.round(s.account + sc.pnl)); const t = today(), a = s.assets.filter(z => z.d !== t); s.assets = [...a, { d: t, v: s.account }].slice(-400); }
+    if (I.mode === 'daily' && !I.assisted) { const t = today(); s.daily = { date: t, best: sc.judgement, days: [...s.daily.days.filter(d => d !== t), t].slice(-400) }; bump(s, 'dailyDone'); progress(s, 'daily'); }
+    if (!I.assisted) {
+      bump(s, 'sessions'); bump(s, 'trades', T.length); bump(s, 'wins', T.filter(t => t.pnl > 0).length); if (!sc.watch && sc.rank === 'S') bump(s, 'sRanks'); if (!sc.watch && sc.rank === 'A') bump(s, 'aRanks');
+      bump(s, 'stopsHonored', x.calm.filter(c => c.key === 'honored').length); bump(s, 'plannedTrades', T.filter(t => t.stop0 !== null && t.tag && t.tag !== 'none').length); if (T.length && sc.calm >= 85) bump(s, 'calmDays');
+      bump(s, 'goodLosses', sc.reviews.filter(r => r.quadrant === 'goodLoss').length); bump(s, 'skillWins', sc.reviews.filter(r => r.quadrant === 'skillWin').length); if (sc.watch) bump(s, 'watchDays');
+      bump(s, 'shortTrades', T.filter(t => t.side < 0).length); bump(s, 'limitOrders', T.filter(t => t.limitEntry).length); if (!sc.watch) peak(s, 'bestScore', sc.judgement); peak(s, 'bigR', Math.floor(Math.max(0, ...sc.reviews.map(r => r.r ?? 0))));
+      if (!sc.watch) for (const r of rv) if (sc.judgement > r.score.judgement) bump(s, r.id === 'daisuke' ? 'beatDaisuke' : r.id === 'kuro' ? 'beatKuro' : 'beatMirai');
+      const ax: [number, number, number, number] = [sc.entry, sc.risk, sc.exit, sc.discipline];
+      s.records = [{ at: Date.now(), code: I.cfg.code, d: I.cfg.difficulty, pat: st0.spec.pattern, name: st0.spec.company.name, mode: I.mode, ...(I.stageId ? { stage: I.stageId } : {}), pnl: sc.pnl, pct: Math.round(sc.pnlPct * 100) / 100, cap: I.cfg.capital, j: sc.judgement, ax, rank: sc.rank, q: sc.quadrant, n: T.length, watch: sc.watch }, ...s.records].slice(0, 300);
+      progress(s, 'play'); progress(s, 'score', 1, m => !sc.watch && sc.judgement >= (m.param ?? 0)); if (T.length) { if (T.every(t => t.stop0 !== null)) progress(s, 'use_stop'); progress(s, 'low_risk', 1, m => sc.reviews.every(r => r.entry.riskPct <= (m.param ?? 1) + 0.05)); if (T.every(t => t.tag && t.tag !== 'none')) progress(s, 'tag_all'); if (sc.reviews.every(r => !r.entry.chase)) progress(s, 'no_chase'); progress(s, 'win_r', 1, m => sc.reviews.some(r => (r.r ?? 0) >= (m.param ?? 1.5))); progress(s, 'few_trades', 1, m => T.length <= (m.param ?? 3)); }
+      const left = PROVERBS.filter(p => !s.proverbs.includes(p.id)); if (left.length && hash32(I.cfg.code) % 100 < 60) { const p = new Rng('pv' + I.cfg.code).weighted(left, q => [0, 6, 3, 1][q.rarity]!); s.proverbs = [...s.proverbs, p.id]; out.proverb = p; }
+    }
+    for (const k of x.sim.stocks) { const id = k.spec.pattern, tb = wasTextbook(k), p = s.patterns[id] ?? { n: 0, tb: 0, bt: 0, sumJ: 0, pnl: 0, drills: 0, hits: 0 }; const fresh = tb ? !p.tb : !p.bt; out.stamps.push({ id, tb, fresh }); s.patterns = { ...s.patterns, [id]: { ...p, n: p.n + (I.assisted ? 0 : 1), tb: p.tb + (tb ? 1 : 0), bt: p.bt + (tb ? 0 : 1), sumJ: p.sumJ + (I.assisted ? 0 : sc.judgement), pnl: p.pnl + (I.assisted ? 0 : sc.pnl) } }; }
+    if (stat(s, 'beatKuro') >= 10) grantItem(s, 'hand_loupe'); checkAch(s);
+  }, true);
+  return out;
+}
+/** 解説を最後まで読んだごほうび */
+export function finishReview() { let n = 0; update(s => { n = 12; s.bones += n; bump(s, 'reviews'); progress(s, 'review'); checkAch(s); }); return n; }
+export const needsRescue = computed(() => save.value.account < 900_000);
+export function rescue() { update(s => { s.account = START_ACCOUNT; s.restarts++; s.assets = [...s.assets, { d: today(), v: s.account }]; }, true); }
+
+export function buy(i: Item): boolean { if (save.value.bones < i.price || save.value.owned.includes(i.id)) return false; update(s => { s.bones -= i.price; grantItem(s, i.id, true); s.equip = { ...s.equip, [i.slot]: i.id }; s.bond += 1; checkAch(s); }, true); return true; }
+export const equip = (slot: Slot, id: string | null) => update(s => { s.equip = { ...s.equip, [slot]: slot === 'room' ? id ?? 'room_study' : id }; });
+export function pet(): boolean { const t = today(); let first = false; update(s => { const p = s.pet.date === t ? s.pet : { date: t, n: 0 }; first = p.n === 0; if (first) { s.bond += 1; } s.pet = { date: t, n: p.n + 1 }; bump(s, 'pets'); progress(s, 'pet'); checkAch(s); }); return first; }
+export const readTerm = (id: string) => { if (!save.value.terms.includes(id)) update(s => { s.terms = [...s.terms, id]; addXp(s, 2); progress(s, 'read_terms'); checkAch(s); }); };
+export const usedParallel = () => update(s => { bump(s, 'parallels'); progress(s, 'parallel'); checkAch(s); });
+
+/** 市況ファイルを取りに行く。取れなければ内部生成のまま */
+export async function fetchEnv() { try { const r = await fetch('./market-env.json?d=' + today(), { cache: 'no-cache' }); if (!r.ok) throw 0; const e = parseEnv(await r.json()); update(s => { s.env = e; }); } catch { const e = save.value.env; if (e && !parseEnv({ ...e })) update(s => { s.env = null; }); } }

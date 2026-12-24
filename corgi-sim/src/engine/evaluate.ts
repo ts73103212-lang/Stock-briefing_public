@@ -34,6 +34,7 @@ export function opportunity(stocks: StockSim[]): number {
   let n = 0, k = 0; for (const s of stocks) for (let m = s.openAt + 12; m < CONT - 40; m += 6) { const p = probUp(s.features(m)); n++; if (Math.abs(p - 0.5) > 0.13) k++; } return n ? k / n : 0;
 }
 
+/** 入口の根拠が弱い日は、ほかが完璧でも上位ランクに届かない */
 export function evaluate(b: Broker, calm: CalmEvent[], stocks: StockSim[], maxDdPct = 0): Score {
   const reviews = b.trades.filter(t => !t.open).map(t => reviewTrade(b, t, stocks)), pnl = Math.round(b.realized), pnlPct = (pnl / b.capital) * 100, c = calmTotal(calm);
   const result = clamp(Math.round(50 + pnlPct * 22), 0, 100);
@@ -45,6 +46,6 @@ export function evaluate(b: Broker, calm: CalmEvent[], stocks: StockSim[], maxDd
   const w = reviews.map(r => Math.sqrt(r.trade.maxQty * r.trade.entries[0]!.price)), W = w.reduce((a, x) => a + x, 0), avg = (f: (r: TradeReview) => number) => reviews.reduce((a, r, i) => a + f(r) * w[i]!, 0) / W;
   const entry = Math.round(avg(r => r.entry.score)), exit = Math.round(avg(r => r.exit.score));
   const risk = clamp(Math.round(avg(r => r.risk) - Math.max(0, maxDdPct - 3) * 8), 0, 100), discipline = clamp(Math.round(c * 1.08), 0, 100);
-  const judgement = Math.round(entry * 0.3 + risk * 0.3 + exit * 0.2 + discipline * 0.2), total = Math.round(judgement * 0.85 + result * 0.15);
-  return { entry, risk, exit, discipline, judgement, result, total, rank: rankOf(total), pnl, pnlPct, calm: c, watch: false, quadrant: judgement >= 60 ? (pnl > 0 ? 'skillWin' : 'goodLoss') : pnl > 0 ? 'luckyWin' : 'badLoss', reviews, maxDdPct };
+  const judgement = Math.round(entry * 0.36 + risk * 0.27 + exit * 0.19 + discipline * 0.18), total = Math.round(judgement * 0.85 + result * 0.15);
+  return { entry, risk, exit, discipline, judgement, result, total, rank: rankOf(Math.min(total, entry < 48 ? 71 : entry < 62 ? 83 : 100)), pnl, pnlPct, calm: c, watch: false, quadrant: judgement >= 60 ? (pnl > 0 ? 'skillWin' : 'goodLoss') : pnl > 0 ? 'luckyWin' : 'badLoss', reviews, maxDdPct };
 }

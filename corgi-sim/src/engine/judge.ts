@@ -27,7 +27,7 @@ export function judgeEntry(t: Trade, e: Entry, s: StockSim, prev: Trade | undefi
   const revenge = !!prev && !prev.open && prev.pnl < 0 && e.m - (prev.exits[prev.exits.length - 1]?.m ?? -99) <= 4 && !e.add;
   const nanpin = e.losing;
   const f = factors(e.feat, d);
-  let score = 50 + (p - 0.5) * 230; if (rr !== null) score += clamp((rr - 1.3) * 9, -12, 12); else score -= 8;
+  let score = 46 + (p - 0.5) * 270; if (rr !== null) score += clamp((rr - 1.3) * 9, -12, 12); else score -= 8;
   if (chase) score -= 22; if (nanpin) score -= 26; if (revenge) score -= 12; if (stopQuality === 'tight') score -= 8;
   return { score: clamp(Math.round(score), 0, 100), p, chase, nanpin, revenge, riskYen, riskPct, stopU, rr, stopQuality, pro: f.filter(x => x.push > 0).slice(0, 4), con: f.filter(x => x.push < 0).slice(0, 4) };
 }
