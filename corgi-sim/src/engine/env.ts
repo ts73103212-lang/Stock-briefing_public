@@ -1,0 +1,28 @@
+import type { SectorId } from '../content/types';
+import { Rng } from './rng';
+import type { MarketEnv } from './types';
+
+export const SECTOR_IDS: SectorId[] = ['semi', 'tech', 'game', 'auto', 'bank', 'trading', 'pharma', 'retail', 'food', 'energy', 'shipping', 'realestate', 'machinery', 'chemical'];
+const LABEL = ['かなり弱気', 'やや弱気', '中立', 'やや強気', 'かなり強気'];
+export const VOL_LABEL = ['とても静か', 'ふつう', 'やや荒い', '大荒れ'];
+export const envLabel = (trend: number) => LABEL[Math.max(0, Math.min(4, Math.round(trend) + 2))]!;
+
+/** 外の情報がなくても、日付から「その日らしい」地合いを作る */
+export function internalEnv(seed: string, asOf = ''): MarketEnv {
+  const r = new Rng('env|' + seed); const trend = Math.max(-2, Math.min(2, Math.round(r.normal() * 0.95)));
+  const vol = r.weighted([0, 1, 2, 3], v => [2, 5, 3, 1][v]!); const s: MarketEnv['sectors'] = {};
+  const mix = r.shuffle(SECTOR_IDS); mix.slice(0, 3).forEach(k => (s[k] = r.int(1, 2))); mix.slice(3, 6).forEach(k => (s[k] = -r.int(1, 2)));
+  return { source: 'internal', asOf, trend, vol, label: envLabel(trend), sectors: s, notes: [] };
+}
+
+/** market-env.json の読み込み。壊れていたり古すぎたりすれば null（内部生成に切り替える） */
+export function parseEnv(x: unknown, now = Date.now()): MarketEnv | null {
+  if (!x || typeof x !== 'object') return null; const o = x as Record<string, unknown>;
+  const num = (v: unknown, a: number, b: number) => (typeof v === 'number' && isFinite(v) ? Math.max(a, Math.min(b, v)) : null);
+  const trend = num(o.trend, -2, 2), vol = num(o.vol, 0, 3); if (trend === null || vol === null || typeof o.asOf !== 'string') return null;
+  const at = Date.parse(o.asOf); if (!isFinite(at) || now - at > 9 * 86400e3 || at - now > 2 * 86400e3) return null;
+  const sectors: MarketEnv['sectors'] = {};
+  if (o.sectors && typeof o.sectors === 'object') for (const id of SECTOR_IDS) { const v = num((o.sectors as Record<string, unknown>)[id], -2, 2); if (v !== null && v !== 0) sectors[id] = v; }
+  const notes = Array.isArray(o.notes) ? o.notes.filter((n): n is string => typeof n === 'string').slice(0, 4).map(n => n.slice(0, 60)) : [];
+  return { source: 'live', asOf: o.asOf, trend, vol, label: envLabel(trend), sectors, notes };
+}

@@ -1,0 +1,76 @@
+import type { Difficulty } from '../content/types';
+import { Broker, type BrokerEvent, type OrderReq } from './broker';
+import { Coach, type CoachSay } from './coach';
+import { DaySim, type StepInfo } from './day';
+import { evaluate, type Score } from './evaluate';
+import { calmOnEntry, calmOnExit, calmOnLoosen, calmTotal, type CalmEvent } from './judge';
+import { Rival, type RivalId } from './rivals';
+import { sealOf } from './rng';
+import { probUp } from './tape';
+import type { DayConfig, News } from './types';
+
+export type Action =
+  | { k: 'order'; o: OrderReq } | { k: 'close'; i: number; q?: number } | { k: 'stop'; i: number; p: number | null } | { k: 'target'; i: number; p: number | null } | { k: 'cancel'; id: number };
+export interface LoggedAction { t: number; a: Action }
+export type SessionMode = 'free' | 'daily' | 'stage' | 'replay';
+export interface SessionInit { cfg: DayConfig; mode: SessionMode; stageId?: string; leverage: number; coach: boolean; assisted?: boolean }
+export interface SavedSession { init: SessionInit; ticks: number; log: LoggedAction[]; at: number }
+
+export type SessionEvent =
+  | { type: 'broker'; e: BrokerEvent } | { type: 'calm'; e: CalmEvent } | { type: 'coach'; say: CoachSay; stock: number } | { type: 'news'; n: News; stock: number }
+  | { type: 'open' } | { type: 'lunch' } | { type: 'afternoon' } | { type: 'closed' } | { type: 'rival'; who: RivalId; act: string; price: number };
+
+/** 1回のプレイ。画面からもテスト用ボットからも同じ入口で動かす */
+export class Session {
+  readonly sim: DaySim; readonly broker: Broker; readonly rivals: Rival[]; readonly seal: string; readonly init: SessionInit;
+  calm: CalmEvent[] = []; log: LoggedAction[] = []; ticks = 0; events: SessionEvent[] = []; equityCurve: number[] = []; maxDd = 0; private peak: number;
+  private coaches: Coach[]; private seen = new Set<News>(); private score: Score | null = null;
+
+  constructor(init: SessionInit) {
+    this.init = init; this.sim = new DaySim(init.cfg); this.seal = sealOf(init.cfg.code);
+    this.broker = new Broker(this.sim, init.cfg.capital, init.leverage, probUp); this.peak = init.cfg.capital;
+    this.rivals = (['mirai', 'daisuke', 'kuro'] as RivalId[]).map(id => new Rival(id, this.sim, init.cfg.capital));
+    this.coaches = this.sim.stocks.map(s => new Coach(s, (init.coach ? init.cfg.difficulty : 5) as Difficulty));
+    for (const s of this.sim.stocks) for (const n of s.news) this.seen.add(n);
+  }
+  get calmValue() { return calmTotal(this.calm); }
+
+  tick(): StepInfo {
+    const before = this.sim.minute, info = this.sim.step(); this.ticks++; const m = this.sim.minute;
+    if (before < 0) this.events.push({ type: 'open' }); if (m === 150 && this.sim.sub === 0) this.events.push({ type: 'afternoon' });
+    this.broker.onTick(); this.collect(); for (const r of this.rivals) r.onTick();
+    this.sim.stocks.forEach((s, i) => { for (const n of s.news) if (!this.seen.has(n)) { this.seen.add(n); this.events.push({ type: 'news', n, stock: i }); } });
+    for (const n of this.sim.market.news) if (!this.seen.has(n)) { this.seen.add(n); this.events.push({ type: 'news', n, stock: -1 }); }
+    if (info.minuteEnd) {
+      for (const r of this.rivals) { r.think(); for (const s of r.says.splice(0)) this.events.push({ type: 'rival', who: s.who, act: s.act, price: s.price }); }
+      const eq = this.broker.equity; this.equityCurve.push(eq); this.peak = Math.max(this.peak, eq); this.maxDd = Math.max(this.maxDd, ((this.peak - eq) / this.init.cfg.capital) * 100);
+      if (!info.closed) this.coaches.forEach((c, i) => { const say = c.onMinute(this.broker.pos.get(i)?.side ?? 0); if (say) this.events.push({ type: 'coach', say, stock: i }); });
+    }
+    if (info.lunch) this.events.push({ type: 'lunch' }); if (info.closed) this.events.push({ type: 'closed' });
+    return info;
+  }
+  private collect() {
+    for (const e of this.broker.drain()) {
+      this.events.push({ type: 'broker', e }); let c: CalmEvent[] = [];
+      if (e.type === 'entry') c = calmOnEntry(this.broker, e.trade, e.entry, this.sim.stocks[e.trade.stock]!); if (e.type === 'exit') c = calmOnExit(e.trade, e.exit, e.flat);
+      for (const x of c) { this.calm.push(x); this.events.push({ type: 'calm', e: x }); }
+    }
+  }
+  act(a: Action) {
+    this.log.push({ t: this.ticks, a }); const b = this.broker;
+    if (a.k === 'order') b.order(a.o); else if (a.k === 'close') b.close(a.i, a.q); else if (a.k === 'cancel') b.cancel(a.id);
+    else if (a.k === 'target') b.setTarget(a.i, a.p);
+    else { const t = b.pos.get(a.i)?.trade, n = t?.stopMoves.length ?? 0; b.setStop(a.i, a.p); const mv = t?.stopMoves[n]; if (mv?.worse && !this.calm.some(c => c.key === 'loosen' && c.m === mv.m)) { const e = calmOnLoosen(mv.m); this.calm.push(e); this.events.push({ type: 'calm', e }); } }
+    this.collect();
+  }
+  drain() { const e = this.events; this.events = []; return e; }
+  result(): Score { return (this.score ??= evaluate(this.broker, this.calm, this.sim.stocks, this.maxDd)); }
+  rivalScores() { return this.rivals.map(r => ({ id: r.id, score: evaluate(r.broker, [], this.sim.stocks, 0), pnlPct: (r.broker.realized / r.broker.capital) * 100, trades: r.broker.trades.length })); }
+
+  save(): SavedSession { return { init: this.init, ticks: this.ticks, log: this.log, at: Date.now() }; }
+  /** 途中から再開。同じ相場コードなので、記録した操作をなぞるだけで完全に元に戻る */
+  static resume(s: SavedSession): Session {
+    const x = new Session(s.init); let k = 0; const play = () => { while (k < s.log.length && s.log[k]!.t <= x.ticks) x.act(s.log[k++]!.a); };
+    play(); while (x.ticks < s.ticks && !x.sim.closed) { x.tick(); play(); } x.events = []; return x;
+  }
+}
