@@ -18,21 +18,20 @@ const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 export function judgeEntry(t: Trade, e: Entry, s: StockSim, prev: Trade | undefined): EntryJudge {
   const d = t.side, U = (p: number) => s.toU(p), p = d > 0 ? e.pUp : 1 - e.pUp;
   const back = s.bars.c[Math.max(s.openAt, e.m - 5)] ?? e.price, dv = d * (U(e.price) - U(s.vwap[e.m] ?? e.price)), run = d * (U(e.price) - U(back));
-  const chase = !t.limitEntry && ((run > 0.34 && dv > 0.5) || (run > 0.22 && dv > 0.95));
+  const chase = !e.limit && ((run > 0.34 && dv > 0.5) || (run > 0.22 && dv > 0.95));
   const stopU = e.stop === null ? null : d * (U(e.price) - U(e.stop));
   const stopQuality = stopU === null ? 'none' : stopU < 0.11 ? 'tight' : stopU > 1.15 ? 'wide' : 'ok';
   const riskYen = Math.abs(e.stop === null ? e.price * s.spec.sigma * 1.1 : e.price - e.stop) * e.qty, riskPct = (riskYen / e.equity) * 100;
-  let room = 1.1; for (const l of s.levels) { const x = d * (l.u - U(e.price)); if (l.from <= e.m && x > 0.12 && x < room) room = x; }
-  const goal = e.target !== null ? d * (U(e.target) - U(e.price)) : room; const rr = stopU !== null && stopU > 0 ? goal / Math.max(0.08, stopU) : null;
+  const goal = e.target !== null ? d * (U(e.target) - U(e.price)) : e.room; const rr = stopU !== null && stopU > 0 ? goal / Math.max(0.08, stopU) : null;
   const revenge = !!prev && !prev.open && prev.pnl < 0 && e.m - (prev.exits[prev.exits.length - 1]?.m ?? -99) <= 4 && !e.add;
   const nanpin = e.losing;
   const f = factors(e.feat, d);
   let score = 46 + (p - 0.5) * 270; if (rr !== null) score += clamp((rr - 1.3) * 9, -12, 12); else score -= 8;
-  if (chase) score -= 22; if (nanpin) score -= 26; if (revenge) score -= 12; if (stopQuality === 'tight') score -= 8;
+  score = Math.min(100, score); if (chase) score = Math.min(60, score - 22); if (nanpin) score -= 26; if (revenge) score -= 12; if (stopQuality === 'tight') score -= 8;
   return { score: clamp(Math.round(score), 0, 100), p, chase, nanpin, revenge, riskYen, riskPct, stopU, rr, stopQuality, pro: f.filter(x => x.push > 0).slice(0, 4), con: f.filter(x => x.push < 0).slice(0, 4) };
 }
 
-export type ExitKind = 'stopOk' | 'stopLate' | 'target' | 'trail' | 'cutEarly' | 'cutGood' | 'takeGood' | 'takeEarly' | 'gaveBack' | 'forced' | 'panic';
+export type ExitKind = 'stopOk' | 'stopLate' | 'target' | 'trail' | 'cutEarly' | 'cutGood' | 'takeGood' | 'takeEarly' | 'gaveBack' | 'forced' | 'panic' | 'flip';
 export interface ExitJudge { score: number; kind: ExitKind; r: number | null }
 /** 取引全体の出口を採点する。最後の決済理由と、その時点の状況で見る */
 export function judgeExit(t: Trade, s: StockSim): ExitJudge {
@@ -42,9 +41,11 @@ export function judgeExit(t: Trade, s: StockSim): ExitJudge {
   const r = stopU === null ? null : moveU / stopU; const pNow = d > 0 ? probUp(x.feat) : 1 - probUp(x.feat);
   const loosened = t.stopMoves.some(m => m.worse); const J = (kind: ExitKind, score: number): ExitJudge => ({ kind, score: clamp(Math.round(score), 0, 100), r });
   if (x.why === 'close') return J('forced', moveU > 0 ? 48 : 25);
-  if (x.why === 'target') return J('target', 88);
-  if (x.why === 'stop') { if (moveU > 0.05) return J('trail', 92); return loosened ? J('stopLate', 35) : J('stopOk', 82); }
-  if (moveU < -0.02) {
+  if (x.why === 'target' && t.pnl > 0) return J('target', 88);
+  if (x.why === 'stop') { if (t.pnl > 0) return J('trail', moveU > 0.05 ? 92 : 82); return loosened ? J('stopLate', 35) : J('stopOk', 82); }
+  // 入ってすぐ、値動きもないのに手放す往復は、何も確かめていない
+  if (x.why === 'manual' && x.m - e.m < 2 && Math.abs(moveU) < 0.1) return J('flip', 30);
+  if (t.pnl <= 0) {
     if (stopU !== null && moveU < -stopU * 1.15) return J('stopLate', 28); if (stopU === null && moveU < -0.8) return J('stopLate', 22);
     if (pNow < 0.47) return J('cutGood', 80); return J(Math.abs(moveU) < 0.12 ? 'panic' : 'cutEarly', 52);
   }

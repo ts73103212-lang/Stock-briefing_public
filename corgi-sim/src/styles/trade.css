@@ -54,7 +54,7 @@
 /* ── スマホの取引画面 ── */
 @media (max-width: 480px) {
   .tbar { min-height: 44px; padding-block: 2px; } .tbar .grow > div:last-child { font-size: 11px; }
-  .quote { position: relative; padding: 2px 10px 0; gap: 8px; height: 38px; font-size: 12px; } .quote .last { font-size: 27px; } .quote .ohl { display: none; }
+  .quote { position: relative; padding: 2px 10px 0; gap: 8px; height: 38px; font-size: 12px; } .quote .last { font-size: 27px; } .quote .ohl { display: none; } .quote .chip.bad { position: absolute; left: 8px; top: 60px; z-index: 4; pointer-events: none; white-space: nowrap; background: #5a1f1fee; }
   /* 値札のある取引画面だけ、値札の行に重ねる（道場には値札がない） */
   .quote + .ctool { height: 38px; margin-top: -38px; padding: 0 6px 0 0; justify-content: flex-end; pointer-events: none; position: relative; gap: 0; } .quote + .ctool > * { pointer-events: auto; } .quote + .ctool > .grow { pointer-events: none; order: -1; } .ctool .seg.tiny button { padding: 0 5.5px; min-height: 28px; font-size: 12px; } .ctool .tb { width: 31px; }
   .cbox { margin-left: 0; } .legend { left: 4px; top: 3px; background: none; opacity: .75; gap: 7px; font-size: 10px; padding: 0 2px; }
@@ -69,3 +69,6 @@
 }
 @media (max-width: 480px) { .order .btn.wide { flex-direction: column; gap: 0; min-height: 52px; } .order .btn.wide small { white-space: nowrap; } .cbox { overflow: hidden; } }
 @media (max-width: 350px) { .quote { gap: 5px; font-size: 11px; } .quote .last { font-size: 23px; } .ctool .seg.tiny button { padding: 0 3px; } .ctool .tb { width: 27px; } .order > .row:first-child { gap: 6px; } .order > .row:first-child h2 { white-space: nowrap; font-size: 15px; } .order > .row:first-child .seg button { padding-inline: 9px; min-width: 0; } .order .pxin { display: none; } }
+.hold .pq { white-space: nowrap; } .hold .pq span { margin-left: .7em; } .tonow { position: absolute; right: 70px; bottom: 26px; z-index: 5; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px 0 14px; border-radius: 99px; font-size: 13px; font-weight: 700; color: var(--gold-hi); background: #1b3363f2; border: 1px solid var(--gold-line); }
+@media (max-width: 480px), (min-width: 620px) and (max-height: 520px) { .hold.own .btn.small { flex-direction: column; gap: 0; min-width: 46px; padding: 3px 5px; font-size: 12px; line-height: 1.2; } .hold.own { gap: 6px; } }
+@media (max-width: 370px) { .hold.own .pq { white-space: normal; } .hold.own .pq span { margin-left: 0; display: block; } }

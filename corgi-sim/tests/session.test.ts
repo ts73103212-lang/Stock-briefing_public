@@ -58,7 +58,7 @@ describe('中断データの互換性', () => {
     const h = (['trend_up', 'offering', 'inago_tower', 'v_shape'] as PatternId[]).map((p, i) => { const s = new Session(init('PRINT' + i, p, (1 + i) as Difficulty)); playBot('watcher', s); return s.sim.stocks[0]!.last; });
     expect({ ENGINE, h }).toMatchInlineSnapshot(`
       {
-        "ENGINE": 1,
+        "ENGINE": 2,
         "h": [
           2155.5,
           1828,

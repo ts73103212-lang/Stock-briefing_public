@@ -18,7 +18,7 @@ export const yoriten: Scenario = {
       c.mark('inst', -1, '大口は朝の熱気に売りをぶつける', 'たくさん売りたい大口にとって、買いが殺到する寄り付きは絶好の売り場。個人の成行買いが、その受け皿になった。', 2.6);
       yield* c.move('inst', c.open - c.r(0.1, 0.4), c.r(18, 36), { vol: 1.3 });
       const bounce = c.u; yield* c.move('contra', bounce + c.r(0.2, 0.4), c.r(12, 22), { vol: 0.8 });
-      c.mark('herd', -1, '戻りを売られる', '寄り付きで買った人が「せめて買値で逃げたい」と売りを並べ、VWAPの手前で跳ね返された。', 1.6);
+      c.mark('herd', -1, '戻りを売られる', '寄り付きで買った人が「せめて買値で逃げたい」と売りを並べ、VWAPの手前ではね返された。', 1.6);
       yield* c.move('herd', c.open - c.r(0.6, 1.2), c.r(40, 75), { vol: 1 });
       yield* tail(c, -0.5);
     } else {

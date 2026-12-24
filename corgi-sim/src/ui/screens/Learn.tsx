@@ -9,7 +9,7 @@ import { freeInit, newCode, save, stageInit, stageOpen } from '../../game/store'
 import { FEATURE_NAME } from '../../game/store';
 import { Say } from '../components/Frank';
 import { Btn, Confirm, Guilloche, Header, Icon, Meter, Pic, Sheet, Stars, type Ask } from '../components/ui';
-import { guardStart, startSession } from '../game';
+import { dropText, guardStart, startSession } from '../game';
 import { sfx } from '../lib/audio';
 import { signed, tone } from '../lib/fmt';
 import { go, term } from '../nav';
@@ -26,7 +26,7 @@ export function Learn() {
 
 export function Academy({ chapter }: { chapter?: number }) {
   const s = save.value, [ch, setCh] = useState(chapter ?? STAGES.find(x => !s.stages[x.id])?.chapter ?? 1), [ask, setAsk] = useState<Ask | null>(null), C = CHAPTERS[ch - 1]!, L = STAGES.filter(x => x.chapter === ch), next = STAGES.find(x => !s.stages[x.id] && stageOpen(s, x));
-  const begin = (st: Stage) => { const f = () => go({ n: 'story', title: `${st.id} ${st.title}`, lines: st.intro, then: () => startSession(stageInit(st), () => stageInit(st)) }); if (s.active) setAsk({ title: '中断中の相場があります', text: '授業を始めると、中断した相場は消えます。', ok: '授業を始める', cancel: '戻る', on: f }); else f(); };
+  const begin = (st: Stage) => { const f = () => go({ n: 'story', title: `${st.id} ${st.title}`, lines: st.intro, then: () => startSession(stageInit(st), () => stageInit(st)) }); if (s.active) setAsk({ title: '中断中の相場があります', text: dropText(), ok: '授業を始める', cancel: '戻る', on: f }); else f(); };
   return <div class="screen"><Header title="相場アカデミー" /><div class="slots">{CHAPTERS.map(c => <button type="button" key={c.no} aria-pressed={c.no === ch} onClick={() => { sfx('tab'); setCh(c.no); }}>{c.no}章</button>)}</div><div class="scroll"><div class="wrap" key={ch} style={{ animation: 'enter .25s var(--ease)' }}>
     <div class="chap"><Guilloche size={230} lobes={8 + ch * 2} style={{ right: -60, top: -40, color: '#d9b45b' }} /><span class="no">第{ch}章</span><h2>{C.title}</h2><p class="gold sm">{C.subtitle}</p><p class="sm t2" style={{ marginTop: 6 }}>{C.synopsis}</p></div>
     <div class="path">{L.map(st => { const r = s.stages[st.id], open = stageOpen(s, st), now = next?.id === st.id; return <button type="button" key={st.id} class={`stg ${now ? 'now' : ''} ${r ? 'did' : ''}`} disabled={!open} onClick={() => { sfx('tap'); begin(st); }}><span class="n">{open ? st.id : <Icon n="lock" />}</span><span class="grow"><b>{st.title}</b><span class="xs t2" style={{ display: 'block' }}>{st.teach}</span>{st.unlock && !r && <span class="chip gold" style={{ marginTop: 4 }}><Icon n="gift" />{FEATURE_NAME[st.unlock].name}</span>}</span><span class="col" style={{ alignItems: 'flex-end', gap: 2 }}><Stars s={r?.stars ?? [false, false, false]} />{r && <span class="num xs t3">最高 {r.best}</span>}</span></button>; })}</div>

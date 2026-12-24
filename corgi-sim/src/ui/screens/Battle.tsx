@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { BATTLES, battleOf, type Battle as Def, type BattleKey } from '../../content/battles';
+import type { Line } from '../../content/types';
 import { sumPoints, type DayPoints } from '../../engine/battle';
 import { DIFF_NAME } from '../../game/economy';
 import { battleInit, battleState, quitBattle, save, startBattle, type BattleOut } from '../../game/store';
@@ -22,11 +23,12 @@ export function Points({ me, foe, days, k, now }: { me: DayPoints[]; foe: DayPoi
   const B = battleOf(k), a = sumPoints(me), b = sumPoints(foe), row = (n: string, face: preact.ComponentChild, p: DayPoints[], q: DayPoints[], t: number, lead: boolean) => <tr class={lead ? 'win1' : ''}><th><span class="row" style={{ gap: 5 }}>{face}<span class="clip">{n}</span></span></th>{Array.from({ length: days }, (_, i) => <td key={i} class={`num ${i === now ? 'now' : ''}`}>{p[i] ? <><b class={p[i]!.total >= q[i]!.total ? 'hi' : ''}>{p[i]!.total}</b><small>{p[i]!.pnl}+{p[i]!.judge}</small></> : <span class="t3">―</span>}</td>)}<td class="num sum">{me.length ? t : '―'}</td></tr>;
   return <table class="pts"><thead><tr><th />{Array.from({ length: days }, (_, i) => <th key={i}>{i + 1}日目</th>)}<th>合計</th></tr></thead><tbody>{row('君', <Me size={26} />, me, foe, a, a >= b && !!me.length)}{row(B.name.replace(/先生「鬼」|先生|ちゃん|先輩|さん/, ''), <Face who={B.foe} size={26} />, foe, me, b, b > a)}</tbody></table>;
 }
+const TIE: Record<Def['foe'], Line> = { mirai: { who: 'mirai', mood: 'surprise', text: 'ぴったり同点です！ 次の日も、いつもどおりにいきます' }, daisuke: { who: 'daisuke', mood: 'hype', text: '同点！？ ここからが本番っしょ！' }, kuro: { who: 'kuro', mood: 'smile', text: '同点か。数字は、ときどきしゃれたことをするね' }, frank: { who: 'frank', mood: 'laugh', text: '同点だ。次の一日が、ますます楽しみだね' }, daniele: { who: 'daniele', mood: 'closed', text: '……並んだか。悪くない' } };
 /** 成績画面のいちばん上に出す、今日の勝負の結果 */
 export function BattleReport({ b, next }: { b: BattleOut; next: () => void }) {
-  const B = battleOf(b.key), i = b.day, m = b.me[i]!, f = b.foe[i]!, a = sumPoints(b.me), c = sumPoints(b.foe), [line] = useState(() => pick(a >= c ? B.ahead : B.behind));
+  const B = battleOf(b.key), i = b.day, m = b.me[i]!, f = b.foe[i]!, a = sumPoints(b.me), c = sumPoints(b.foe), [line] = useState(() => (a === c ? TIE[B.foe] : pick(a > c ? B.ahead : B.behind)));
   return <div class={`card gilt bt-rep ${b.end ?? ''}`}><div class="row"><h2 class="grow" style={{ fontSize: 18 }}>{B.name}とのバトル</h2><span class="chip gold num">{i + 1}日目 / {b.days}日</span></div>
-    {b.end && <div class="verdict"><Pic n={b.end === 'win' ? 'rankS' : 'pawCalm'} s={58} /><div><b>{b.end === 'win' ? '君の勝ち！' : `${B.name}の勝ち`}</b><span class="num">{a} 対 {c}</span></div></div>}
+    {b.end && <div class="verdict"><Pic n={b.end === 'win' ? 'rankS' : 'pawCalm'} s={58} /><div><b>{b.end === 'win' ? '君の勝ち！' : `${B.name}の勝ち`}</b><span class="num">{a} 対 {c}</span>{a === c && <span class="xs t2" style={{ display: 'block' }}>同点は、挑んだ側の勝ち</span>}</div></div>}
     <div class="vs"><div><Me size={46} /><b class="num">{m.total}<small>点</small></b><span class={`num sm ${tone(m.pct)}`}>{pct(m.pct)}</span></div><i>対</i><div><Face who={B.foe} mood={B.foe === 'daisuke' ? (f.pct < 0 ? 'panic' : 'hype') : B.foe === 'mirai' ? (f.total >= m.total ? 'happy' : 'think') : undefined} size={46} /><b class="num">{f.total}<small>点</small></b><span class={`num sm ${tone(f.pct)}`}>{pct(f.pct)}</span></div></div>
     <Points me={b.me} foe={b.foe} days={b.days} k={b.key} now={i} /><p class="xs t3">小さい数字は「損益点＋判断点」。損益点は±0%で50点、1%ごとに20点動きます。</p>
     {!b.end && <Say who={line.who} mood={line.mood} text={line.text} size={48} />}
@@ -35,7 +37,7 @@ export function BattleReport({ b, next }: { b: BattleOut; next: () => void }) {
 
 export function Battle() {
   const s = save.value, R = s.battle.cur, act = !!s.active?.init.battle, [ask, setAsk] = useState<Ask | null>(null), [help, setHelp] = useState(false), cur = R && battleOf(R.key);
-  const start = (B: Def) => { const f = () => begin(B); if (R) setAsk({ title: '勝負の途中です', text: `${battleOf(R.key).name}とのバトルは棄権になり、負けとして記録されます。`, ok: '棄権して始める', cancel: '戻る', kind: 'sell', on: f }); else guardStart(f); };
+  const start = (B: Def) => { const f = () => begin(B); if (R) setAsk({ title: '勝負の途中です', text: `${battleOf(R.key).name}とのバトルは棄権になり、負けとして記録されます。${s.active && !act ? '中断しているほかの相場も消えます。' : ''}`, ok: '棄権する', cancel: '戻る', kind: 'sell', on: f }); else guardStart(f); };
   return <div class="screen"><Header title="バトル" right={<button type="button" class="ibtn" aria-label="ルール" onClick={() => { sfx('tap'); setHelp(true); }}><b style={{ fontSize: 19 }}>？</b></button>} /><div class="scroll"><div class="wrap">
     {R && cur && <div class="card gilt pick"><div class="row"><Face who={cur.foe} size={48} /><div class="grow"><span class="xs gold">勝負の途中</span><h2 style={{ fontSize: 18 }}>{cur.name}・{R.me.length + 1}日目</h2></div><span class="chip num">{cur.days}日勝負</span></div><Points me={R.me} foe={R.foe} days={cur.days} k={R.key} /><Btn wide icon="play" onClick={() => (act ? resumeSession(s.active!) : guardStart(playDay))}>{act ? '続きから' : `${R.me.length + 1}日目を始める`}</Btn><Btn wide kind="quiet" onClick={() => setAsk({ title: '棄権しますか？', text: 'この勝負は負けとして記録されます。', ok: '棄権する', cancel: '戻る', kind: 'sell', on: quitBattle })}>棄権する</Btn></div>}
     {!R && <p class="sm t2">同じ相場、同じ300万円で勝負。日ごとの<b>損益点</b>と<b>判断点</b>を足して、合計が高いほうの勝ちです。君の口座のお金は動きません。</p>}

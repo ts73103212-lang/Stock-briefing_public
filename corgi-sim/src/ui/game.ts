@@ -6,7 +6,7 @@ import type { ReasonTag, Side } from '../engine/broker';
 import { ENGINE, Session, type SavedSession, type SessionEvent, type SessionInit } from '../engine/session';
 import type { StockSim } from '../engine/stock';
 import { clock, CONT, LOT, roundTick, SUB } from '../engine/tse';
-import { beginSession, finishSession, flush, notify, save, stageInit, update } from '../game/store';
+import { beginSession, finishSession, flush, notify, save, stageInit, toasts, update } from '../game/store';
 import { buzz, heat, sfx } from './lib/audio';
 import { coins, pop } from './lib/fx';
 import { pick, signed } from './lib/fmt';
@@ -25,7 +25,7 @@ export class Game {
   private raf = 0; private last = 0; private acc = 0; private quietUntil = 0; private saved = 0; private fid = 0; private cool = new Map<string, number>(); done = false; at: (() => { x: number; y: number }) | null = null;
   constructor(readonly s: Session) { this.done = s.sim.closed; }
   /** 注文の直後は、同じ場所に別のボタンが現れる。二度押しで反対の注文が出ないよう、少しの間だけ受け付けない */
-  private until = 0; get locked() { return performance.now() < this.until; } private lock() { this.until = performance.now() + 320; }
+  private until = 0; get locked() { return performance.now() < this.until; } private lock(ms = 320) { this.until = performance.now() + ms; }
   /** 注文票や小窓を開いている間は時間が止まる。手で止めた状態（paused）は、閉じたあとも変わらない */
   get frozen() { return sheetOpen() || (!!this.draft.value && save.value.settings.pauseOnOrder); }
   get stock(): StockSim { return this.s.sim.stocks[this.cur.value]!; }
@@ -63,7 +63,7 @@ export class Game {
         const b = e.e, p = this.xy();
         if (b.type === 'reject') { sfx('warn'); this.say({ m, who: 'frank', mood: 'worry', text: b.why }); }
         else if (b.type === 'entry') { sfx(b.trade.side > 0 ? 'buy' : 'sell'); buzz(18); this.fast.value = false; if (b.limit) this.react('limit_hit'); else this.react(b.trade.side > 0 ? 'buy' : 'sell_short'); }
-        else { const x = b.exit, cap = this.s.init.cfg.capital, big = Math.abs(b.trade.pnl) > cap * 0.012; pop(p.x, p.y, `${signed(x.pnl)}円`, x.pnl > 0 ? '#ffe6a3' : '#b9c8ea', big ? 34 : 26); buzz(x.pnl > 0 ? [15, 30, 15] : 30); if (x.pnl > 0) { sfx('win'); coins(p.x, p.y, Math.min(40, 8 + Math.round((x.pnl / cap) * 2600))); } else sfx(x.why === 'stop' ? 'stop' : 'lose'); if (!b.flat) continue; if (x.why === 'close') this.react('forced_close'); else if (x.why === 'stop' && b.trade.pnl <= 0) this.react('stop_hit'); else if (b.trade.pnl > 0) this.react(big ? 'big_win' : 'take_profit'); else this.react(big ? 'big_loss' : 'stop_hit'); }
+        else { const x = b.exit, cap = this.s.init.cfg.capital, big = Math.abs(b.trade.pnl) > cap * 0.012; pop(p.x, p.y, `${signed(x.pnl)}円`, x.pnl > 0 ? '#ffe6a3' : '#b9c8ea', big ? 34 : 26); buzz(x.pnl > 0 ? [15, 30, 15] : 30); if (x.pnl > 0) { sfx('win'); coins(p.x, p.y, Math.min(40, 8 + Math.round((x.pnl / cap) * 2600))); } else sfx(x.why === 'stop' ? 'stop' : 'lose'); if (!b.flat) continue; if (this.draft.value && b.trade.stock === this.cur.value) this.draft.value = null; /* 持ち株がなくなったら、買い増しの注文票は閉じる */ if (x.why !== 'manual') this.lock(900); /* 自動で決済された直後は「全部売る」が「空売り」に変わるので、押し間違いを受け付けない */ if (x.why === 'close') this.react('forced_close'); else if (x.why === 'stop' && b.trade.pnl <= 0) this.react('stop_hit'); else if (b.trade.pnl > 0) this.react(big ? 'big_win' : 'take_profit'); else this.react(big ? 'big_loss' : 'stop_hit'); }
       }
     }
     const mv = this.stock; if (this.s.sim.sub === 0 && !mv.quoting && (Math.abs(mv.ret(3)) > 0.42 || mv.lockedUp || mv.lockedDown)) heat();
@@ -73,26 +73,30 @@ export class Game {
   private finish() { this.done = true; this.fast.value = false; sfx('gong'); this.show('close', '大引け', '一日おつかれさま'); this.frame.value++; const out = finishSession(this.s); play.out = out; setTimeout(() => { if (route.value.n === 'trade' && play.s === this.s) go({ n: 'result' }); }, 1900); }
 
   // ── 注文 ──
-  openDraft(side: Side) { if (this.locked || this.done) return; this.lock(); const s = this.stock, sg = save.value; const p = this.s.broker.pos.get(s.idx), stop = p?.stop ?? suggestStop(s, side); const d: DraftOrder = { side, qty: 0, limit: null, stop, rr: p ? 0 : 2, tp: null, tag: null, touched: false }; d.qty = riskQty(this.s, s, d, 1); if (sg.settings.oneTap && !p) { this.submit(d, true); return; } this.draft.value = d; sfx('paper'); }
+  openDraft(side: Side) { if (this.locked || this.done) return; this.lock(520); const s = this.stock, sg = save.value; const p = this.s.broker.pos.get(s.idx), stop = p?.stop ?? suggestStop(s, side); const d: DraftOrder = { side, qty: 0, limit: null, stop, rr: p ? 0 : 2, tp: null, tag: null, touched: false }; d.qty = riskQty(this.s, s, d, 1); if (sg.settings.oneTap && !p) { this.submit(d, true); return; } this.draft.value = d; sfx('paper'); }
   patch(x: Partial<DraftOrder>) { const d = this.draft.value; if (d) this.draft.value = { ...d, ...(x.rr !== undefined ? { tp: null } : {}), ...x, touched: true }; }
   cancelDraft() { this.draft.value = null; }
-  submit(d = this.draft.value, now = false) { if (!d || this.done || (!now && this.locked)) return; this.lock(); const s = this.stock, px = d.limit ?? (d.side > 0 ? s.ask : s.bid); this.s.act({ k: 'order', o: { stock: s.idx, side: d.side, qty: d.qty, price: d.limit, stop: d.stop, target: targetOf(s, d, px), tag: d.tag } }); this.draft.value = null; if (d.limit !== null) sfx('paper'); this.afterAct(); }
+  submit(d = this.draft.value, now = false) { if (!d || this.done || (!now && this.locked)) return; this.lock(); const s = this.stock, px = entryPx(s, d), qty = Math.min(d.qty, this.s.broker.maxQty(s.idx, d.side, d.limit ?? undefined)); if (!qty) { sfx('warn'); return; } this.s.act({ k: 'order', o: { stock: s.idx, side: d.side, qty, price: d.limit, stop: d.stop, target: targetOf(s, d, px), tag: d.tag } }); this.draft.value = null; if (d.limit !== null) sfx('paper'); this.afterAct(); }
   close(part?: 'half') { const s = this.stock, p = this.s.broker.pos.get(s.idx); if (!p || this.locked || this.done) return; this.lock(); const q = part ? Math.max(LOT, Math.floor(p.qty / 2 / LOT) * LOT) : undefined; this.s.act({ k: 'close', i: s.idx, ...(q ? { q } : {}) }); this.afterAct(); }
   move(k: 'stop' | 'target', p: number | null) { this.s.act({ k, i: this.stock.idx, p } as never); sfx('tap'); this.afterAct(); }
 }
+/** 値が付くのを待っているか（特別気配や、買い手・売り手のいないストップ高安） */
+export const waiting = (s: StockSim, side: Side) => s.quoting || (side > 0 ? s.lockedUp : s.lockedDown);
+/** 入る値段の見当。今より不利な指値は、すぐに今の値段で約定する */
+export const entryPx = (s: StockSim, d: DraftOrder) => { const now = d.side > 0 ? s.ask : s.bid; return d.limit === null || (!waiting(s, d.side) && d.side * (d.limit - now) >= 0) ? now : d.limit; };
 /** 利確の「1倍」にあたる値幅。損切りがなければ標準の幅を使う */
 export const unitOf = (s: StockSim, d: DraftOrder, px: number) => Math.max(s.tickYen, d.stop !== null ? Math.abs(px - d.stop) : px * s.spec.sigma * 0.45);
 export const targetOf = (s: StockSim, d: DraftOrder, px: number): number | null => { if (d.tp !== null && d.side * (d.tp - px) > 0) return d.tp; if (!d.rr) return null; const r = unitOf(s, d, px); return roundTick(Math.max(s.limitDown, Math.min(s.limitUp, px + d.side * r * d.rr)), s.spec.large); };
 /** 直近の安値（高値）の少し外側。近すぎず遠すぎない範囲に収める */
 export function suggestStop(s: StockSim, side: Side): number { const n = s.bars.c.length, px = s.last, sg = s.spec.sigma * px; let ext = px; for (let i = Math.max(s.openAt, n - 20); i < n; i++) ext = side > 0 ? Math.min(ext, s.bars.l[i]!) : Math.max(ext, s.bars.h[i]!); const d = Math.max(0.3 * sg, Math.min(0.7 * sg, side * (px - ext) + 0.06 * sg)); return roundTick(Math.max(s.limitDown, Math.min(s.limitUp, px - side * d)), s.spec.large, side > 0 ? 'down' : 'up'); }
-export function riskQty(x: Session, s: StockSim, d: DraftOrder, pctRisk: number): number { const px = d.limit ?? (d.side > 0 ? s.ask : s.bid), r = d.stop === null ? px * s.spec.sigma * 1.1 : Math.max(s.tickYen, Math.abs(px - d.stop)); const q = Math.floor((x.broker.equity * pctRisk) / 100 / r / LOT) * LOT; return Math.max(0, Math.min(Math.max(LOT, q), x.broker.maxQty(s.idx, d.side, d.limit ?? undefined))); }
+export function riskQty(x: Session, s: StockSim, d: DraftOrder, pctRisk: number): number { const px = entryPx(s, d), r = d.stop === null ? px * s.spec.sigma * 1.1 : Math.max(s.tickYen, Math.abs(px - d.stop)); const q = Math.floor((x.broker.equity * pctRisk) / 100 / r / LOT) * LOT; return Math.max(0, Math.min(Math.max(LOT, q), x.broker.maxQty(s.idx, d.side, d.limit ?? undefined))); }
 
 export function startSession(init: SessionInit, again: (() => SessionInit) | null) { beginSession(init); play.s = new Session(init); play.out = null; play.again = again; play.reviewed = play.outro = false; go({ n: 'trade' }); }
 const restore = (a: SavedSession) => { try { return (a.v ?? 1) === ENGINE ? Session.resume(a) : null; } catch { return null; } };
 /** 同じ条件でもう一度。授業は新しい一日、それ以外は同じ一日の復習になる */
 const againOf = (i: SessionInit) => () => { const st = i.stageId ? stageById(i.stageId) : undefined; return st ? stageInit(st) : { ...i, assisted: true, mode: 'replay' as const }; };
 /** 読みかけの解説を開き直す */
-export function reopenLast() { const L = save.value.last, x = L && restore(L.s); if (!L || !x) { update(s => { s.last = null; }, true); notify({ t: 'info', text: '更新のため、この日の解説は開けませんでした。成績は残っています' }); return; } play.s = x; play.out = { ...L.out, rivals: x.rivalScores() }; play.again = L.s.init.battle ? null : againOf(L.s.init); play.reviewed = false; play.outro = true; go({ n: 'result' }); }
+export function reopenLast() { const L = save.value.last, x = L && restore(L.s); if (!L || !x) { update(s => { s.last = null; }, true); notify({ t: 'info', text: '更新のため、この日の解説は開けませんでした。成績は残っています' }); return; } play.s = x; play.out = { ...L.out, rivals: x.rivalScores() }; play.again = L.s.init.battle ? null : againOf(L.s.init); play.reviewed = false; play.outro = false; if (!toasts.value.length && L.t?.length) toasts.value = L.t; go({ n: 'result' }); }
 /** 中断中の相場があるときは、消してよいか確かめてから始める */
 export const dropText = () => (save.value.active?.init.battle ? '新しく始めると、中断しているバトルは棄権になり、負けとして記録されます。' : '新しく始めると、中断した相場は消えます。');
 export const askStart = signal<(() => void) | null>(null);

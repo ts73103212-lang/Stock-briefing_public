@@ -1,0 +1,9 @@
+const { chromium } = require('playwright');
+exports.open = async (W = 390, H = 844, tag = 'm', opt = {}) => {
+  const b = await chromium.launch(), c = await b.newContext({ viewport: { width: W, height: H }, hasTouch: W < 900 }); if (opt.save) await c.addInitScript(s => { if (!localStorage.getItem('corgi-sim/save')) localStorage.setItem('corgi-sim/save', s); }, JSON.stringify(opt.save));
+  const p = await c.newPage(), errs = []; p.on('pageerror', e => errs.push('PE ' + e.message + (e.stack || '').split('\n').slice(1, 3).join(''))); p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ' ' + m.text()); }); p.on('response', r => { if (r.status() >= 400 && !r.url().includes('market-env')) errs.push(r.status() + ' ' + r.url()); });
+  const D = __dirname + '/shots/'; require('fs').mkdirSync(D, { recursive: true });
+  await p.goto(opt.url || 'http://localhost:5199/'); await p.waitForTimeout(900);
+  return { b, p, errs, w: t => p.waitForTimeout(t), shot: n => p.screenshot({ path: `${D}${tag}_${n}.png` }), end: async () => { await b.close(); console.log(tag, errs.length ? [...new Set(errs)].join('\n') : 'no errors'); } };
+};
+exports.base = (x = {}) => ({ v: 1, created: 1, updated: 1, onboarded: true, exp: 'pro', tutorial: true, settings: { sound: false, bgm: 0, haptics: false, colors: 'jp', pauseOnOrder: true, oneTap: false, coach: true, speed: 4, motion: true, rivals: true }, xp: 900, bones: 3000, bond: 3, account: 3120000, features: ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi', 'oni'], ...x });

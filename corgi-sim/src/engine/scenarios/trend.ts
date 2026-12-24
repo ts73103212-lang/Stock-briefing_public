@@ -78,7 +78,7 @@ export const range: Scenario = {
       const hold = c.resolve({
         id: 'range_edge', dir: -side as 1 | -1, base: 0.75 - n * 0.14, w: { market: 0.55, ext: 0.4, daily: 0.2, burst: 0.4 },
         extra: [{ key: 'tests', v: n > 4 ? -0.6 : 0.5, w: 0.4, note: `この端を試すのはおよそ${Math.ceil(n / 2)}回目` }],
-        question: side > 0 ? `ボックス上限の${c.yen(c.u)}付近。跳ね返される？` : `ボックス下限の${c.yen(c.u)}付近。下げ止まる？`,
+        question: side > 0 ? `ボックス上限の${c.yen(c.u)}付近。はね返される？` : `ボックス下限の${c.yen(c.u)}付近。下げ止まる？`,
         yes: side > 0 ? 'いつもの場所で利益確定売りが出て、箱の中へ戻された。' : 'いつもの場所で押し目買いが入り、箱の中へ戻った。',
         no: side > 0 ? '売り物が買い尽くされ、上に抜けた。売り方の損切りも加わった。' : '支えていた買い手の損切りが重なり、下に抜けた。',
       });
@@ -106,7 +106,8 @@ export const quiet_day: Scenario = {
       const dir = c.rng.sign(); n++;
       yield* c.move('momo', mid + dir * c.r(0.3, 0.42), c.r(6, 12), { vol: 0.8 });
       const fade = c.resolve({
-        id: 'quiet_poke', dir: -dir as 1 | -1, base: 0.9, w: { rvol: -0.7, market: 0.4 },
+        id: 'quiet_poke', dir: -dir as 1 | -1, base: 0.3, w: { rvol: -0.7, market: 0.4 },
+        extra: [{ key: 'news', v: 0.6, w: 1, note: '材料のない日の急な動きには、後に続く人が少ない' }],
         question: dir > 0 ? '静かな相場で、急に上へ動いた。すぐ戻される？' : '静かな相場で、急に下へ動いた。すぐ戻される？',
         yes: '後に続く人がいなかった。薄い板を一人分の注文が動かしただけ。',
         no: '珍しく後続が入り、少しだけ流れが出た。',

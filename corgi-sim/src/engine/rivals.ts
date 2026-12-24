@@ -18,9 +18,11 @@ export const PRO: Record<'frank' | 'daniele', Pro> = {
 
 /** 同じ相場を、同じ情報だけで売買する仲間。未来も脚本も見ていない */
 export class Rival {
-  readonly broker: Broker; says: RivalSay[] = []; calm: CalmEvent[] = []; private cool = 0; private n = 0;
-  constructor(readonly id: RivalId, readonly sim: DaySim, capital: number) { this.broker = new Broker(sim, capital, id === 'daisuke' || id === 'daniele' ? 2 : 1, probUp); }
+  readonly broker: Broker; says: RivalSay[] = []; calm: CalmEvent[] = []; /** その日の最大の落ち込み（元手比%） */ maxDd = 0; private peak = 0; private cool = 0; private n = 0;
+  constructor(readonly id: RivalId, readonly sim: DaySim, capital: number) { this.peak = capital; this.broker = new Broker(sim, capital, id === 'daisuke' || id === 'daniele' ? 2 : 1, probUp); }
 
+  /** 1分ごとに、落ち込みを君と同じ方法で測る */
+  mark() { const e = this.broker.equity; this.peak = Math.max(this.peak, e); this.maxDd = Math.max(this.maxDd, ((this.peak - e) / this.broker.capital) * 100); }
   onTick() {
     this.broker.onTick();
     for (const e of this.broker.drain()) {

@@ -9,7 +9,7 @@ export const breakout: Scenario = {
     c.s.addLevel('boxTop', 'R', top, 0.95, 'ボックス上限');
     yield* c.hover(c.u, c.r(8, 20), 0.15, 0.9);
     yield* c.move('momo', top - 0.1, c.r(22, 45), { vol: 1.0 });
-    c.mark('contra', -1, '上限で売りに押される', '何度も跳ね返されてきた値段。ここで買って捕まっている人と、利益を確定したい人の売りが待っている。', 1.4);
+    c.mark('contra', -1, '上限で売りに押される', '何度もはね返されてきた値段。ここで買って捕まっている人と、利益を確定したい人の売りが待っている。', 1.4);
     yield* c.move('profit', top - c.r(0.3, 0.45), c.r(12, 24), { vol: 0.8 });
     yield* c.hover(top - 0.24, c.r(12, 26), 0.09, 0.55 + conv * 0.5);
     yield* c.move('momo', top + 0.13, c.r(7, 14), { vol: 0.8 + conv * 2.4, max: 0.16 });
@@ -71,7 +71,7 @@ export const double_top: Scenario = {
     yield* c.wait(2);
     const ok = c.resolve({
       id: 'double_top', dir: -1, base: 0.4, w: { rvol: -0.9, market: 0.55, wick: 0.4, daily: 0.2 },
-      question: `ひとつ目の山（${c.yen(peak)}）まで戻ってきた。また跳ね返される？`,
+      question: `ひとつ目の山（${c.yen(peak)}）まで戻ってきた。またはね返される？`,
       yes: '2度目の高値で買う人が減っていた。「超えられない」と見た人たちが先を争って売った。',
       no: '1度目の売り物はもう出尽くしていた。高値を超えた瞬間、売り方の買い戻しが走った。',
     });
@@ -155,7 +155,7 @@ export const vwap_battle: Scenario = {
       const vw = () => c.s.vwapU; yield* c.move(side > 0 ? 'profit' : 'contra', vw(), c.r(10, 20), { vol: 1 }); n++;
       const hold = c.resolve({
         id: 'vwap_test', dir: side, base: 0.35 - n * 0.06, w: { slope: 0.7, market: 0.6, daily: 0.35, rvol: 0.15 },
-        question: side > 0 ? `上からVWAP（${c.yen(vw())}）まで下げてきた。支えられる？` : `下からVWAP（${c.yen(vw())}）まで戻してきた。跳ね返される？`,
+        question: side > 0 ? `上からVWAP（${c.yen(vw())}）まで下げてきた。支えられる？` : `下からVWAP（${c.yen(vw())}）まで戻してきた。はね返される？`,
         yes: side > 0 ? '平均コストで買いたい大口の注文が受け止めた。' : '「平均まで戻ったら逃げたい」売りに押し返された。',
         no: side > 0 ? 'VWAPを割り、今日買った人は平均で含み損に。逃げる売りが増えた。' : 'VWAPを奪い返し、空気が変わった。買い戻しも入った。',
       });
@@ -170,10 +170,9 @@ export const round_number: Scenario = {
   id: 'round_number',
   setup: r => ({ daily: r.chance(0.7) ? 'up' : 'base', gap: r.range(0, 0.4), market: r.range(-0.3, 0.6) }),
   *run(c) {
-    const S = c.s.spec, step = S.prevClose < 500 ? 50 : S.prevClose < 1000 ? 100 : S.prevClose < 3000 ? 250 : S.prevClose < 10000 ? 500 : 1000;
-    let rn = Math.ceil((S.prevClose * Math.exp((c.u + 0.4) * S.sigma)) / step) * step; let ru = c.s.toU(rn);
-    if (ru > c.u + 1.7) { const half = rn - step / 2; if (c.s.toU(half) > c.u + 0.35) { rn = half; ru = c.s.toU(half); } }
-    ru = Math.min(ru, c.u + 1.7);
+    // いまの値段の少し上にある、いちばんキリのいい値段。線は必ずその値段に引く
+    const S = c.s.spec; let rn = 0, ru = 0;
+    for (const step of [1000, 500, 100, 50, 10, 5, 1]) { rn = Math.ceil((S.prevClose * Math.exp((c.u + 0.35) * S.sigma)) / step) * step; ru = c.s.toU(rn); if (ru <= c.u + 1.7) break; }
     c.s.addLevel('round', 'R', ru, 1, `節目 ${rn.toLocaleString()}円`); c.s.walls.push({ price: c.s.px(ru), size: (S.dayVolume / 325) * 6, until: 999, fake: false });
     yield* c.move('momo', ru - 0.06, c.r(30, 60), { vol: 1.2 });
     c.mark('contra', -1, '節目の売り壁', 'きりのいい値段には「ここまで来たら売ろう」という指値が集まる。板にも厚い売りが並んだ。', 1.8);

@@ -37,7 +37,7 @@ export const ITEMS: Item[] = [
   { id: 'hat_wizard', slot: 'hat', name: '魔法使いの帽子', desc: '未来を当てる魔法は、無いんだけどね。', rarity: 3, price: 980, level: 12 },
   { id: 'hat_kabuto', slot: 'hat', name: '兜町の兜', desc: '金の前立て。相場師の風格。', rarity: 4, price: 2400, level: 18 },
   { id: 'hat_crown', slot: 'hat', name: '黄金の王冠', desc: '判断を極めた者だけが先生に贈れる。', rarity: 4, price: 0, how: 'アカデミー第6章を修了' },
-  { id: 'hat_silver', slot: 'hat', name: '銀帯のシルクハット', desc: '「鬼」を越えた日の、少し背伸びした帽子。', rarity: 4, price: 0, how: 'バトルでフランク先生「鬼」に勝つ' },
+  { id: 'hat_silver', slot: 'hat', name: '銀帯のシルクハット', desc: '「鬼」を越えた日の、少し背伸びした帽子。', rarity: 4, price: 0, how: 'バトルでフランク先生「鬼」に勝つ', secret: true },
   // 顔
   { id: 'face_round', slot: 'face', name: '丸メガネ', desc: '決算短信もくっきり。', rarity: 1, price: 160 },
   { id: 'face_silver', slot: 'face', name: '銀の片眼鏡', desc: '先生の机の奥にあった。だれのものだろう。', rarity: 4, price: 0, how: 'バトルでフランク先生に勝つ' },

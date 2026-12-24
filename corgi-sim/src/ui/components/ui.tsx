@@ -31,7 +31,7 @@ export function Count({ v, f = n => Math.round(n).toLocaleString('ja-JP'), ms = 
 }
 
 export function Sheet({ children, onClose, mid, label }: { children: ComponentChildren; onClose?: () => void; mid?: boolean; label: string }) {
-  const ref = useRef<HTMLDivElement>(null), cl = useRef(onClose); cl.current = onClose;
+  const ref = useRef<HTMLDivElement>(null), cl = useRef(onClose), dn = useRef(false); cl.current = onClose;
   useLayoutEffect(() => {
     const me = () => { if (!cl.current) return false; cl.current(); return true; }, off = addSheet(me), old = document.activeElement as HTMLElement | null; ref.current?.focus();
     // 重なった小窓では、いちばん上だけがキーを受け取る。Tab は小窓の中を回る
@@ -42,7 +42,7 @@ export function Sheet({ children, onClose, mid, label }: { children: ComponentCh
     };
     addEventListener('keydown', k, true); return () => { removeEventListener('keydown', k, true); off(); old?.focus?.(); };
   }, []);
-  return <div class={`veil ${mid ? 'mid' : ''}`} onClick={e => { if (e.target === e.currentTarget) onClose?.(); }}><div class="sheet" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={ref} style={{ outline: 'none' }}>{children}</div></div>;
+  return <div class={`veil ${mid ? 'mid' : ''}`} onPointerDown={e => { dn.current = e.target === e.currentTarget; }} onClick={e => { if (e.target === e.currentTarget && dn.current) onClose?.(); dn.current = false; }}><div class="sheet" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={ref} style={{ outline: 'none' }}>{children}</div></div>;
 }
 export interface Ask { title: string; text?: ComponentChildren; ok: string; cancel?: string; kind?: '' | 'sell'; on: () => void }
 export const Confirm = ({ a, close }: { a: Ask; close: () => void }) => <Sheet mid label={a.title} onClose={close}><h2 style={{ fontSize: 19, margin: '4px 0 8px' }}>{a.title}</h2>{a.text && <div class="t2" style={{ marginBottom: 16 }}>{a.text}</div>}<div class="row"><Btn kind="sub" cls="grow" onClick={close}>{a.cancel ?? 'やめる'}</Btn><Btn kind={a.kind ?? ''} cls="grow" onClick={() => { close(); a.on(); }}>{a.ok}</Btn></div></Sheet>;

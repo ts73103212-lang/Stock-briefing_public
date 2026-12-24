@@ -74,7 +74,7 @@ export const FEATURE_TEXT: Record<EvidenceKey, { name: string; pos: string; neg:
   room: { name: '値幅の余地', pos: '上の壁まで余地がある', neg: 'すぐ上に壁がある', term: 'resistance' },
   ext: { name: '行き過ぎ', pos: 'VWAPから下に離れすぎ（反発もありうる）', neg: 'VWAPから上に離れすぎ（反落に注意）', term: 'fomo' },
   wick: { name: '直近の値幅のどこにいるか', pos: '直近の値幅の上の方で粘っている', neg: '直近の高値から押し戻されている', term: 'wick' },
-  news: { name: '材料の強さ', pos: '市場予想を上回る材料', neg: '市場予想を下回る材料', term: 'consensus' },
+  news: { name: '材料の強さ', pos: '期待を上回る材料が出ている', neg: '期待を下回る材料が出ている', term: 'consensus' },
   priced: { name: '織り込み', pos: '事前に売られていて悪材料は織り込み気味', neg: '事前に買われていて好材料は織り込み気味', term: 'priced_in' },
   squeeze: { name: '空売りの多さ', pos: '空売りが多く、上がるほど買い戻しが出やすい', neg: '空売りが少なく、買い戻しは期待しにくい', term: 'short_interest' },
   levelBreak: { name: '節目の突破', pos: '節目を上抜けた直後', neg: '節目を割り込んだ直後', term: 'breakout' },

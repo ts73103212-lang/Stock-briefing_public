@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { FEATURE_NAME, notify, save, toasts, visit, type Toast } from '../game/store';
+import { FEATURE_NAME, fetchEnv, notify, save, syncSave, toasts, today, update, visit, type Toast } from '../game/store';
 import { titleForLevel } from '../content/titles';
 import { Btn, Confirm, Guilloche, Icon, Pic, Sheet, TermSheet } from './components/ui';
 import { askStart, dropText } from './game';
@@ -26,11 +26,11 @@ import { Trade } from './screens/Trade';
 export const updateReady = signal<(() => void) | null>(null);
 const TABS: { n: Tab; t: string; i: IconName }[] = [{ n: 'home', t: 'ホーム', i: 'home' }, { n: 'market', t: '相場', i: 'chart' }, { n: 'learn', t: '学ぶ', i: 'book' }, { n: 'dress', t: '着せ替え', i: 'hanger' }, { n: 'records', t: '記録', i: 'trophy' }];
 const BODY: Record<Exclude<Toast['t'], 'level' | 'feature'>, (x: never) => { pic: Parameters<typeof Pic>[0]['n']; a: string; b: string }> = {
-  ach: (x: Extract<Toast, { t: 'ach' }>) => ({ pic: 'rankA', a: `実績「${x.a.name}」`, b: `${x.a.desc}　骨コイン+${x.a.bones}` }), mission: (x: Extract<Toast, { t: 'mission' }>) => ({ pic: 'ticket', a: 'ミッション達成', b: `${x.m.text}　骨コイン+${x.m.bones}` }), item: (x: Extract<Toast, { t: 'item' }>) => ({ pic: 'chest', a: `「${x.i.name}」をもらった`, b: '着せ替えで身につけられます' }), proverb: (x: Extract<Toast, { t: 'proverb' }>) => ({ pic: 'scrollCard', a: x.p.text, b: x.p.meaning }), info: (x: Extract<Toast, { t: 'info' }>) => ({ pic: 'bone', a: x.text, b: '' }),
+  ach: (x: Extract<Toast, { t: 'ach' }>) => ({ pic: 'rankA', a: `実績「${x.a.name.replace(/「/g, '『').replace(/」/g, '』')}」`, b: `${x.a.desc}　骨コイン+${x.a.bones}` }), mission: (x: Extract<Toast, { t: 'mission' }>) => ({ pic: 'ticket', a: 'ミッション達成', b: `${x.m.text}　骨コイン+${x.m.bones}` }), item: (x: Extract<Toast, { t: 'item' }>) => ({ pic: 'chest', a: `「${x.i.name}」をもらった`, b: '着せ替えで身につけられます' }), proverb: (x: Extract<Toast, { t: 'proverb' }>) => ({ pic: 'scrollCard', a: x.p.text, b: x.p.meaning }), info: (x: Extract<Toast, { t: 'info' }>) => ({ pic: 'bone', a: x.text, b: '' }),
 };
 /** お知らせを1件ずつ出す。取引中と結果画面の前半では、邪魔をしないよう待つ */
 function Toasts() {
-  const q = toasts.value, x = q[0], n = route.value.n, busy = n === 'trade' || n === 'story' || n === 'title' || hold.value; const next = () => { toasts.value = toasts.value.slice(1); };
+  const q = toasts.value, x = q[0], n = route.value.n, busy = n === 'trade' || n === 'story' || n === 'title' || hold.value; const next = () => { toasts.value = toasts.value.slice(1); if (!toasts.value.length && save.value.last?.t?.length) update(s => { s.last = s.last && { ...s.last, t: [] }; }); };
   useEffect(() => { if (!x || busy) return; if (x.t === 'level') { sfx('level'); confetti(80); return; } if (x.t === 'feature') { sfx('level'); return; } sfx('coin'); const t = setTimeout(next, 2900); return () => clearTimeout(t); }, [x, busy]);
   if (!x || busy) return null;
   if (x.t === 'level') { const a = titleForLevel(x.from), b = titleForLevel(x.to); return <Sheet mid label="レベルアップ" onClose={next}><div class="cert" style={{ textAlign: 'center' }}><Guilloche size={300} lobes={16} rings={12} style={{ left: '50%', top: -4, transform: 'translateX(-50%)' }} /><h2 class="certt" style={{ fontSize: 21 }}>昇級証書</h2><div class="jp num" style={{ fontSize: 58 }}><small>Lv </small>{x.to}</div>{a.title !== b.title ? <><p class="sm t2">新しい称号</p><h2 style={{ fontSize: 25 }}>{b.title}</h2><p class="sm">{b.note}</p></> : <p class="sm t2">{b.title}</p>}<div style={{ height: 150, width: 120, margin: '4px auto 0' }}><Rig mood="laugh" hop={1} /></div><p class="sm">骨コイン <b class="num">+{60 * (x.to - x.from)}</b></p></div><Btn wide cls="mt" onClick={next}>ありがとう、先生</Btn></Sheet>; }
@@ -41,7 +41,12 @@ function Toasts() {
 const trackOf = (r: Route): Track | null => { const foe = play.s?.init.battle?.foe; return r.n === 'title' ? null : r.n === 'story' ? (r.lines[0]?.who === 'daniele' || (r.title === '勝負あり' && r.lines.some(l => l.who === 'daniele')) ? 'daniele' : 'talk') : r.n === 'trade' ? (foe === 'daniele' ? 'daniele' : foe ? 'battle' : 'trade') : r.n === 'result' ? 'result' : r.n === 'dojo' ? 'trade' : 'home'; };
 export function App() {
   const r = route.value, tab = TABS.some(t => t.n === r.n); const [, tick] = useState(0);
-  useEffect(() => { const f = () => { if (document.hidden) return; const v = visit(); if (v) { homeGap.v = v.days; notify({ t: 'info', text: `おかえりなさい！ 来訪ボーナス 骨コイン+${v.bonus}` }); } tick(Date.now()); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  useEffect(() => {
+    let day = today(); const f = () => { if (document.hidden) return; syncSave(); const v = visit(); if (v) { homeGap.v = v.days; notify({ t: 'info', text: `おかえりなさい！ 来訪ボーナス 骨コイン+${v.bonus}` }); } if (day !== today()) { day = today(); void fetchEnv(); } tick(Date.now()); };
+    // 開いたまま日付が変わったときも、ミッションと地合いを入れ替える
+    const mid = setInterval(() => { if (day !== today()) f(); }, 30000), other = (e: StorageEvent) => { if (e.key === null || e.key.startsWith('corgi-sim/')) syncSave(); };
+    document.addEventListener('visibilitychange', f); addEventListener('storage', other); return () => { clearInterval(mid); document.removeEventListener('visibilitychange', f); removeEventListener('storage', other); };
+  }, []);
   useEffect(() => scene(trackOf(r)), [r]);
   const c = save.value.settings; useEffect(() => { document.documentElement.dataset.colors = c.colors; document.documentElement.dataset.motion = c.motion ? 'on' : 'off'; }, [c.colors, c.motion]);
   const page = r.n === 'title' ? <Title /> : r.n === 'onboard' ? <Onboard /> : r.n === 'home' ? <Home /> : r.n === 'market' ? <Market /> : r.n === 'learn' ? <Learn /> : r.n === 'dress' ? <Dress /> : r.n === 'records' ? <Records /> : r.n === 'settings' ? <Settings /> : r.n === 'academy' ? <Academy chapter={r.chapter} key={r.chapter} /> : r.n === 'battle' ? <Battle /> : r.n === 'dojo' ? <Dojo /> : r.n === 'book' ? <Book open={r.open} /> : r.n === 'terms' ? <Terms /> : r.n === 'proverbs' ? <Proverbs /> : r.n === 'achievements' ? <Achievements /> : r.n === 'story' ? <Story key={r.title} title={r.title} lines={r.lines} room={r.room} then={r.then} /> : r.n === 'trade' ? <Trade /> : <Result />;

@@ -2,19 +2,19 @@ import type { Company } from '../content/types';
 import { Rng } from './rng';
 import type { News } from './types';
 
-const pct = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${Math.abs(x).toFixed(0)}%`;
+const pct = (x: number) => { const n = Math.round(x); return `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)}%`; };
 
 /** 決算。surprise(-1..1) は市場予想との差として本文の数字に必ず表れる */
 export function earnings(r: Rng, c: Company, surprise: number, minute: number, yoy = r.range(8, 45)): News {
   const base = c.cap === 'large' ? r.range(400, 1600) : c.cap === 'mid' ? r.range(60, 260) : r.range(6, 38);
   const act = Math.round(base), cons = Math.max(1, Math.round(base / (1 + surprise * 0.26)));
   const diff = (act / cons - 1) * 100;
-  const word = diff > 12 ? '市場予想を大きく上回る' : diff > 3 ? '市場予想を上回る' : diff > -3 ? '市場予想並み' : diff > -12 ? '市場予想に届かず' : '市場予想を大きく下回る';
+  const word = diff > 12 ? 'を大きく上回る' : diff > 3 ? 'を上回る' : diff > -3 ? 'とほぼ同じ' : diff > -12 ? 'に届かない' : 'を大きく下回る';
   const good = yoy > 0;
   return {
     minute, kind: 'earnings', scope: 'stock', surprise, tone: good ? (yoy > 25 ? 2 : 1) : (yoy < -25 ? -2 : -1),
     title: `${c.name}、${r.pick(['第1四半期', '上期', '第3四半期', '通期'])}営業利益 ${pct(yoy)}`,
-    body: `営業利益は${act.toLocaleString()}億円（前年同期比${pct(yoy)}）。市場予想の${cons.toLocaleString()}億円に対して${word}着地（予想比${pct(diff)}）。`,
+    body: `営業利益は${act.toLocaleString()}億円（前年同期比${pct(yoy)}）。市場予想の${cons.toLocaleString()}億円${word}着地（予想比${pct(diff)}）。`,
   };
 }
 export function revisionUp(r: Rng, c: Company, surprise: number, minute: number): News {
@@ -45,7 +45,7 @@ export function rumor(r: Rng, c: Company, minute: number): News {
 export function rumorReply(c: Company, ok: boolean, minute: number): News {
   return ok
     ? { minute, kind: 'other', scope: 'stock', surprise: 0.75, tone: 2, title: `${c.name}「決定次第すみやかに公表」 事実上認める`, body: '報道について、検討していることは事実とコメント。近く取締役会に諮る予定。' }
-    : { minute, kind: 'denial', scope: 'stock', surprise: -0.5, tone: -2, title: `${c.name}「当社が発表したものではない」`, body: '報道されたような事実は現時点で決定していない、と否定に近いコメントを出した。' };
+    : { minute, kind: 'denial', scope: 'stock', surprise: -0.5, tone: -2, title: `${c.name}「報道のような事実はない」`, body: '検討している事実も、決まった事実もないと、報道をはっきり否定した。' };
 }
 export function theme(r: Rng, c: Company, minute: number): News {
   const t = r.pick(['AI関連の「隠れ本命」とSNSで話題に', '著名投資家が注目との投稿が拡散', '新素材の関連銘柄として急に注目集まる', '国策テーマの出遅れ株として人気化']);

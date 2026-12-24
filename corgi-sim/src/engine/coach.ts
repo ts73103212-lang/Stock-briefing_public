@@ -17,7 +17,7 @@ export class Coach {
     const s = this.s, m = s.minute; if (this.diff >= 4 || m < s.openAt) return null;
     const f = s.features(), vw = s.vwap[m]!, above = s.last > vw, c = (k: string, gap: number, say: CoachSay, wait = 9): CoachSay | null => { if (!this.can(k, m, gap)) return null; this.said.set(k, m); this.next = m + wait; return say; };
     const crossed = this.wasAbove !== null && above !== this.wasAbove; if (m > 10) this.wasAbove = above;
-    if (m === CONT - 25) return c('end', 999, { mood: 'teach', text: '残り25分。持ち越せない決まりだから、出口を考え始めよう。', term: 'closing_auction' });
+    if (m === CONT - 25) return c('end', 999, { mood: 'teach', text: '15時だよ。自分で売れるのは15時25分まで。持ち越せない決まりだから、出口を考え始めよう。', term: 'closing_auction' });
     if (m === AM - 5 && this.diff <= 2) return c('lunch', 999, { mood: 'smile', text: 'もうすぐ昼休み。後場は空気が変わることもあるよ。', term: 'lunch_break' });
     const ix = f.market; const turn = Math.abs(ix - this.lastIx) > 0.75 && Math.abs(ix) > 0.45; if (m % 10 === 0) this.lastIx = ix;
     if (turn) { const r = c('mk', 40, { mood: 'wonder', text: ix > 0 ? '指数の勢いが上向きに変わったね。個別株にも影響しやすい。' : '指数が弱くなってきた。個別に理由がなくても引っぱられることがあるよ。', term: 'market_mood' }); if (r) return r; }

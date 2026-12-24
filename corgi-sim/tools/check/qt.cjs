@@ -1,0 +1,5 @@
+// 特別気配中の表示と注文: node qt.cjs W H tag
+const { open, base } = require('./lib.cjs'); const [W, H, tag] = [+process.argv[2], +process.argv[3], process.argv[4]];
+(async () => { const x = await open(W, H, tag, { url: 'http://localhost:5200/', save: base({ asked: true }) }), { p, w, shot } = x; p.setDefaultTimeout(8000); await p.click('.titlepg'); await w(500);
+  await p.evaluate(async () => { const f = s => performance.getEntriesByType('resource').map(e => e.name).find(n => n.includes(s)); const g = await import(f('/src/ui/game.ts')), st = await import(f('/src/game/store.ts')); let c = 0; for (; c < 60; c++) { const i = st.freeInit('RQ' + c, 4, 1, 'revision_up'); g.startSession(i, null); const n = await import(f('/src/ui/nav.ts')), s = n.play.s; while (s.sim.minute < 1) s.tick(); if (s.sim.stocks[0].quoting) break; } });
+  await w(700); await p.click('text=取引を始める').catch(() => {}); await w(500); await shot('0'); await p.click('.trio .buy'); await w(500); await shot('1'); await p.click('.order .btn.wide'); await w(500); await shot('2'); await x.end(); })().catch(e => { console.error('NG', e.message.slice(0, 400)); process.exit(1); });

@@ -39,7 +39,7 @@ export class StockSim {
     this.spec = spec; this.rng = rng; const s = spec.setup;
     this.hist = buildHistory(rng.fork('hist'), s.daily, spec.prevClose, spec.sigma, spec.dayVolume, spec.large, s.preRun);
     this.levels = dailyLevels(this.hist, spec.prevClose, spec.sigma, spec.large);
-    const lw = limitWidth(spec.prevClose); this.limitUp = roundTick(spec.prevClose + lw, spec.large); this.limitDown = Math.max(1, roundTick(spec.prevClose - lw, spec.large));
+    const lw = limitWidth(spec.prevClose); this.limitUp = roundTick(spec.prevClose + lw, spec.large, 'down'); this.limitDown = Math.max(1, roundTick(spec.prevClose - lw, spec.large, 'up'));
     this.w = { momo: 1, contra: 1, herd: 1, profit: 1, noise: 1, level: 1, ...s.weights };
     this.shortInterest = s.shortInterest ?? rng.range(0.1, 0.45); this.shorts = this.shortInterest * 0.7; this.shortCost = -0.2;
     this.news = [...(s.news ?? [])]; this.openAt = s.quoteDelay ?? 0; this.quoting = this.openAt > 0;
@@ -177,7 +177,7 @@ export class StockSim {
       return Math.max(100, Math.round(q / 100) * 100);
     };
     let a = this.ask, b = this.bid; const up: typeof out = [];
-    for (let i = 0; i < n && a <= this.limitUp; i++) { up.push({ price: a, size: depth(a, 1), side: 1 }); a = roundTick(a + tickSize(a, S.large), S.large); }
+    for (let i = 0; i < n && a <= this.limitUp; i++) { up.push({ price: a, size: depth(a, 1), side: 1 }); a = roundTick(a + tickSize(a + 0.05, S.large), S.large); }
     out.push(...up.reverse());
     for (let i = 0; i < n && b >= this.limitDown; i++) { out.push({ price: b, size: depth(b, -1), side: -1 }); b = roundTick(b - tickSize(b, S.large), S.large); }
     return out;

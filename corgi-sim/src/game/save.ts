@@ -1,11 +1,12 @@
-import type { Outcome } from './store';
+import type { Outcome, Toast } from './store';
 import type { FeatureId, PatternId, StatKey } from '../content/types';
 import type { Slot } from '../content/items';
 import type { SavedSession } from '../engine/session';
 import { BATTLES, type BattleKey } from '../content/battles';
 import type { DayPoints } from '../engine/battle';
 import type { Quadrant, Rank } from '../engine/evaluate';
-import type { MarketEnv } from '../engine/types';
+import type { DayConfig, MarketEnv } from '../engine/types';
+import { signal } from '@preact/signals';
 
 export type Experience = 'new' | 'some' | 'pro';
 /** 進行中のバトル。me と foe は、終わった日の点数 */
@@ -22,7 +23,7 @@ export interface SessionRecord {
 }
 export interface SaveData {
   v: 1; created: number; updated: number;
-  onboarded: boolean; exp: Experience; tutorial: boolean;
+  onboarded: boolean; exp: Experience; /** これまでに選んだ、いちばん上の経験。開いた難易度や章は、経験を下げても閉じない */ top: Experience; tutorial: boolean;
   settings: Settings;
   xp: number; bones: number; bond: number; account: number; restarts: number;
   stats: Partial<Record<StatKey, number>>;
@@ -33,7 +34,7 @@ export interface SaveData {
   achievements: Record<string, number>;
   missions: { date: string; ids: string[]; prog: Record<string, number>; claimed: string[]; bonus: boolean };
   /** date は記録を付けた日、started は始めた日。途中でやめた日も、もう一度本番にはならない */
-  daily: { date: string; best: number; days: string[]; started?: string };
+  daily: { date: string; best: number; days: string[]; started?: string; /** 本番の条件。復習では、これをそのまま作り直す */ cfg?: DayConfig };
   /** 授業を始めた回数。同じ一日を下見してからやり直せないよう、始めるたびに増やす */
   tries: Record<string, number>;
   login: { last: string; streak: number };
@@ -45,11 +46,11 @@ export interface SaveData {
   asked: boolean;
   active: SavedSession | null; env: MarketEnv | null;
   /** 解説を読み終えていない、直前の一日 */
-  last: { s: SavedSession; out: Outcome } | null;
+  last: { s: SavedSession; out: Outcome; /** まだ見せていないお知らせ */ t?: Toast[] } | null;
 }
 export const START_ACCOUNT = 3_000_000;
 export const freshSave = (): SaveData => ({
-  v: 1, created: Date.now(), updated: Date.now(), onboarded: false, exp: 'new', tutorial: false,
+  v: 1, created: Date.now(), updated: Date.now(), onboarded: false, exp: 'new', top: 'new', tutorial: false,
   settings: { sound: true, bgm: 35, haptics: true, colors: 'jp', pauseOnOrder: true, oneTap: false, coach: true, speed: 1, motion: true, rivals: true },
   xp: 0, bones: 120, bond: 0, account: START_ACCOUNT, restarts: 0, stats: {},
   owned: ['hat_top', 'neck_tie', 'hand_pointer', 'room_study'], equip: { hat: 'hat_top', neck: 'neck_tie', hand: 'hand_pointer', room: 'room_study' },
@@ -64,17 +65,23 @@ const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
 export function migrate(x: unknown): SaveData | null {
   if (!isObj(x) || x.v !== 1 || typeof x.xp !== 'number') return null; const f = freshSave() as unknown as Record<string, unknown>, out: Record<string, unknown> = { ...f };
   for (const k of Object.keys(f)) { const a = f[k], b = x[k]; if (b === undefined) continue; if (a === null || (k === 'active' || k === 'env' || k === 'last')) out[k] = b; else if (Array.isArray(a)) { if (Array.isArray(b)) out[k] = b; } else if (isObj(a)) { if (isObj(b)) out[k] = { ...a, ...b }; } else if (typeof a === typeof b && (typeof b !== 'number' || Number.isFinite(b))) out[k] = b; }
-  const s = out as unknown as SaveData; s.xp = Math.max(0, s.xp); s.bones = Math.max(0, Math.round(s.bones)); if (s.active && (!isObj(s.active) || !Array.isArray(s.active.log))) s.active = null; if (s.last && (!isObj(s.last) || !isObj(s.last.s) || !isObj(s.last.out))) s.last = null;
+  const s = out as unknown as SaveData; if (x.top === undefined) s.top = s.exp; s.xp = Math.max(0, s.xp); s.bones = Math.max(0, Math.round(s.bones)); if (s.active && (!isObj(s.active) || !Array.isArray(s.active.log))) s.active = null; if (s.last && (!isObj(s.last) || !isObj(s.last.s) || !isObj(s.last.out))) s.last = null;
   const R = s.battle.cur; if (R && (!isObj(R) || typeof R.id !== 'string' || !BATTLES.some(b => b.key === R.key) || !Array.isArray(R.me) || !Array.isArray(R.foe) || R.me.length !== R.foe.length)) s.battle = { ...s.battle, cur: null };
   if (![0.5, 1, 2, 4, 8].includes(s.settings.speed)) s.settings = { ...s.settings, speed: s.settings.speed < 0.5 ? 0.5 : 1 }; delete (s.settings as unknown as Record<string, unknown>)['music']; return s;
 }
 let mem: string | null = null; // localStorage が使えない環境用
-export let storageOk = true;
-export function loadSave(): SaveData { for (const k of [KEY, BAK]) { try { const t = localStorage.getItem(k); if (t) { const s = migrate(JSON.parse(t)); if (s) return s; } } catch { storageOk = false; } } if (mem) { const s = migrate(JSON.parse(mem)); if (s) return s; } return freshSave(); }
+/** 保存できているか。だめなら、ホームと設定で知らせる */
+export const storageOk = signal(true);
+/** 端末にある記録の日時（先頭だけ読む）。自分が最後に読み書きしたものと違えば、ほかの画面が書いている */
+const stampNow = () => { try { const t = localStorage.getItem(KEY); return t ? /"updated":(\d+)/.exec(t.slice(0, 160))?.[1] ?? '?' : ''; } catch { return ''; } };
+let stamp = '';
+/** ほかの画面（別のタブなど）が書いた、より新しい記録があれば返す */
+export function newerSave(): SaveData | null { const n = stampNow(); if (!n || n === '?' || n === stamp) return null; stamp = n; try { return migrate(JSON.parse(localStorage.getItem(KEY)!)); } catch { return null; } }
+export function loadSave(): SaveData { stamp = stampNow(); for (const k of [KEY, BAK]) { try { const t = localStorage.getItem(k); if (t) { const s = migrate(JSON.parse(t)); if (s) return s; } } catch { storageOk.value = false; } } if (mem) { const s = migrate(JSON.parse(mem)); if (s) return s; } return freshSave(); }
 let writes = 0;
 export function writeSave(s: SaveData) {
-  s.updated = Date.now(); const t = JSON.stringify(s); mem = t;
-  try { if (writes++ % 20 === 0) { const old = localStorage.getItem(KEY); if (old) localStorage.setItem(BAK, old); } localStorage.setItem(KEY, t); storageOk = true; } catch { storageOk = false; }
+  s.updated = Math.max(Date.now(), s.updated + 1); const t = JSON.stringify(s); mem = t;
+  try { if (writes++ % 20 === 0) { const old = localStorage.getItem(KEY); if (old) localStorage.setItem(BAK, old); } localStorage.setItem(KEY, t); stamp = String(s.updated); storageOk.value = true; } catch { storageOk.value = false; }
 }
 export function wipeSave() { mem = null; try { localStorage.removeItem(KEY); localStorage.removeItem(BAK); } catch { /* 使えない環境では何もしない */ } }
 

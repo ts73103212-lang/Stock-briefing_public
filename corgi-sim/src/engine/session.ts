@@ -17,7 +17,7 @@ export type SessionMode = 'free' | 'daily' | 'stage' | 'replay' | 'battle';
 export interface BattleDay { foe: RivalId; day: number; days: number; key: string; short: boolean }
 export interface SessionInit { cfg: DayConfig; mode: SessionMode; stageId?: string; leverage: number; coach: boolean; assisted?: boolean; battle?: BattleDay }
 /** 相場の作り方が変わる変更（乱数の使い方・係数・シナリオの分岐など）をしたら1つ増やす。中断データは再計算で復元するため、版が違うと別の展開になる */
-export const ENGINE = 1;
+export const ENGINE = 2;
 export interface SavedSession { init: SessionInit; ticks: number; log: LoggedAction[]; at: number; v?: number }
 
 export type SessionEvent =
@@ -46,7 +46,7 @@ export class Session {
     this.sim.stocks.forEach((s, i) => { for (const n of s.news) if (!this.seen.has(n)) { this.seen.add(n); this.events.push({ type: 'news', n, stock: i }); } });
     for (const n of this.sim.market.news) if (!this.seen.has(n)) { this.seen.add(n); this.events.push({ type: 'news', n, stock: -1 }); }
     if (info.minuteEnd) {
-      for (const r of this.rivals) { r.think(); for (const s of r.says.splice(0)) this.events.push({ type: 'rival', who: s.who, act: s.act, price: s.price }); }
+      for (const r of this.rivals) { r.think(); r.mark(); for (const s of r.says.splice(0)) this.events.push({ type: 'rival', who: s.who, act: s.act, price: s.price }); }
       const eq = this.broker.equity; this.equityCurve.push(eq); this.peak = Math.max(this.peak, eq); this.maxDd = Math.max(this.maxDd, ((this.peak - eq) / this.init.cfg.capital) * 100);
       if (!info.closed) this.coaches.forEach((c, i) => { const say = c.onMinute(this.broker.pos.get(i)?.side ?? 0); if (say) this.events.push({ type: 'coach', say, stock: i }); });
     }
@@ -57,6 +57,7 @@ export class Session {
     for (const e of this.broker.drain()) {
       this.events.push({ type: 'broker', e }); let c: CalmEvent[] = [];
       if (e.type === 'entry') c = calmOnEntry(this.broker, e.trade, e.entry, this.sim.stocks[e.trade.stock]!); if (e.type === 'exit') c = calmOnExit(e.trade, e.exit, e.flat);
+      if (e.type === 'entry' && e.entry.add) { const mv = e.trade.stopMoves[e.trade.stopMoves.length - 1]; if (mv?.worse && mv.m === e.entry.m && !this.calm.some(x => x.key === 'loosen' && x.m === mv.m)) c.push(calmOnLoosen(mv.m)); }
       for (const x of c) { this.calm.push(x); this.events.push({ type: 'calm', e: x }); }
     }
   }
@@ -69,7 +70,7 @@ export class Session {
   }
   drain() { const e = this.events; this.events = []; return e; }
   result(): Score { return (this.score ??= evaluate(this.broker, this.calm, this.sim.stocks, this.maxDd)); }
-  rivalScores() { return this.rivals.map(r => ({ id: r.id, score: evaluate(r.broker, r.calm, this.sim.stocks, 0), pnlPct: (r.broker.realized / r.broker.capital) * 100, trades: r.broker.trades.length })); }
+  rivalScores() { return this.rivals.map(r => ({ id: r.id, score: evaluate(r.broker, r.calm, this.sim.stocks, r.maxDd), pnlPct: (r.broker.realized / r.broker.capital) * 100, trades: r.broker.trades.length })); }
 
   save(): SavedSession { return { init: this.init, ticks: this.ticks, log: this.log, at: Date.now(), v: ENGINE }; }
   /** 途中から再開。同じ相場コードなので、記録した操作をなぞるだけで完全に元に戻る */
