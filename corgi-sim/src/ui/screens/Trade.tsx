@@ -66,7 +66,7 @@ export function Trade() {
             {g.flash.value && <div class={`flash ${g.flash.value.kind}`} key={g.flash.value.id} role="status">{g.flash.value.kind === 'news' ? <><Icon n="news" /><div><b>{g.flash.value.title}</b><p>{g.flash.value.text}</p></div></> : <><Icon n={g.flash.value.kind === 'lunch' ? 'sun' : 'bell'} /><b>{g.flash.value.title}</b><p>{g.flash.value.text}</p></>}</div>}
             {g.paused.value && !pre && !d && !panel && !g.done && tut < 0 && <button type="button" class="paused" onClick={() => g.toggle(false)}><Icon n="play" />一時停止中</button>}</div>
           {!desk && (d ? orderUI : <>{strip}{wait}{hold}</>)}
-          {(!d || desk) && <Controls g={g} act={act} desk={desk} onSkip={() => setAsk({ title: '大引けまで進めますか？', text: B.pos.size ? '持っている株は、損切り・利確の設定のまま進みます。' : '売買は終わりにして、結果と解説に進みます。', ok: '進める', on: () => { g.fast.value = true; g.toggle(false); } })} />}
+          {(!d || desk) && <Controls g={g} act={act} desk={desk} onSkip={() => setAsk({ title: '大引けまで進めますか？', text: B.pos.size ? '持っている株は、損切り・利確の設定のまま進みます。ニュースが出たら、いったん普段の速さに戻ります。' : B.pending.length ? '待っている注文は、そのまま残ります。約定するかニュースが出たら、いったん普段の速さに戻ります。' : '売買は終わりにして、結果と解説に進みます。', ok: '進める', on: () => { g.fast.value = true; g.toggle(false); } })} />}
         </div>
         {desk && <aside class="tr">{strip}{d ? orderUI : <div class="card" style={{ padding: 10 }}>{wait}{hold}</div>}{has('board') && <div class="card" style={{ padding: 8 }}>{boardUI}</div>}<div class="card grow" style={{ overflowY: 'auto', minHeight: 120 }}><h2 style={{ fontSize: 15 }}>ニュース</h2><NewsList s={st.news} mk={s.sim.market.news} /><h2 style={{ fontSize: 15, marginTop: 14 }}>売買の記録</h2><Log g={g} /></div></aside>}
       </div>
