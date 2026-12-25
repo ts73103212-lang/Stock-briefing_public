@@ -23,7 +23,7 @@ export TR_WORK=/作業フォルダ && mkdir -p $TR_WORK/{lib,hi/in,hi/out,hi/fin
 - 金額を大きく出す所には「※ゲーム内の仮想のお金です」を必ず添える。「無料」「もうかる」は書かない。遊べる場所のURLは動画に入れず、投稿やメッセージに添える
 - 黒い影の正体（隠しキャラ）は、名前も顔も出さない
 - 大事な文字は、上250px・下350pxにだけ置かない（SNSのボタンで隠れる）
-- 光の明滅は、同じ場所で1秒に3回以内を目安にする（`flash.py`）
+- 光の明滅は、同じ場所で1秒に3回以内を目安にする（`flash.py` で25%未満。完成版は最大20%）
 
 ## 使っている素材
 曲と効果音は自作。楽器の音は MuseScore_General（MIT）。書体は Shippori Mincho、Dela Gothic One、Zen Kaku Gothic New、Yuji Syuku、Barlow Semi Condensed（いずれも SIL OFL）。three.js と UpscalerJS は MIT。絵とゲーム画面はこのアプリのもの。
