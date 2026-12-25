@@ -1,0 +1,5 @@
+<!doctype html><script src="/lib/node_modules/@tensorflow/tfjs/dist/tf.min.js"></script><script src="/lib/node_modules/@tensorflow/tfjs-backend-wasm/dist/tf-backend-wasm.min.js"></script><script src="/lib/node_modules/@upscalerjs/esrgan-medium/dist/umd/models/esrgan-medium/src/x2/index.min.js"></script><script src="/lib/node_modules/upscaler/dist/browser/umd/upscaler.min.js"></script>
+<script>
+let up; window.init=async()=>{tf.wasm.setWasmPaths('/lib/node_modules/@tensorflow/tfjs-backend-wasm/dist/');await tf.setBackend('wasm');await tf.ready();const M=Object.keys(window).filter(k=>/ESRGAN/i.test(k));const m=window[M[0]];up=new Upscaler({model:{...(typeof m==='function'?m:m),path:'/lib/node_modules/@upscalerjs/esrgan-medium/models/x2/model.json'}});return [M,tf.getBackend()]};
+window.go=async k=>{const i=new Image();i.src='/hi/in/'+k+'.png';await i.decode();const r=await up.upscale(i,{patchSize:96,padding:8,output:'base64'});return r};
+</script>
