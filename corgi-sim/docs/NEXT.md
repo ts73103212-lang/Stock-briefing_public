@@ -1,8 +1,8 @@
 # 次の開発
 
-## いまの状態（1.2.1・2026-12-25）
+## いまの状態（1.2.2・2026-12-25）
 
-友人に配る前の総点検は終わり。直した内容は `CHANGELOG.md` の 1.2.1。型チェックと全103件のテスト、下の道具による画面の確認（320×568 から 1280×800 まで8通り）、オフラインと更新、埋め込み版、`npm run balance`、`npm run battle-sim` が合格。
+友人に配る前の総点検は終わり。直した内容は `CHANGELOG.md` の 1.2.1 と 1.2.2。型チェックと全103件のテスト、下の道具による画面の確認（320×568 から 1280×800 まで8通り）、オフラインと更新、埋め込み版、`npm run balance`、`npm run battle-sim` が合格。
 
 ### 配る場所
 - GitHub Pages で配る（利用者の決定）。main に入ると `corgi_sim_pages.yml` が検査し、Pages が有効なら公開する。有効にする操作（Settings → Pages → Source を「GitHub Actions」）は利用者が行う。それまでは検査だけして公開を飛ばす
@@ -26,6 +26,7 @@
 | `node tools/check/screens.cjs 幅 高さ 名前 abcdef` | 主な画面の撮影 |
 | `play` / `tf` / `dj` / `hm` / `qt.cjs 幅 高さ 名前`、`bt2.cjs 幅 高さ 名前 frank`（oni / dan） | 取引 / 足の切り替え / 道場 / ホーム / 特別気配、バトル |
 | `cd tools/check/device && node c1.cjs ab`（c1〜c5、big、a11y、key、notch、rot、rm、perf、leak、upd。引数は大きさの記号を並べる。使い方は各ファイルの末尾） | 文字の切れ・重なり・押せないボタンを自動で探す。大きさは a=375×593 b=390×664 c=320×568 d=430×780 e=844×390 f=768×1024 g=1280×800 h=1920×1080。i=667×331 と l=812×325 も使うときは `node -r ./c6.cjs c3.cjs il` のように c6.cjs を先に読む |
+| `cd tools/check/device && node hidpi.cjs` | 画素密度1〜3倍で、コインや紙吹雪の位置と、着せ替えの先生の横ずれ。ほかの道具は1倍で見ているので、画面に重ねる演出を直したら必ず回す |
 | `cd tools/check/device && node pwa.cjs`、`node emb.cjs "allow-scripts allow-same-origin" 名前` | オフラインと更新、埋め込み版。先に `npm run build` と `npx vite build --mode embed --outDir dist-embed` |
 
 フォントの元は `raw.githubusercontent.com/google/fonts/main/ofl/` から取れる（ファイル名は `tools/fonts.py` の先頭。`fonttools` と `brotli` が要る）。

@@ -123,7 +123,7 @@ button.card { width: 100%; transition: transform .15s, border-color .15s; } butt
 .upd { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 5px 16px; line-height: 1.35; background: linear-gradient(#23407a, #122448); border-top: 1.5px solid var(--gold); position: relative; z-index: 6; } .upd .grow { max-width: 420px; } .upd b { font-size: 14px; display: block; }
 .foot { flex: none; position: relative; padding: 10px 16px calc(14px + var(--sab)); border-top: 1px solid var(--gold-line); background: #0a1428e8; } .foot .btn { display: flex; max-width: 520px; margin: 0 auto; }
 .more { min-height: 40px; padding: 0 12px; margin: -8px -8px -8px 0; align-self: center; text-decoration: underline; text-underline-offset: 4px; }
-.fx { position: fixed; inset: 0; pointer-events: none; z-index: 90; }
+.fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 90; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 :root[data-motion='off'] *, :root[data-motion='off'] *::before { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
