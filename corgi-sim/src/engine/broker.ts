@@ -32,7 +32,9 @@ function roomOf(s: StockSim, d: Side, price: number, m: number) { let room = 1.1
 export class Broker {
   realized = 0; readonly trades: Trade[] = []; readonly pos = new Map<number, Position>(); pending: Pending[] = []; events: BrokerEvent[] = [];
   private nid = 1; private probe: (f: Features) => number;
-  constructor(readonly sim: DaySim, readonly capital: number, readonly leverage: number, probe: (f: Features) => number) { this.probe = probe; }
+  /** 現物だけの口座か。同じ日に売ったお金を、同じ銘柄の買いにもう一度使うこと（差金決済）はできない */
+  constructor(readonly sim: DaySim, readonly capital: number, readonly leverage: number, probe: (f: Features) => number, readonly cash = false) { this.probe = probe; }
+  private sold = new Map<number, number>();
 
   private st(i: number): StockSim { return this.sim.stocks[i]!; }
   private get m() { return Math.max(0, this.sim.minute); }
@@ -42,7 +44,11 @@ export class Broker {
   get exposure() { let s = 0; for (const p of this.pos.values()) s += p.qty * p.avg; for (const o of this.pending) if (!this.reduces(o)) s += o.qty * (o.price ?? this.st(o.stock).last); return s; }
   /** 含み損は引き、含み益はまだ使えない（実際の信用取引と同じ） */
   get power() { return Math.max(0, (this.equity - Math.max(0, this.unrealized())) * this.leverage - this.exposure); }
-  maxQty(i: number, side: Side, price?: number): number { const p = price ?? (side > 0 ? this.st(i).ask : this.st(i).bid); return Math.floor(this.power / (p * 1.002) / LOT) * LOT; }
+  /** その銘柄を今日売って、今日はもうその銘柄に使えないお金。別の銘柄には使える */
+  lockedOf(i: number) { return this.cash ? this.sold.get(i) ?? 0 : 0; }
+  /** その銘柄に使えるお金 */
+  powerOf(i: number) { return Math.max(0, this.power - this.lockedOf(i)); }
+  maxQty(i: number, side: Side, price?: number): number { const p = price ?? (side > 0 ? this.st(i).ask : this.st(i).bid); return Math.floor((side > 0 ? this.powerOf(i) : this.power) / (p * 1.002) / LOT) * LOT; }
   private reduces(o: { stock: number; side: Side }) { const p = this.pos.get(o.stock); return !!p && p.side !== o.side; }
 
   /** 注文が大きいほど、自分の注文で値がすべる */
@@ -52,7 +58,7 @@ export class Broker {
   /** いま成行で出したときの、おおよその約定値段 */
   quote(i: number, side: Side, qty: number) { return this.fillPrice(this.st(i), side, qty); }
   private fillPrice(s: StockSim, side: Side, qty: number, extra = 0): number {
-    const t = s.tickYen, base = side > 0 ? s.ask : s.bid; const p = base + side * t * (this.slip(s, qty) + extra);
+    const t = s.tickYen, base = side > 0 ? s.ask : s.bid; if (s.pin && s.pin === -side && !extra) return base; /* 張り付きには反対側の注文が山ほど並んでいるので、株数が多くても値段は動かない */ const p = base + side * t * (this.slip(s, qty) + extra);
     return roundTick(Math.max(s.limitDown, Math.min(s.limitUp, p)), s.spec.large);
   }
 
@@ -60,7 +66,7 @@ export class Broker {
     const s = this.st(r.stock); if (this.sim.closed || r.qty <= 0) return false;
     const o: Pending = { id: this.nid++, stock: r.stock, side: r.side, qty: Math.floor(r.qty / LOT) * LOT, price: r.price ?? null, stop: r.stop ?? null, target: r.target ?? null, tag: r.tag ?? null, m: this.m, ref: r.side > 0 ? s.ask : s.bid }; if (o.price !== null && (this.sim.minute < 0 || s.quoting || o.side * (o.price - o.ref) < 0)) o.ref = o.price;
     if (!o.qty) return false;
-    if (!this.reduces(o) && o.qty > this.maxQty(o.stock, o.side, o.price ?? undefined)) { this.events.push({ type: 'reject', stock: r.stock, why: '買付余力が足りません' }); return false; }
+    if (!this.reduces(o) && o.qty > this.maxQty(o.stock, o.side, o.price ?? undefined)) { this.events.push({ type: 'reject', stock: r.stock, why: o.side > 0 && this.lockedOf(o.stock) > 0 ? '今日この銘柄を売ったお金は、今日はもう同じ銘柄に使えないんだ。別の銘柄になら使えるよ' : '買付余力が足りません' }); return false; }
     const waiting = this.sim.minute < 0 || s.quoting || (o.side > 0 ? s.lockedUp : s.lockedDown);
     if (o.price === null && !waiting) { this.exec(o, this.fillPrice(s, o.side, o.qty), false); return true; }
     if (o.price !== null && !waiting && (o.side > 0 ? s.ask <= o.price : s.bid >= o.price)) { this.exec(o, this.capped(o, this.fillPrice(s, o.side, o.qty)), false); return true; }
@@ -103,7 +109,7 @@ export class Broker {
     this.events.push({ type: 'entry', trade, entry: e, limit });
   }
   private reduce(p: Position, qty: number, price: number, why: ExitWhy) {
-    const pnl = Math.round(p.side * (price - p.avg) * qty); this.realized += pnl; p.qty -= qty; const t = p.trade; t.pnl += pnl;
+    const pnl = Math.round(p.side * (price - p.avg) * qty); this.realized += pnl; if (this.cash && p.side > 0) this.sold.set(p.stock, (this.sold.get(p.stock) ?? 0) + price * qty); p.qty -= qty; const t = p.trade; t.pnl += pnl;
     const x: Exit = { m: this.sim.closed ? CONT : this.m, price, qty, why, feat: this.st(p.stock).features(), pnl }; t.exits.push(x);
     if (p.qty <= 0) { t.open = false; this.pos.delete(p.stock); this.pending = this.pending.filter(o => !(o.stock === p.stock && o.side !== p.side)); }
     this.events.push({ type: 'exit', trade: t, exit: x, flat: p.qty <= 0 });

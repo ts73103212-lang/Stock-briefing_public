@@ -13,6 +13,7 @@ import { hash32, makeCode, Rng } from '../engine/rng';
 import type { Trade } from '../engine/broker';
 import type { Session, SessionInit } from '../engine/session';
 import { levelOf, sessionReward, type Reward } from './economy';
+import { cameFrom, forget, mirror, offer, recover } from './keep';
 import { freshSave, loadSave, newerSave, START_ACCOUNT, wipeSave, writeSave, type Experience, type SaveData, type SessionRecord, type Settings } from './save';
 
 export const save = signal<SaveData>(loadSave());
@@ -20,11 +21,16 @@ let timer = 0, dirty = false;
 /** 別のタブなどが新しい記録を書いていたら、それを土台にする。古い画面が、新しい記録を消さないため */
 export function syncSave() { const n = newerSave(); if (n) { clearTimeout(timer); dirty = false; save.value = n; } }
 /** 状態を書き換えて保存する。画面は signal 経由で自動更新される */
-export function update(fn: (s: SaveData) => void, now = false) { syncSave(); const s = { ...save.value }; fn(s); save.value = s; dirty = true; clearTimeout(timer); if (now) write(); else timer = setTimeout(flush, 250) as unknown as number; }
-const write = () => { clearTimeout(timer); dirty = false; writeSave(save.value); };
-export const flush = () => { if (dirty) write(); };
-export const replaceSave = (s: SaveData) => { save.value = s; write(); };
-export const resetAll = () => { wipeSave(); save.value = freshSave(); write(); };
+export function update(fn: (s: SaveData) => void, now = false) { syncSave(); const s = { ...save.value }; fn(s); save.value = s; dirty = true; clearTimeout(timer); if (now) write(); else timer = setTimeout(() => { if (dirty) write(); }, 250) as unknown as number; }
+const write = (now = false) => { clearTimeout(timer); dirty = false; writeSave(save.value); mirror(save.value, now); };
+export const flush = () => { if (dirty) write(true); else mirror(save.value, true); };
+export const replaceSave = (s: SaveData) => { offer.value = null; save.value = s; write(true); };
+export const resetAll = () => { wipeSave(); forget(); save.value = freshSave(); write(); };
+/** 起動したとき、いつもの場所に記録がなければ、予備の置き場所から戻す */
+export async function wake() {
+  if (save.value.onboarded) { offer.value = null; mirror(save.value, true); return; } const r = await recover(); if (!r || save.value.onboarded) return;
+  cameFrom.value = r.from; replaceSave(r.s); notify({ t: 'info', text: r.from === 'spare' ? '端末の記録が消えていたので、予備から元に戻しました' : '端末の記録が消えていたので、控えから続きに戻しました（日誌と資産グラフは空になります）' });
+}
 
 export const level = computed(() => levelOf(save.value.xp));
 export const env = computed(() => dayEnv(save.value.env, today()));
@@ -50,6 +56,7 @@ export function addXp(s: SaveData, n: number) { const a = levelOf(s.xp).level; s
 
 const EXP: Experience[] = ['new', 'some', 'pro'];
 export function onboard(exp: Experience) {
+  offer.value = null;
   update(s => {
     s.exp = exp; if (EXP.indexOf(exp) > EXP.indexOf(s.top)) s.top = exp; s.onboarded = true; const F: FeatureId[] = exp === 'new' ? [] : exp === 'some' ? ['free', 'daily', 'limit', 'indicators', 'dojo'] : ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi']; for (const f of F) unlock(s, f, true);
     s.assets = [{ d: today(), v: s.account }];
@@ -82,28 +89,32 @@ export function checkAch(s: SaveData) {
 export const addBond = (s: SaveData, n: number) => { s.bond += n; };
 
 // ───────── 相場の用意 ─────────
+/** 信用取引（空売りか信用2倍）がまだ開いていなければ、現物だけの口座。同じ日に、同じお金で同じ銘柄を買い直せない */
+export const cashOnly = (s: SaveData) => !s.features.includes('short') && !s.features.includes('margin');
+const cashOf = (s: SaveData) => (cashOnly(s) ? { cash: true } : {});
 let salt = 0; export const newCode = () => makeCode(new Rng(`${Date.now()}|${performance.now()}|${salt++}`));
 export function freeInit(code: string, d: SessionInit['cfg']['difficulty'], n: number, forced?: PatternId): SessionInit {
   const s = save.value, r = new Rng('pick|' + code), pool = PATTERN_POOL[d]; const pats = forced ? [forced] : r.shuffle(pool).slice(0, n);
-  return { cfg: { code, difficulty: d, patterns: pats, env: env.value, capital: Math.round(s.account) }, mode: forced ? 'replay' : 'free', leverage: s.features.includes('margin') && d >= 3 ? 2 : 1, coach: s.settings.coach, assisted: !!forced };
+  return { cfg: { code, difficulty: d, patterns: pats, env: env.value, capital: Math.round(s.account) }, mode: forced ? 'replay' : 'free', leverage: s.features.includes('margin') && d >= 3 ? 2 : 1, coach: s.settings.coach, assisted: !!forced, ...cashOf(s) };
 }
 /** 本番を終えたあとの復習。難易度を選び直しても、地合いが新しくなっても、本番とまったく同じ一日 */
-const dailyDone = (): SessionInit | null => { const c = save.value.daily.cfg; return !dailyOpen() && c && c.code === 'DAY-' + today() ? { cfg: c, mode: 'daily', leverage: 1, coach: save.value.settings.coach, assisted: true } : null; };
-export function dailyInit(d: SessionInit['cfg']['difficulty']): SessionInit { const was = dailyDone(); if (was) return was; const t = today(), code = 'DAY-' + t; const r = new Rng(code + d); return { cfg: { code, difficulty: d, patterns: [r.pick(PATTERN_POOL[d])], env: env.value, capital: START_ACCOUNT }, mode: 'daily', leverage: 1, coach: save.value.settings.coach, assisted: !dailyOpen() }; }
+const dailyDone = (): SessionInit | null => { const c = save.value.daily.cfg; return !dailyOpen() && c && c.code === 'DAY-' + today() ? { cfg: c, mode: 'daily', leverage: 1, coach: save.value.settings.coach, assisted: true, ...cashOf(save.value) } : null; };
+export function dailyInit(d: SessionInit['cfg']['difficulty']): SessionInit { const was = dailyDone(); if (was) return was; const t = today(), code = 'DAY-' + t; const r = new Rng(code + d); return { cfg: { code, difficulty: d, patterns: [r.pick(PATTERN_POOL[d])], env: env.value, capital: START_ACCOUNT }, mode: 'daily', leverage: 1, coach: save.value.settings.coach, assisted: !dailyOpen(), ...cashOf(save.value) }; }
 /** 今日の相場にまだ挑んでいないか（始めた時点で、その日の本番は使ったことになる） */
 export const dailyOpen = () => { const t = today(), d = save.value.daily; return d.date !== t && d.started !== t; };
-export function stageInit(st: Stage): SessionInit { const n = save.value.tries[st.id] ?? 0; return { cfg: { code: `ST${st.id}-${makeCode(new Rng(`${st.id}|${n}|${save.value.created}`))}`, difficulty: st.difficulty, patterns: [st.scenario], env: internalEnv('stage' + st.id), capital: START_ACCOUNT, lesson: true }, mode: 'stage', stageId: st.id, leverage: 1, coach: save.value.settings.coach }; }
+export function stageInit(st: Stage): SessionInit { const n = save.value.tries[st.id] ?? 0; return { cfg: { code: `ST${st.id}-${makeCode(new Rng(`${st.id}|${n}|${save.value.created}`))}`, difficulty: st.difficulty, patterns: [st.scenario], env: internalEnv('stage' + st.id), capital: START_ACCOUNT, lesson: true }, mode: 'stage', stageId: st.id, leverage: 1, coach: save.value.settings.coach, ...cashOf(save.value) }; }
 // ───────── バトル ─────────
-/** hidden=まだ存在を知らせない / hint=影だけ / lock=前の相手に勝つと開く / open */
+/** hidden=まだ存在を知らせない / hint=影だけ / lock=前の相手に勝つと開く / open。
+ *  「鬼」は最初から影だけ見せて先の楽しみにする。ダニエレは、フランク先生に勝つまで存在も知らせない */
 export function battleState(s: SaveData, k: BattleKey): 'hidden' | 'hint' | 'lock' | 'open' {
-  const w = s.battle.win; if (k === 'daniele') return w.oni ? 'open' : w.frank ? 'hint' : 'hidden'; if (k === 'oni') return w.frank ? 'open' : 'hidden';
+  const w = s.battle.win; if (k === 'daniele') return w.oni ? 'open' : w.frank ? 'hint' : 'hidden'; if (k === 'oni') return w.frank ? 'open' : 'hint';
   const i = BATTLES.findIndex(b => b.key === k), p = BATTLES[i - 1]; return !p || w[p.key] ? 'open' : 'lock';
 }
 export const battleOpen = (s: SaveData) => s.features.includes('free');
 /** 今日の分の相場。1つの勝負の中では、地合いも型も日ごとに変わる */
 export function battleInit(): SessionInit | null {
   const R = save.value.battle.cur; if (!R) return null; const B = battleOf(R.key), day = R.me.length, code = `BT-${R.id}-${day + 1}`, pats = new Rng('bt|' + R.id).shuffle(PATTERN_POOL[B.d]);
-  return { cfg: { code, difficulty: B.d, patterns: [pats[day % pats.length]!], env: internalEnv(code), capital: START_ACCOUNT }, mode: 'battle', leverage: B.leverage, coach: false, battle: { foe: B.foe, day, days: B.days, key: R.key, short: B.short } };
+  return { cfg: { code, difficulty: B.d, patterns: Array.from({ length: B.stocks }, (_, i) => pats[(day * B.stocks + i) % pats.length]!), env: internalEnv(code), capital: START_ACCOUNT }, mode: 'battle', leverage: B.leverage, coach: false, ...(B.short ? {} : { cash: true }), battle: { foe: B.foe, day, days: B.days, key: R.key, short: B.short } };
 }
 const drop = (s: SaveData) => { const R = s.battle.cur; if (!R) return; s.battle = { ...s.battle, cur: null, lose: { ...s.battle.lose, [R.key]: (s.battle.lose[R.key] ?? 0) + 1 } }; };
 export const startBattle = (key: BattleKey) => update(s => { drop(s); if (s.active?.init.battle) s.active = null; s.battle = { ...s.battle, seen: true, cur: { key, id: makeCode(new Rng(`${Date.now()}|${performance.now()}|${salt++}`)), me: [], foe: [] } }; }, true);
@@ -115,13 +126,13 @@ function settleBattle(s: SaveData, x: Session, reward: Reward): BattleOut | null
   const B = battleOf(R.key), me = [...R.me, battlePoints(x.result())], foe = [...R.foe, battlePoints(rv.score)], end = me.length >= B.days ? matchOf(me, foe) : null, first = end === 'win' && !s.battle.win[B.key];
   if (!end) { s.battle = { ...s.battle, cur: { ...R, me, foe } }; return { key: B.key, day: b.day, days: B.days, me, foe, end, first }; }
   s.battle = { ...s.battle, cur: null, [end]: { ...s.battle[end], [B.key]: (s.battle[end][B.key] ?? 0) + 1 } };
-  if (end === 'win') { const n = first ? B.bones : Math.round(B.bones / 5), e = Math.round(n * 0.6); reward.parts.push({ name: `${B.name}に勝利${first ? '（はじめて）' : ''}`, xp: e, bones: n }); reward.xp += e; reward.bones += n; bump(s, 'battleWins'); peak(s, 'battleRank', BATTLES.indexOf(B) + 1); if (first && B.item) grantItem(s, B.item); if (first && B.key === 'frank') notify({ t: 'info', text: 'バトルに『フランク先生「鬼」』があらわれた' }); }
+  if (end === 'win') { const n = first ? B.bones : Math.round(B.bones / 5), e = Math.round(n * 0.6); reward.parts.push({ name: `${B.name}に勝利${first ? '（はじめて）' : ''}`, xp: e, bones: n }); reward.xp += e; reward.bones += n; bump(s, 'battleWins'); peak(s, 'battleRank', BATTLES.indexOf(B) + 1); if (first && B.item) grantItem(s, B.item); if (first && B.key === 'frank') notify({ t: 'info', text: '影の正体は、フランク先生「鬼」。バトルに本気モードがあらわれた' }); }
   return { key: B.key, day: b.day, days: B.days, me, foe, end, first };
 }
 /** 取引を始めるときの記録。下見してからのやり直しを、本番として数えないため */
 export function beginSession(i: SessionInit) { update(s => { s.last = null; if (s.active?.init.battle && !i.battle) { drop(s); s.active = null; } if (i.mode === 'daily' && !i.assisted) s.daily = { ...s.daily, started: today(), cfg: { ...i.cfg, env: { ...i.cfg.env, notes: [] } } }; if (i.stageId) s.tries = { ...s.tries, [i.stageId]: (s.tries[i.stageId] ?? 0) + 1 }; }, true); }
 /** 日誌に残っている一日を、そのまま作り直す */
-export function recordInit(r: SessionRecord): SessionInit | null { return r.pats && r.env ? { cfg: { code: r.code, difficulty: r.d, patterns: r.pats, env: r.env, capital: r.cap, ...(r.lesson ? { lesson: true } : {}) }, mode: 'replay', leverage: save.value.features.includes('margin') && r.d >= 3 ? 2 : 1, coach: save.value.settings.coach, assisted: true } : null; }
+export function recordInit(r: SessionRecord): SessionInit | null { return r.pats && r.env ? { cfg: { code: r.code, difficulty: r.d, patterns: r.pats, env: r.env, capital: r.cap, ...(r.lesson ? { lesson: true } : {}) }, mode: 'replay', leverage: save.value.features.includes('margin') && r.d >= 3 ? 2 : 1, coach: save.value.settings.coach, assisted: true, ...cashOf(save.value) } : null; }
 /** 相場コードの書き方のゆれ（全角、小文字、いろいろな横棒、横棒の抜け）をそろえる */
 export const normCode = (t: string) => { const c = t.normalize('NFKC').trim().toUpperCase().replace(/([0-9A-Z])[\u2010-\u2015\u2212\u30fc](?=[0-9A-Z])/g, '$1-'); return /^[2-9A-Z]{8}$/.test(c) ? `${c.slice(0, 4)}-${c.slice(4)}` : c; };
 /** 相場コードから始める。日誌にあれば同じ一日、なければ今日の地合いで作る。授業と日替わりのコードは日誌にあるときだけ使える */

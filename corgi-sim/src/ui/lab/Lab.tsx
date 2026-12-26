@@ -1,0 +1,60 @@
+import { signal } from '@preact/signals';
+import { ACHIEVEMENTS } from '../../content/achievements';
+import { BATTLES, battleOf, type BattleKey } from '../../content/battles';
+import { GLOSSARY } from '../../content/glossary';
+import { ITEMS } from '../../content/items';
+import { PROVERBS } from '../../content/proverbs';
+import { STAGES } from '../../content/stages';
+import { BOND_STORIES, OPENING } from '../../content/stories';
+import { PATTERN_IDS, type FeatureId, type Line, type PatternId } from '../../content/types';
+import type { DayPoints } from '../../engine/battle';
+import { DIFF_NAME } from '../../game/economy';
+import { checkAch, freeInit, newCode, notify, resetAll, save, toasts, today, update, visit } from '../../game/store';
+import { Btn, Icon, Sheet } from '../components/ui';
+import { startSession } from '../game';
+import { sfx } from '../lib/audio';
+import { go, play, route } from '../nav';
+import { finale, playDay } from '../screens/Battle';
+import { SAMPLES } from './samples';
+
+/**
+ * 作った人が中身を確かめるための画面。`vite build --mode lab` で作った版だけに入る（ふつうの版の配布物には含まれない）。
+ */
+const open = signal(false);
+const ALL: FeatureId[] = ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi', 'oni'];
+const LADDER: BattleKey[] = ['mirai', 'daisuke', 'kuro', 'frank', 'oni', 'daniele'];
+const quiet = (f: () => void) => { const n = toasts.value.length; f(); toasts.value = toasts.value.slice(0, n); };
+/** 何人目まで勝ったことにするか */
+const wins = (n: number) => Object.fromEntries(LADDER.slice(0, n).map(k => [k, 1]));
+export function unlockAll() {
+  quiet(() => update(s => {
+    s.onboarded = true; s.exp = s.top = 'pro'; s.tutorial = true; s.features = [...ALL]; s.xp = Math.max(s.xp, 60_000); s.bones = Math.max(s.bones, 99_999); s.bond = Math.max(s.bond, 300); if (s.account < 3_000_000) s.account = 3_000_000;
+    s.stages = Object.fromEntries(STAGES.map(x => [x.id, s.stages[x.id] ?? { stars: [true, true, true] as [boolean, boolean, boolean], best: 90, plays: 1 }]));
+    s.owned = ITEMS.map(i => i.id); s.proverbs = PROVERBS.map(p => p.id); s.terms = GLOSSARY.map(t => t.id); s.patterns = Object.fromEntries(PATTERN_IDS.map(p => [p, { n: 2, sumJ: 150, pnl: 0, drills: 2, hits: 1, ...s.patterns[p], tb: Math.max(1, s.patterns[p]?.tb ?? 0), bt: Math.max(1, s.patterns[p]?.bt ?? 0) }]));
+    s.achievements = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, s.achievements[a.id] ?? Date.now()])); s.battle = { ...s.battle, seen: true, win: { ...wins(5), ...s.battle.win } }; s.asked = s.guided = true; if (!s.assets.length) s.assets = [{ d: today(), v: s.account }]; checkAch(s);
+  }, true)); quiet(() => { visit(); });
+}
+const P = (pnl: number, judge: number): DayPoints => ({ pnl, judge, total: pnl + judge, pct: Math.round((pnl - 50) / 2) / 10 });
+/** 最終日だけを残した勝負にする。勝ち負けは、ほぼ決まっている */
+function lastDay(k: BattleKey, win: boolean) { const n = battleOf(k).days - 1, hi = P(130, 90), lo = P(30, 60); if (!save.value.onboarded) unlockAll(); update(s => { s.active = null; s.last = null; s.battle = { ...s.battle, seen: true, cur: { key: k, id: newCode(), me: Array(n).fill(win ? hi : lo), foe: Array(n).fill(win ? lo : hi) } }; }, true); playDay(); }
+const back = () => { go({ n: 'home' }); open.value = true; };
+const scene = (title: string, lines: Line[], room = 'room_study_evening') => go({ n: 'story', title, lines, room, then: back, back });
+const out = (k: BattleKey, end: 'win' | 'lose', first: boolean) => finale({ key: k, day: 0, days: 1, me: [], foe: [], end, first });
+function day(code: string, d: 1 | 2 | 3 | 4 | 5, pat: PatternId) { const i = freeInit(code, d, 1, pat); startSession({ ...i, mode: 'free', assisted: false }, null); }
+
+const Row = ({ t, children }: { t: string; children: preact.ComponentChildren }) => <div class="row" style={{ flexWrap: 'wrap', gap: 6, padding: '6px 0', borderTop: '1px solid var(--line)' }}><b class="sm" style={{ width: 96, flex: 'none' }}>{t}</b><div class="row grow" style={{ flexWrap: 'wrap', gap: 6 }}>{children}</div></div>;
+export function LabButton() {
+  if (route.value.n === 'story') return null; const B = ({ n, on }: { n: string; on: () => void }) => <Btn small kind="sub" onClick={() => { open.value = false; on(); }}>{n}</Btn>, s = save.value, done = s.features.length >= ALL.length && s.owned.length >= ITEMS.length;
+  return <><button type="button" aria-label="確認用の道具" onClick={() => { sfx('tap'); open.value = true; }} style={{ position: 'fixed', left: 4, top: '38%', zIndex: 25, width: 38, height: 38, borderRadius: 12, display: 'grid', placeItems: 'center', background: '#7a2230e0', color: '#ffe6a3', border: '1px solid #ff7a6b88' }}><Icon n="key" /></button>
+    {open.value && <div style={{ position: 'fixed', inset: 0, zIndex: 65 }}><Sheet label="確認用の道具" onClose={() => { open.value = false; }}><h2>確認用の道具</h2><p class="xs t3">この版だけにある画面です。友人に渡している版には入っていません。</p>
+      <Btn wide icon="key" cls="mt" onClick={() => { unlockAll(); sfx('level'); open.value = false; play.s = null; go({ n: 'home' }); notify({ t: 'info', text: '全機能を開放しました。ダニエレにも挑めます' }); }}>{done ? '全機能を開放（済み・もう一度）' : '全機能を開放する'}</Btn>
+      <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>バトルの場面</h2><p class="xs t3" style={{ marginBottom: 6 }}>「最終日」は、前の日までの点を先に入れてあります。大引けまで早送りすると、そのまま決着の場面になります。</p>
+      {[...BATTLES].reverse().map(b => { const room = b.key === 'daniele' ? 'room_sky' : 'room_study_evening'; return <Row key={b.key} t={b.name.replace(/先生「鬼」/, '（鬼）')}><B n="前口上" on={() => scene(`バトル: ${b.name}`, b.intro, room)} /><B n="はじめての勝ち" on={() => out(b.key, 'win', true)} /><B n="2回目の勝ち" on={() => out(b.key, 'win', false)} /><B n="負け" on={() => out(b.key, 'lose', false)} /><B n="最終日・ほぼ勝ち" on={() => lastDay(b.key, true)} /><B n="最終日・ほぼ負け" on={() => lastDay(b.key, false)} /></Row>; })}
+      <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>バトルの一覧の見え方</h2><Row t="どこまで勝ったか">{(['はじめたばかり', 'クロに勝った', 'フランクに勝った', '鬼に勝った', '全員に勝った'] as const).map((n, i) => <B key={n} n={n} on={() => { if (!save.value.onboarded) unlockAll(); update(z => { z.battle = { ...z.battle, cur: null, seen: true, win: wins([0, 3, 4, 5, 6][i]!), lose: {} }; }, true); go({ n: 'battle' }); }} />)}</Row>
+      <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>ストップ高・ストップ安の日</h2><p class="xs t3" style={{ marginBottom: 6 }}>どの日に起きるか分かっている相場です。早送りで確かめられます。</p>{(['up', 'down'] as const).map(k => <Row key={k} t={k === 'up' ? 'ストップ高' : 'ストップ安'}>{SAMPLES.filter(x => x.k === k).map(x => <B key={x.code} n={`${x.t}（${DIFF_NAME[x.d - 1]}）`} on={() => { if (!save.value.onboarded) unlockAll(); day(x.code, x.d, x.pat); }} />)}</Row>)}
+      <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>物語</h2><Row t="はじまり"><B n="オープニング" on={() => scene('相場アカデミーへ', OPENING)} /></Row><Row t="先生との絆">{BOND_STORIES.map(b => <B key={b.bond} n={b.title} on={() => scene(b.title, b.lines, 'room_study')} />)}</Row>
+      <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>そのほか</h2><Row t="お知らせ"><B n="昇級証書" on={() => { go({ n: 'home' }); notify({ t: 'level', from: 9, to: 10 }); }} /><B n="新しい機能" on={() => { go({ n: 'home' }); notify({ t: 'feature', f: 'margin' }); }} /><B n="特別な品" on={() => { go({ n: 'home' }); notify({ t: 'item', i: ITEMS.find(i => i.id === 'body_silver')! }); }} /></Row>
+      <Row t="数字"><B n="骨コイン+10,000" on={() => update(z => { z.bones += 10_000; }, true)} /><B n="口座を1,000万円に" on={() => update(z => { z.account = 10_000_000; }, true)} /><B n="口座を80万円に（再起）" on={() => update(z => { z.account = 800_000; }, true)} /></Row>
+      <Row t="最初から"><B n="記録を消して、はじめから" on={() => { resetAll(); play.s = null; go({ n: 'title' }); }} /></Row>
+      <Btn wide kind="quiet" cls="mt" onClick={() => { open.value = false; }}>閉じる</Btn></Sheet></div>}</>;
+}

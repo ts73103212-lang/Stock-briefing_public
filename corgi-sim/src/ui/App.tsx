@@ -22,6 +22,7 @@ import { Settings } from './screens/Settings';
 import { Story } from './screens/Story';
 import { Onboard, Title } from './screens/Title';
 import { Trade } from './screens/Trade';
+import { LabButton } from './lab/Lab';
 
 export const updateReady = signal<(() => void) | null>(null);
 const TABS: { n: Tab; t: string; i: IconName }[] = [{ n: 'home', t: 'ホーム', i: 'home' }, { n: 'market', t: '相場', i: 'chart' }, { n: 'learn', t: '学ぶ', i: 'book' }, { n: 'dress', t: '着せ替え', i: 'hanger' }, { n: 'records', t: '記録', i: 'trophy' }];
@@ -52,5 +53,5 @@ export function App() {
   const page = r.n === 'title' ? <Title /> : r.n === 'onboard' ? <Onboard /> : r.n === 'home' ? <Home /> : r.n === 'market' ? <Market /> : r.n === 'learn' ? <Learn /> : r.n === 'dress' ? <Dress /> : r.n === 'records' ? <Records /> : r.n === 'settings' ? <Settings /> : r.n === 'academy' ? <Academy chapter={r.chapter} key={r.chapter} /> : r.n === 'battle' ? <Battle /> : r.n === 'dojo' ? <Dojo /> : r.n === 'book' ? <Book open={r.open} /> : r.n === 'terms' ? <Terms /> : r.n === 'proverbs' ? <Proverbs /> : r.n === 'achievements' ? <Achievements /> : r.n === 'story' ? <Story key={r.title} title={r.title} lines={r.lines} room={r.room} then={r.then} /> : r.n === 'trade' ? <Trade /> : <Result />;
   const newItem = false, mis = save.value.missions; const dots: Partial<Record<Tab, boolean>> = { home: !!mis.ids.length && mis.claimed.length < mis.ids.length && !save.value.records.length, dress: newItem };
   return <>{page}{/* ほかのボタンに重ならないよう、画面とメニューの間に置く */}{updateReady.value && tab && <button type="button" class="upd" onClick={() => updateReady.value?.()}><Icon n="download" cls="gold" /><span class="grow"><b>新しい版があります</b><span class="xs t2">押すと更新します。記録はそのままです</span></span><Icon n="next" /></button>}{tab && <nav class="tabs" aria-label="メニュー">{TABS.map(t => <button type="button" key={t.n} aria-current={r.n === t.n ? 'page' : undefined} onClick={() => { if (r.n !== t.n) { sfx('tab'); go({ n: t.n }); } }}><Icon n={t.i} />{t.t}{dots[t.n] && <i class="dot" />}</button>)}</nav>}
-    <Toasts />{askStart.value && <Confirm a={{ title: '中断中の相場があります', text: dropText(), ok: '新しく始める', cancel: '戻る', on: askStart.value }} close={() => (askStart.value = null)} />}{term.value && <div style={{ position: 'fixed', inset: 0, zIndex: 70 }}><TermSheet /></div>}<canvas class="fx" ref={mountFx} aria-hidden="true" /></>;
+    {/* 確認用の版だけ。ふつうの版では、組み立てのときに消える */}{import.meta.env.MODE === 'lab' && <LabButton />}<Toasts />{askStart.value && <Confirm a={{ title: '中断中の相場があります', text: dropText(), ok: '新しく始める', cancel: '戻る', on: askStart.value }} close={() => (askStart.value = null)} />}{term.value && <div style={{ position: 'fixed', inset: 0, zIndex: 70 }}><TermSheet /></div>}<canvas class="fx" ref={mountFx} aria-hidden="true" /></>;
 }

@@ -92,3 +92,12 @@
   .desk .ctool { padding: 0 4px 0 0; justify-content: flex-end; gap: 0; pointer-events: none; position: relative; } .desk .ctool > * { pointer-events: auto; } .desk .ctool > .grow { pointer-events: none; order: -1; } .desk .ctool .seg.tiny button { padding: 0 5px; font-size: 12px; } .desk .ctool .tb { width: 31px; height: 33px; }
 }
 @media (min-width: 620px) and (max-height: 370px) { .desk .order { gap: 4px; padding-block: 5px; } .desk .order .of { min-height: 32px; } .desk .order .step button:not(.val), .desk .order .step .val { height: 31px; } .desk .order .minis button { min-height: 32px; } .desk .order .tgv { min-height: 32px; } .desk .order .tags button { min-height: 30px; } .desk .order .btn.wide { min-height: 44px; } }
+/* 株数の4つのボタン。狭い画面では「株」「リスク」を省く */
+.qtys button { min-width: 0; padding: 0 7px; } .qtys button:disabled { opacity: .4; } .qtys i { font-style: normal; } .of:has(.qtys) .step button:not(.val) { width: 32px; }
+@media (max-width: 385px) { .qtys i { display: none; } .qtys button { min-width: 34px; } } @media (min-width: 620px) { .desk .qtys i { display: none; } } @media (min-width: 620px) and (max-height: 520px) { .desk .order .qtys button { min-width: 32px; padding: 0 5px; } }
+@media (max-width: 350px) { .qtys button { min-width: 30px; padding: 0 4px; } .of:has(.qtys) .step button:not(.val) { width: 27px; } .of:has(.qtys) .step .val { font-size: 16px; } }
+.lockn { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; color: #ffd08a; line-height: 1.35; } .lockn > span { flex: 1; } .lockn > .ico { width: 15px; height: 15px; }
+/* 5銘柄の日 */
+.stabs.many { gap: 4px; padding-inline: 6px; } .stabs.many button { padding: 3px 5px; font-size: 11px; text-align: center; min-height: 40px; } .stabs.many .num { font-size: 12px; } .desk .stabs.many { padding-inline: 10px; } .desk .stabs.many button { font-size: 12px; }
+/* 小さい板を開いている間は、ストップ高・安の札を板の右へ逃がす */
+.quote .chip.bad.aside { left: 200px; }

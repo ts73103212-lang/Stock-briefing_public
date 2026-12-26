@@ -24,9 +24,13 @@ describe('バトルの点', () => {
 
 describe('バトルの進み方', () => {
   it('日数は、ミライとダイスケが3日、クロとフランク先生が4日、ダニエレが5日', () => { expect(Object.fromEntries(BATTLES.map(b => [b.key, b.days]))).toEqual({ mirai: 3, daisuke: 3, kuro: 4, frank: 4, oni: 4, daniele: 5 }); expect(battleOf('daisuke').leverage).toBe(2); });
-  it('前の相手に勝つと次が開く。鬼とダニエレは条件を満たすまで姿を見せない', () => {
-    const st = () => BATTLES.map(b => battleState(save.value, b.key)); expect(battleOpen(save.value)).toBe(true); expect(st()).toEqual(['open', 'lock', 'lock', 'lock', 'hidden', 'hidden']);
-    const win = (k: BattleKey) => update(s => { s.battle = { ...s.battle, win: { ...s.battle.win, [k]: 1 } }; }); win('mirai'); expect(st()[1]).toBe('open'); win('daisuke'); win('kuro'); expect(st().slice(2)).toEqual(['open', 'open', 'hidden', 'hidden']); win('frank'); expect(st().slice(4)).toEqual(['open', 'hint']); win('oni'); expect(st()[5]).toBe('open');
+  it('前の相手に勝つと次が開く。鬼は最初から影だけ、ダニエレはフランク先生に勝つまで存在も知らせない', () => {
+    const st = () => BATTLES.map(b => battleState(save.value, b.key)); expect(battleOpen(save.value)).toBe(true); expect(st()).toEqual(['open', 'lock', 'lock', 'lock', 'hint', 'hidden']);
+    const win = (k: BattleKey) => update(s => { s.battle = { ...s.battle, win: { ...s.battle.win, [k]: 1 } }; }); win('mirai'); expect(st()[1]).toBe('open'); win('daisuke'); win('kuro'); expect(st().slice(2)).toEqual(['open', 'open', 'hint', 'hidden']); win('frank'); expect(st().slice(4)).toEqual(['open', 'hint']); win('oni'); expect(st()[5]).toBe('open');
+  });
+  it('クロさんから3銘柄、ダニエレは5銘柄。1日の中で同じ型は重ならず、相手も同じ銘柄を見る', () => {
+    expect(Object.fromEntries(BATTLES.map(b => [b.key, b.stocks]))).toEqual({ mirai: 1, daisuke: 1, kuro: 3, frank: 3, oni: 3, daniele: 5 });
+    for (const B of BATTLES) { startBattle(B.key); const i = battleInit()!; expect(new Set(i.cfg.patterns).size).toBe(B.stocks); const x = new Session(i); expect(x.sim.stocks).toHaveLength(B.stocks); expect(new Set(x.sim.stocks.map(s => s.spec.company.code)).size).toBe(B.stocks); expect(x.rivals[0]!.broker.sim).toBe(x.sim); expect(!!i.cash).toBe(B.key === 'mirai'); }
   });
   it('3日間を最後まで戦うと勝敗が一度だけ付き、口座のお金は動かない', () => {
     startBattle('mirai'); const codes = new Set<string>(); let last: Session | null = null;

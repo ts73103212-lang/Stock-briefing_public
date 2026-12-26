@@ -11,15 +11,18 @@ export interface RivalSay { m: number; who: RivalId; act: 'buy' | 'sell' | 'shor
 
 /** 強い2人の流儀。見込みの傾きと、入る・守る・伸ばすの基準だけが違う */
 interface Pro { up: number; stop: number; target: number; risk: number; max: number; flip: number; from: number; trail: number; ext: number }
-export const PRO: Record<'frank' | 'daniele', Pro> = {
+export const PRO: Record<'frank' | 'oni' | 'daniele', Pro> = {
   frank: { up: 0.62, stop: 0.45, target: 1, risk: 1, max: 3, flip: 0.42, from: 14, trail: 0.55, ext: 0.6 },
+  oni: { up: 0.63, stop: 0.44, target: 1.4, risk: 1.8, max: 4, flip: 0.42, from: 10, trail: 0.65, ext: 0.6 },
   daniele: { up: 0.62, stop: 0.42, target: 1.3, risk: 1.2, max: 4, flip: 0.42, from: 10, trail: 0.6, ext: 0.6 },
 };
 
+/** 何銘柄も見る日の、1銘柄に使う資金の上限（余力に対する割合）と、1銘柄ふえるごとに増える売買の回数 */
+const SHARE = 0.6, MORE = 0.5;
 /** 同じ相場を、同じ情報だけで売買する仲間。未来も脚本も見ていない */
 export class Rival {
   readonly broker: Broker; says: RivalSay[] = []; calm: CalmEvent[] = []; /** その日の最大の落ち込み（元手比%） */ maxDd = 0; private peak = 0; private cool = 0; private n = 0;
-  constructor(readonly id: RivalId, readonly sim: DaySim, capital: number) { this.peak = capital; this.broker = new Broker(sim, capital, id === 'daisuke' || id === 'daniele' ? 2 : 1, probUp); }
+  constructor(readonly id: RivalId, readonly sim: DaySim, capital: number, /** 君が現物だけの日は、買いしかしないミライちゃんも同じ決まりで売買する */ cash = false, /** フランク先生の本気モード */ readonly oni = false) { this.peak = capital; this.broker = new Broker(sim, capital, id === 'daisuke' || id === 'daniele' ? 2 : 1, probUp, cash && id === 'mirai'); }
 
   /** 1分ごとに、落ち込みを君と同じ方法で測る */
   mark() { const e = this.broker.equity; this.peak = Math.max(this.peak, e); this.maxDd = Math.max(this.maxDd, ((this.peak - e) / this.broker.capital) * 100); }
@@ -27,14 +30,16 @@ export class Rival {
     this.broker.onTick();
     for (const e of this.broker.drain()) {
       const m = Math.max(0, this.sim.minute);
-      if (e.type === 'entry') this.calm.push(...calmOnEntry(this.broker, e.trade, e.entry, this.sim.stocks[e.trade.stock]!)); if (e.type === 'exit') this.calm.push(...calmOnExit(e.trade, e.exit, e.flat));
+      if (e.type === 'entry') this.calm.push(...calmOnEntry(this.broker, e.trade, e.entry, this.sim.stocks[e.trade.stock]!)); if (e.type === 'exit') this.calm.push(...calmOnExit(e.trade, e.exit, e.flat, this.sim.stocks[e.trade.stock]!));
       if (e.type === 'entry') this.says.push({ m, who: this.id, act: e.trade.side > 0 ? 'buy' : 'short', price: e.entry.price });
       if (e.type === 'exit' && e.flat) this.says.push({ m, who: this.id, act: e.exit.why === 'stop' ? 'stop' : e.trade.pnl > 0 ? 'win' : 'lose', price: e.exit.price });
     }
   }
+  /** 見比べる銘柄が多い日は、1つに資金を寄せきらず、次の好機の分を残す */
+  private room(i: number, side: Side) { const q = this.broker.maxQty(i, side), n = this.sim.stocks.length; return n < 2 ? q : Math.min(q, Math.floor((this.broker.equity * this.broker.leverage * SHARE) / this.sim.stocks[i]!.last / LOT) * LOT); }
   private enter(i: number, side: Side, stopU: number, targetU: number | null, riskPct: number, tag: ReasonTag) {
     const s = this.sim.stocks[i]!, sg = s.spec.sigma, p = s.last; const stop = p * Math.exp(-side * stopU * sg), target = targetU === null ? null : p * Math.exp(side * targetU * sg);
-    const q = Math.min(this.broker.maxQty(i, side), Math.max(LOT, Math.floor((this.broker.equity * riskPct) / 100 / Math.abs(p - stop) / LOT) * LOT));
+    const q = Math.min(this.room(i, side), Math.max(LOT, Math.floor((this.broker.equity * riskPct) / 100 / Math.abs(p - stop) / LOT) * LOT));
     if (q >= LOT) { this.broker.order({ stock: i, side, qty: q, stop: s.px(s.toU(stop)), target: target === null ? null : s.px(s.toU(target)), tag }); this.n++; }
   }
   /** 1分が終わるたびに考える */
@@ -52,12 +57,12 @@ export class Rival {
           if (feel && ((Math.abs(r5) > 0.18 && edge) || Math.abs(r5) > 0.45 || (m > 50 && !this.n && edge))) { const q = Math.floor((b.maxQty(i, side) * (this.sim.stocks.length > 1 ? 0.5 : 0.8)) / LOT) * LOT; if (q >= LOT) { b.order({ stock: i, side, qty: q, tag: 'none' }); this.n++; this.cool = m + 20; } }
         }
       } else if (this.id === 'frank' || this.id === 'daniele') {
-        const K = PRO[this.id];
+        const K = PRO[this.oni ? 'oni' : this.id];
         if (p) {
           const mv = p.side * (s.u - s.toU(p.avg)), mine = p.side > 0 ? up : 1 - up, held = m - p.trade.entries[0]!.m;
           if (m > 316 || (held > 10 && mine < K.flip)) b.close(i);
           else if (mv > K.trail && p.stop !== null) { const st = s.px(s.u - p.side * K.trail), be = s.px(s.toU(p.avg) + p.side * 0.03), to = p.side > 0 ? Math.max(st, be) : Math.min(st, be); if (p.side * (to - p.stop) > 0) b.setStop(i, to); }
-        } else if (this.n < K.max && m >= K.from && m < 285 && m > this.cool) {
+        } else if (this.n < K.max + MORE * (this.sim.stocks.length - 1) && m >= K.from && m < 285 && m > this.cool) {
           const side: Side = up > 0.5 ? 1 : -1; if (Math.max(up, 1 - up) > K.up && f.burst < K.ext) { this.enter(i, side, K.stop, K.target, K.risk, f.ext * side > 0.35 ? 'fade' : 'pullback'); this.cool = m + 22; }
         }
       } else if (this.id === 'kuro') {

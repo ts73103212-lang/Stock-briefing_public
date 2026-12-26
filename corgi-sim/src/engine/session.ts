@@ -15,9 +15,9 @@ export interface LoggedAction { t: number; a: Action }
 export type SessionMode = 'free' | 'daily' | 'stage' | 'replay' | 'battle';
 /** バトルの1日。相手と、何日目かだけを持つ */
 export interface BattleDay { foe: RivalId; day: number; days: number; key: string; short: boolean }
-export interface SessionInit { cfg: DayConfig; mode: SessionMode; stageId?: string; leverage: number; coach: boolean; assisted?: boolean; battle?: BattleDay }
+export interface SessionInit { cfg: DayConfig; mode: SessionMode; stageId?: string; leverage: number; coach: boolean; assisted?: boolean; battle?: BattleDay; /** 現物だけの相場。同じ日に売ったお金は、同じ銘柄の買いに使えない（信用取引が開くと外れる） */ cash?: boolean }
 /** 相場の作り方が変わる変更（乱数の使い方・係数・シナリオの分岐など）をしたら1つ増やす。中断データは再計算で復元するため、版が違うと別の展開になる */
-export const ENGINE = 2;
+export const ENGINE = 3;
 export interface SavedSession { init: SessionInit; ticks: number; log: LoggedAction[]; at: number; v?: number }
 
 export type SessionEvent =
@@ -32,8 +32,8 @@ export class Session {
 
   constructor(init: SessionInit) {
     this.init = init; this.sim = new DaySim(init.cfg); this.seal = sealOf(init.cfg.code);
-    this.broker = new Broker(this.sim, init.cfg.capital, init.leverage, probUp); this.peak = init.cfg.capital;
-    this.rivals = (init.battle ? [init.battle.foe] : REGULARS).map(id => new Rival(id, this.sim, init.cfg.capital));
+    this.broker = new Broker(this.sim, init.cfg.capital, init.leverage, probUp, !!init.cash); this.peak = init.cfg.capital;
+    this.rivals = (init.battle ? [init.battle.foe] : REGULARS).map(id => new Rival(id, this.sim, init.cfg.capital, !!init.cash, init.battle?.key === 'oni'));
     this.coaches = this.sim.stocks.map(s => new Coach(s, (init.coach ? init.cfg.difficulty : 5) as Difficulty));
     for (const s of this.sim.stocks) for (const n of s.news) this.seen.add(n);
   }
@@ -56,7 +56,7 @@ export class Session {
   private collect() {
     for (const e of this.broker.drain()) {
       this.events.push({ type: 'broker', e }); let c: CalmEvent[] = [];
-      if (e.type === 'entry') c = calmOnEntry(this.broker, e.trade, e.entry, this.sim.stocks[e.trade.stock]!); if (e.type === 'exit') c = calmOnExit(e.trade, e.exit, e.flat);
+      if (e.type === 'entry') c = calmOnEntry(this.broker, e.trade, e.entry, this.sim.stocks[e.trade.stock]!); if (e.type === 'exit') c = calmOnExit(e.trade, e.exit, e.flat, this.sim.stocks[e.trade.stock]!);
       if (e.type === 'entry' && e.entry.add) { const mv = e.trade.stopMoves[e.trade.stopMoves.length - 1]; if (mv?.worse && mv.m === e.entry.m && !this.calm.some(x => x.key === 'loosen' && x.m === mv.m)) c.push(calmOnLoosen(mv.m)); }
       for (const x of c) { this.calm.push(x); this.events.push({ type: 'calm', e: x }); }
     }

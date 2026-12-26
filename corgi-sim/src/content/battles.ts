@@ -10,7 +10,7 @@ export type BattleKey = 'mirai' | 'daisuke' | 'kuro' | 'frank' | 'oni' | 'daniel
 export interface Battle {
   key: BattleKey; foe: RivalId; name: string; title: string; style: string; days: number; d: Difficulty;
   /** 空売りを使えるか（相手が使うなら、習っていなくても使える） */
-  short: boolean; leverage: 1 | 2; bones: number; item?: string;
+  short: boolean; leverage: 1 | 2; /** 同時に見る銘柄の数 */ stocks: 1 | 3 | 5; bones: number; item?: string;
   intro: Line[]; win: Line[]; lose: Line[];
   /** 2回目からの勝ち。なければ win の最初の2つ */
   again?: Line[];
@@ -20,7 +20,7 @@ export interface Battle {
 
 export const BATTLES: Battle[] = [
   {
-    key: 'mirai', foe: 'mirai', name: 'ミライちゃん', title: '教科書どおりの挑戦者', style: '買いだけ。根拠がそろうまで待ち、損切りを必ず置く', days: 3, d: 2, short: false, leverage: 1, bones: 120,
+    key: 'mirai', foe: 'mirai', name: 'ミライちゃん', title: '教科書どおりの挑戦者', style: '買いだけ。根拠がそろうまで待ち、損切りを必ず置く', days: 3, d: 2, short: false, leverage: 1, stocks: 1, bones: 120,
     intro: [
       mirai('happy', 'バトル、私からお願いします！ ノートの余白も、ちゃんと空けてきました'),
       frank('smile', '同じ相場、同じ300万円。もうけの点と判断の点を、3日分足して決めるよ'),
@@ -33,7 +33,7 @@ export const BATTLES: Battle[] = [
     behind: [mirai('happy', '今のところ、私の勝ちです。…今のところ、です'), mirai('normal', 'リードしてるときほど、損切りは忘れません')],
   },
   {
-    key: 'daisuke', foe: 'daisuke', name: 'ダイスケ先輩', title: '大勝ちか、大負けか', style: '信用2倍でドカンと勝負。勝つ日は大勝ち、負ける日は大負け', days: 3, d: 3, short: true, leverage: 2, bones: 180,
+    key: 'daisuke', foe: 'daisuke', name: 'ダイスケ先輩', title: '大勝ちか、大負けか', style: '信用2倍でドカンと勝負。勝つ日は大勝ち、負ける日は大負け', days: 3, d: 3, short: true, leverage: 2, stocks: 1, bones: 180,
     intro: [
       daisuke('hype', '来たっしょ！ オレの作戦は一つ。大きく張って、大きく勝つ！'),
       mirai('worry', '…負けるときは、どうなるんですか？'),
@@ -46,11 +46,13 @@ export const BATTLES: Battle[] = [
     behind: [daisuke('hype', '見て見て、この点差！ 額に入れて飾るっしょ！'), daisuke('cool', '風が全部、オレに吹いてるっしょ！')],
   },
   {
-    key: 'kuro', foe: 'kuro', name: 'クロさん', title: '疑う黒猫', style: '一日に多くて2回。行きすぎた値動きの反対側に、小さく賭ける', days: 4, d: 3, short: true, leverage: 1, bones: 260,
+    key: 'kuro', foe: 'kuro', name: 'クロさん', title: '疑う黒猫', style: '3つの銘柄を見くらべて、一日に多くて2回。行きすぎた値動きの反対側に、小さく賭ける', days: 4, d: 3, short: true, leverage: 1, stocks: 3, bones: 260,
     intro: [
       kuro('normal', '勝負か。かまわないよ。…君が勝てると思う根拠を、3つ聞いてもいいかな'),
       daisuke('panic', '始まる前から質問攻めっしょ！'),
-      kuro('smile', '答えは、4日間の売買で見せてもらうことにするよ'),
+      kuro('smile', '答えは、4日間の売買で見せてもらうことにするよ。…それと、ここからは銘柄が3つだ'),
+      mirai('surprise', '3つ同時に、ですか！？ 目が足りません…！'),
+      kuro('loupe', '全部を見る必要はないさ。どれを見ないか決めるのが、いちばん難しいけれどね'),
       frank('teach', 'クロさんは、みんなが同じ方を向いたときに反対を見る。君は君の理由で動けばいい'),
     ],
     win: [kuro('doubt', 'ふむ。4日間の記録を3回見直したけれど、君の勝ちのようだね'), kuro('smile', '疑いようがないのは、少しつまらないな。…おめでとう'), frank('laugh', 'クロさんがほめた！ 今日は記念日だね')],
@@ -59,11 +61,11 @@ export const BATTLES: Battle[] = [
     behind: [kuro('smile', '少し先にいるようだ。もっとも、差は縮むのが普通だね'), kuro('normal', 'リードは忘れることにしているよ。手元が狂うからね')],
   },
   {
-    key: 'frank', foe: 'frank', name: 'フランク先生', title: '先生との手合わせ', style: '買いも売りも。追い風だけを選び、伸びたら守りを上げていく', days: 4, d: 4, short: true, leverage: 1, bones: 400, item: 'face_silver',
+    key: 'frank', foe: 'frank', name: 'フランク先生', title: '先生との手合わせ', style: '3つの銘柄から、追い風の吹くものだけを選ぶ。買いも売りも使い、伸びたら守りを上げていく', days: 4, d: 4, short: true, leverage: 1, stocks: 3, bones: 400, item: 'face_silver',
     intro: [
       frank('wonder', 'ぼくと勝負？ …うれしいなあ。そう言われる日を、ずっと待っていたんだ'),
       mirai('surprise', '先生、しっぽが見たことない速さです…！'),
-      frank('teach', '4日間、手加減はしないよ。それがいちばんの授業だと思うから'),
+      frank('teach', '4日間、3つの銘柄で勝負だ。手加減はしないよ。それがいちばんの授業だと思うから'),
       frank('smile', 'さあ、席について。寄り付きの鐘を、二人で聞こう'),
     ],
     win: [
@@ -80,7 +82,7 @@ export const BATTLES: Battle[] = [
     behind: [frank('teach', '差は気にしないで。今日の一回目の売買だけを考えよう'), frank('smile', '先生が少し前にいるね。あわてなくて大丈夫だよ')],
   },
   {
-    key: 'oni', foe: 'frank', name: 'フランク先生「鬼」', title: '本気の先生', style: '荒れ相場の「鬼」で勝負。流儀は同じ、相場のほうが手ごわい', days: 4, d: 5, short: true, leverage: 1, bones: 700, item: 'hat_silver',
+    key: 'oni', foe: 'frank', name: 'フランク先生「鬼」', title: '本気モード', style: '荒れ相場の「鬼」に、3つの銘柄で挑む。流儀は同じ、相場のほうが手ごわい', days: 4, d: 5, short: true, leverage: 1, stocks: 3, bones: 700, item: 'hat_silver',
     intro: [
       frank('teach', '荒れた相場で、もう一度。だましも急変も、何でもありの4日間だよ'),
       daisuke('panic', '先生の目が笑ってないっしょ！ いや、いつもどおり閉じてるけど！'),
@@ -94,7 +96,7 @@ export const BATTLES: Battle[] = [
       kuro('doubt', '…いつから、そこに？'),
       daniele('normal', '……寄り付きから、見ていた'),
       frank('wonder', 'ダニエレ兄さん！'),
-      daniele('sharp', '……フランクに勝ったそうだな。…5日、やろう'),
+      daniele('sharp', '……フランクに勝ったそうだな。…5日、5つの銘柄で、やろう'),
     ],
     again: [frank('wonder', '荒れ相場で、また負けた。…君の落ち着きは、本物だね'), frank('smile', '兄さんも、どこかで見ていると思うよ')],
     lose: [frank('smile', 'よく4日間、投げ出さなかったね。荒れ相場では、それがいちばん難しいんだ'), frank('teach', '荒い日は、株数を半分にしてみて。同じ損切りでも、心の広さが変わるよ')],
@@ -102,11 +104,13 @@ export const BATTLES: Battle[] = [
     behind: [frank('teach', '荒れているときほど、待つ時間が効いてくるよ'), frank('smile', 'まだ残りの日がある。深呼吸しよう')],
   },
   {
-    key: 'daniele', foe: 'daniele', name: 'ダニエレ', title: 'フランク先生の兄', style: '買いも売りも、信用2倍。無駄がなく、勝ちを大きく伸ばす', days: 5, d: 5, short: true, leverage: 2, bones: 1200, item: 'body_silver',
+    key: 'daniele', foe: 'daniele', name: 'ダニエレ', title: 'フランク先生の兄', style: '5つの銘柄を静かに見わたす。買いも売りも、信用2倍。無駄がなく、勝ちを大きく伸ばす', days: 5, d: 5, short: true, leverage: 2, stocks: 5, bones: 1200, item: 'body_silver',
     intro: [
       daniele('closed', '……座れ'),
       frank('worry', '兄さんは、ぼくよりずっと強い。…でも、君なら分かることがあると思うんだ'),
-      daniele('normal', '……5日だ。言葉は、要らない'),
+      daniele('normal', '……5つの銘柄。5日だ。言葉は、要らない'),
+      mirai('worry', 'い、いつつ…！？ 画面が、あっちもこっちも動いてます…'),
+      frank('teach', '全部を追わなくていいんだ。兄さんも、手を出すのは数えるほどだよ'),
       daniele('sharp', '……売買を、見せてくれ'),
     ],
     win: [

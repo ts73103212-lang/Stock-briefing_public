@@ -15,8 +15,9 @@ import { go, play, route, sheetOpen } from './nav';
 export interface Feed { m: number; who: CharId; mood: string; text: string; term?: string; hot?: boolean }
 const RIVAL_MOOD: Record<string, Record<string, string>> = { mirai: { buy: 'think', short: 'think', win: 'happy', lose: 'worry', stop: 'worry' }, daisuke: { buy: 'hype', short: 'cool', win: 'hype', lose: 'panic', stop: 'sorry' }, kuro: { buy: 'loupe', short: 'doubt', win: 'smile', lose: 'doubt' }, frank: { buy: 'teach', short: 'teach', win: 'laugh', lose: 'worry', stop: 'worry', idle: 'smile', sell: 'smile', cover: 'smile' }, daniele: { buy: 'sharp', short: 'sharp', win: 'closed', idle: 'closed' } };
 export const SPEEDS = [0.5, 1, 2, 4, 8] as const;
+export type QtyBy = 'fix' | 'risk' | 'half' | 'max';
 /** rr は損切り幅の何倍で利確するか。tp は値段を直接決めたとき */
-export interface DraftOrder { side: Side; qty: number; limit: number | null; stop: number | null; rr: number; tp: number | null; tag: ReasonTag | null; touched: boolean }
+export interface DraftOrder { side: Side; qty: number; limit: number | null; stop: number | null; rr: number; tp: number | null; tag: ReasonTag | null; touched: boolean; /** 株数の決め方。fix のほかは、損切りや指値を動かすと株数も計算し直す */ by: QtyBy }
 
 /** 取引画面の進行役。時計を進め、起きた出来事をセリフ・音・演出に変える */
 export class Game {
@@ -73,8 +74,11 @@ export class Game {
   private finish() { this.done = true; this.fast.value = false; sfx('gong'); this.show('close', '大引け', '一日おつかれさま'); this.frame.value++; const out = finishSession(this.s); play.out = out; setTimeout(() => { if (route.value.n === 'trade' && play.s === this.s) go({ n: 'result' }); }, 1900); }
 
   // ── 注文 ──
-  openDraft(side: Side) { if (this.locked || this.done) return; this.lock(520); const s = this.stock, sg = save.value; const p = this.s.broker.pos.get(s.idx), stop = p?.stop ?? suggestStop(s, side); const d: DraftOrder = { side, qty: 0, limit: null, stop, rr: p ? 0 : 2, tp: null, tag: null, touched: false }; d.qty = riskQty(this.s, s, d, 1); if (sg.settings.oneTap && !p) { this.submit(d, true); return; } this.draft.value = d; sfx('paper'); }
-  patch(x: Partial<DraftOrder>) { const d = this.draft.value; if (d) this.draft.value = { ...d, ...(x.rr !== undefined ? { tp: null } : {}), ...x, touched: true }; }
+  openDraft(side: Side) { if (this.locked || this.done) return; this.lock(520); const s = this.stock, sg = save.value; const p = this.s.broker.pos.get(s.idx), stop = p?.stop ?? stopRoom(s, side, side > 0 ? s.ask : s.bid, suggestStop(s, side)); const d: DraftOrder = { side, qty: 0, limit: null, stop, rr: p ? 0 : 2, tp: null, tag: null, touched: false, by: 'fix' }; if (sg.settings.oneTap && !p) { d.by = 'risk'; d.qty = qtyOf(this.s, s, d); this.submit(d, true); return; } d.qty = qtyOf(this.s, s, d); this.draft.value = d; sfx('paper'); }
+  patch(x: Partial<DraftOrder>) {
+    const d = this.draft.value; if (!d) return; const n: DraftOrder = { ...d, ...(x.rr !== undefined ? { tp: null } : {}), ...(x.qty !== undefined ? { by: 'fix' as const } : {}), ...x, touched: true };
+    if (x.by !== undefined || (n.by !== 'fix' && x.qty === undefined && (x.stop !== undefined || x.limit !== undefined))) n.qty = qtyOf(this.s, this.stock, n); this.draft.value = n;
+  }
   cancelDraft() { this.draft.value = null; }
   submit(d = this.draft.value, now = false) { if (!d || this.done || (!now && this.locked)) return; this.lock(); const s = this.stock, px = entryPx(s, d), qty = Math.min(d.qty, this.s.broker.maxQty(s.idx, d.side, d.limit ?? undefined)); if (!qty) { sfx('warn'); return; } this.s.act({ k: 'order', o: { stock: s.idx, side: d.side, qty, price: d.limit, stop: d.stop, target: targetOf(s, d, px), tag: d.tag } }); this.draft.value = null; if (d.limit !== null) sfx('paper'); this.afterAct(); }
   close(part?: 'half') { const s = this.stock, p = this.s.broker.pos.get(s.idx); if (!p || this.locked || this.done) return; this.lock(); const q = part ? Math.max(LOT, Math.floor(p.qty / 2 / LOT) * LOT) : undefined; this.s.act({ k: 'close', i: s.idx, ...(q ? { q } : {}) }); this.afterAct(); }
@@ -86,9 +90,13 @@ export const waiting = (s: StockSim, side: Side) => s.quoting || (side > 0 ? s.l
 export const entryPx = (s: StockSim, d: DraftOrder) => { const now = d.side > 0 ? s.ask : s.bid; return d.limit === null || (!waiting(s, d.side) && d.side * (d.limit - now) >= 0) ? now : d.limit; };
 /** 利確の「1倍」にあたる値幅。損切りがなければ標準の幅を使う */
 export const unitOf = (s: StockSim, d: DraftOrder, px: number) => Math.max(s.tickYen, d.stop !== null ? Math.abs(px - d.stop) : px * s.spec.sigma * 0.45);
-export const targetOf = (s: StockSim, d: DraftOrder, px: number): number | null => { if (d.tp !== null && d.side * (d.tp - px) > 0) return d.tp; if (!d.rr) return null; const r = unitOf(s, d, px); return roundTick(Math.max(s.limitDown, Math.min(s.limitUp, px + d.side * r * d.rr)), s.spec.large); };
+export const targetOf = (s: StockSim, d: DraftOrder, px: number): number | null => { if (d.tp !== null && d.side * (d.tp - px) > 0) return d.tp; if (!d.rr) return null; const r = unitOf(s, d, px); const t = roundTick(Math.max(s.limitDown, Math.min(s.limitUp, px + d.side * r * d.rr)), s.spec.large); return d.side * (t - px) > 0 ? t : null; };
+/** 損切りを置く余地があるか。値幅制限に張り付いた値段から逆向きに入るときは、その先に値段がないので「なし」にする */
+export const stopRoom = (s: StockSim, side: Side, px: number, v: number): number | null => { const x = roundTick(Math.max(s.limitDown, Math.min(s.limitUp, v)), s.spec.large); return side * (px - x) > 0 ? x : null; };
 /** 直近の安値（高値）の少し外側。近すぎず遠すぎない範囲に収める */
 export function suggestStop(s: StockSim, side: Side): number { const n = s.bars.c.length, px = s.last, sg = s.spec.sigma * px; let ext = px; for (let i = Math.max(s.openAt, n - 20); i < n; i++) ext = side > 0 ? Math.min(ext, s.bars.l[i]!) : Math.max(ext, s.bars.h[i]!); const d = Math.max(0.3 * sg, Math.min(0.7 * sg, side * (px - ext) + 0.06 * sg)); return roundTick(Math.max(s.limitDown, Math.min(s.limitUp, px - side * d)), s.spec.large, side > 0 ? 'down' : 'up'); }
+/** 注文票に入れる株数。最初は100株。ボタンで、1%リスク・余力の半分・最大に変えられる */
+export function qtyOf(x: Session, s: StockSim, d: DraftOrder): number { const max = x.broker.maxQty(s.idx, d.side, d.limit ?? undefined); return d.by === 'risk' ? riskQty(x, s, d, 1) : d.by === 'max' ? max : d.by === 'half' ? Math.min(max, Math.max(LOT, Math.floor(max / 2 / LOT) * LOT)) : Math.min(max, d.qty || LOT); }
 export function riskQty(x: Session, s: StockSim, d: DraftOrder, pctRisk: number): number { const px = entryPx(s, d), r = d.stop === null ? px * s.spec.sigma * 1.1 : Math.max(s.tickYen, Math.abs(px - d.stop)); const q = Math.floor((x.broker.equity * pctRisk) / 100 / r / LOT) * LOT; return Math.max(0, Math.min(Math.max(LOT, q), x.broker.maxQty(s.idx, d.side, d.limit ?? undefined))); }
 
 export function startSession(init: SessionInit, again: (() => SessionInit) | null) { beginSession(init); play.s = new Session(init); play.out = null; play.again = again; play.reviewed = play.outro = false; go({ n: 'trade' }); }

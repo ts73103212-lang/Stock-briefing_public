@@ -3,7 +3,7 @@ import { buildHistory, dailyLevels, type History } from './history';
 import { observe, type View } from './observe';
 import type { MarketSim } from './market';
 import { AM, BARS, CONT, limitWidth, roundTick, SUB, tickSize, volShape, volumeShape } from './tse';
-import { ACTORS, newBars, type Actor, type Bars, type Beat, type Decision, type Features, type Level, type LevelKind, type News, type StockSpec, type Weights } from './types';
+import { ACTORS, newBars, type Actor, type Bars, type Beat, type Decision, type Features, type Level, type LevelKind, type LimitEvent, type News, type StockSpec, type Weights } from './types';
 
 /** 1分あたりの標準的な揺れ（日中σ単位） */
 export const SM = 0.0555;
@@ -30,6 +30,9 @@ export class StockSim {
   att = 0.4;
   /** 大口が「流れに沿って」売買する傾き。画面に見える手がかりと同じ材料で決まる */
   lean = 0;
+  /** 突発のIRなどで値幅制限へ向かった記録。pin は張り付いている向き、queue は張り付きに並ぶ注文の厚さ（板の普段の何倍か） */
+  event: LimitEvent | null = null; pin: 0 | 1 | -1 = 0; queue = 0; queueTo = 0;
+  private halt: { m: number; sub: number; to: number; until: number } | null = null;
   private bursts: { actor: Actor; left: number; tau: number }[] = [];
   private rng: Rng; private uHist: number[] = []; private pv = 0; private vv = 0; private sprd: number; private flow = 0;
   /** すぐ消える細かなゆらぎ（板の薄いところをつつく注文）。ヒゲのもと */
@@ -58,6 +61,12 @@ export class StockSim {
   get dayHigh() { return this.toU(Math.max(...this.bars.h.slice(this.openAt))); }
   get dayLow() { return this.toU(Math.min(...this.bars.l.slice(this.openAt))); }
 
+  /** 取引時間中の特別気配。この分の sub ティック目から売買を止め、until 分に to の値段で再開する */
+  special(sub: number, to: number, until: number) { this.halt = { m: this.minute, sub, to, until }; }
+  /** 値幅制限に張り付かせる（0 ではがす）。注文が片側だけに並び、反対側の注文は待たされる */
+  stick(dir: 0 | 1 | -1, queue = 0) { this.pin = dir; this.queue = this.queueTo = queue; }
+  /** それまでの脚本が残した余波を消す。一大事は、それまでの筋書きより強い */
+  calm() { this.bursts = []; this.walls = []; this.script = zero(); }
   burst(actor: Actor, size: number, tau = 4) { this.bursts.push({ actor, left: size, tau }); }
   addLevel(id: string, kind: LevelKind, u: number, strength: number, label: string): Level {
     const l: Level = { id, kind, u, price: this.px(u), strength, label, tests: 0, broken: false, brokenAt: -1, from: Math.max(0, this.minute), near: false };
@@ -77,7 +86,7 @@ export class StockSim {
   get lockedDown() { return this.last <= this.limitDown && this.ask <= this.limitDown + this.tickYen * this.sprd; }
 
   /** 1分の始まり。脚本を動かす前に呼ぶ */
-  beginMinute(m: number) { this.minute = m; this.script = zero(); for (const a of ACTORS) this.flowLog[a].push(0); if (this.quoting && m >= this.openAt) { this.quoting = false; this.u = this.spec.setup.gap; } if (m === this.openAt) this.openU = this.u;
+  beginMinute(m: number) { this.minute = m; this.script = zero(); for (const a of ACTORS) this.flowLog[a].push(0); if (this.halt && m >= this.halt.until) { this.u = this.halt.to; this.halt = null; this.quoting = false; } if (this.quoting && !this.halt && m >= this.openAt) { this.quoting = false; this.u = this.spec.setup.gap; } if (m === this.openAt) this.openU = this.u;
     if (m > this.openAt + 4) {
       const f = this.features(), k = [2.1, 1.6, 1.25, 0.85, 0.75][this.spec.difficulty - 1]!;
       this.lean = 0.0032 * k * Math.max(-1.6, Math.min(1.6, 0.5 * f.vwap + 0.45 * f.slope + 0.55 * f.market + 0.35 * f.sector + 0.3 * f.daily + 0.7 * f.news + 0.4 * f.burst + 0.9 * f.ext));
@@ -86,6 +95,8 @@ export class StockSim {
 
   tick(sub: number, mk: MarketSim) {
     const m = this.minute, dt = 1 / SUB, r = this.rng, S = this.spec, W = this.w;
+    if (this.halt && (m > this.halt.m || sub >= this.halt.sub)) { if (!this.quoting) { this.quoting = true; if (this.event && !this.event.run) this.event.run = this.last; } }
+    if (this.pin || (this.halt && this.quoting)) { this.stuck(sub); return; }
     if (this.quoting) { // 特別気配: 値だけが切り上がり、売買は成立しない
       const g = S.setup.gap; this.u += (g * 0.95 - this.u) * (1 / Math.max(1, (this.openAt - m) * SUB - sub)); this.quote(); this.last = this.px(this.u); this.write(sub, 0); return;
     }
@@ -143,8 +154,20 @@ export class StockSim {
     if (sub === SUB - 1) this.uHist.push(this.u);
   }
 
+  /** 売買がほとんど成立しない時間。特別気配は値だけが動き、張り付きは制限いっぱいの値段でわずかに約定する */
+  private stuck(sub: number) {
+    const m = this.minute, h = this.halt, r = this.rng, S = this.spec, d = this.pin || Math.sign((h?.to ?? 0) - this.u) || 1, ll = this.flowLog, was = this.u; this.micro = 0; this.flow = d * 0.05;
+    if (this.pin) {
+      this.last = this.bid = this.ask = this.pin > 0 ? this.limitUp : this.limitDown; this.u = this.toU(this.last); this.queue += (this.queueTo - this.queue) * 0.07 + this.queue * r.normal() * 0.03;
+      const v = Math.max(100, Math.round(((S.dayVolume / CONT / SUB) * volumeShape(m) * 0.35 * r.logn(0.6)) / 100) * 100); this.write(sub, v); ll.momo[m]! += d * 0.0012; ll.herd[m]! += d * 0.0008; ll.profit[m]! -= d * 0.002;
+      this.tape.push({ m, price: this.last, size: Math.max(100, Math.round((v * r.range(0.15, 0.7)) / 100) * 100), side: this.pin }); if (this.tape.length > 40) this.tape.shift();
+    } else { this.u += (h!.to - this.u) / Math.max(1, (h!.until - m) * SUB - sub); this.quote(); this.last = Math.max(this.limitDown, Math.min(this.limitUp, this.px(this.u))); this.write(sub, 0); ll.momo[m]! += (this.u - was) * 0.12; ll.herd[m]! += (this.u - was) * 0.06; }
+    this.att += (0.05 - this.att * 0.03) / SUB; if (sub === SUB - 1) this.uHist.push(this.u);
+  }
+
   /** 15:30 のクロージング・オークション */
   closeAuction() {
+    if (this.pin) { this.beginMinute(CONT); this.write(0, Math.round((this.spec.dayVolume * 0.02 * this.rng.logn(0.3)) / 100) * 100); this.closed = true; return; }
     this.beginMinute(CONT); this.u += this.rng.normal() * 0.07 + this.flow * 0.6; this.quote();
     this.last = Math.min(this.limitUp, Math.max(this.limitDown, this.px(this.u)));
     this.write(0, Math.round((this.spec.dayVolume * 0.045 * this.rng.logn(0.3)) / 100) * 100); this.closed = true;
@@ -177,6 +200,11 @@ export class StockSim {
       return Math.max(100, Math.round(q / 100) * 100);
     };
     let a = this.ask, b = this.bid; const up: typeof out = [];
+    if (this.pin) { // 張り付き: 反対側の注文は一つもない。制限いっぱいの値段に、順番待ちの列ができる
+      const d = this.pin, wait = Math.max(100, Math.round((base * this.queue) / 100) * 100); let p = this.last;
+      for (let i = 0; i < n && p >= this.limitDown && p <= this.limitUp; i++) { out.push({ price: p, size: i ? depth(p, -d as 1 | -1) : wait, side: -d as 1 | -1 }); p = d > 0 ? roundTick(p - tickSize(p, S.large), S.large) : roundTick(p + tickSize(p + 0.05, S.large), S.large); }
+      return d > 0 ? out : out.reverse();
+    }
     for (let i = 0; i < n && a <= this.limitUp; i++) { up.push({ price: a, size: depth(a, 1), side: 1 }); a = roundTick(a + tickSize(a + 0.05, S.large), S.large); }
     out.push(...up.reverse());
     for (let i = 0; i < n && b >= this.limitDown; i++) { out.push({ price: b, size: depth(b, -1), side: -1 }); b = roundTick(b - tickSize(b, S.large), S.large); }

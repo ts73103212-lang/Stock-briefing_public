@@ -1,4 +1,4 @@
-import type { Company } from '../content/types';
+import type { Company, SectorId } from '../content/types';
 import { Rng } from './rng';
 import type { News } from './types';
 
@@ -65,4 +65,34 @@ export function marketNews(r: Rng, up: boolean, minute: number): News {
     ? r.pick(['米株先物が急反発、売り方が買い戻し', '中央銀行が緩和継続を示唆、指数が急伸', '通商交渉が前進との報道、幅広く買い'])
     : r.pick(['米株先物が急落、リスク回避の売り広がる', '為替が急変、輸出株を中心に売り', '海外で地政学リスク高まる、指数が急落', '要人発言を受け長期金利が急上昇、株式に売り']);
   return { minute, kind: 'market', scope: 'market', surprise: up ? 0.6 : -0.6, tone: up ? 2 : -2, title: t, body: up ? '売り方の買い戻しも巻き込み、指数は急速に値を上げている。' : '個別の材料に関係なく、全面安の展開。' };
+}
+
+/** 値幅制限をねらうほどの突発のIR。str は「張り付きが続く」ほうへの重み、note はその理由（本文から読み取れること）、direct は一度も寄らずに制限まで行く割合 */
+export interface BigNews { news: News; str: number; note: string; direct: number }
+type Big = [title: string, body: string, str: number, note: string, direct: number, kind?: News['kind']];
+const MAKERS: SectorId[] = ['semi', 'auto', 'pharma', 'food', 'machinery', 'chemical'];
+/** その会社に似合い、朝までのニュースと食い違わない材料だけから選ぶ。だれも予想していない前提なので、事前の手がかりはない */
+export function bigNews(r: Rng, c: Company, dir: 1 | -1, minute: number, prevClose: number, limit: number, had: News[]): BigNews {
+  const S = c.sector, n = `${c.name}、`, seen = (...k: News['kind'][]) => had.some(x => x.scope === 'stock' && k.includes(x.kind)), is = (...k: SectorId[]) => k.includes(S), pool: [number, () => Big][] = [];
+  const add = (w: number, ok: boolean, f: () => Big) => { if (ok) pool.push([w, f]); }, oku = (a: number, b: number, z: number) => Math.round(c.cap === 'large' ? r.range(a, b) * 10 : c.cap === 'mid' ? r.range(a, b) : r.range(a, b) / z), Y = (x: number) => x.toLocaleString();
+  if (dir > 0) {
+    add(1.3, c.cap !== 'large' && !seen('rumor', 'denial', 'offering'), () => { const p = Math.round((limit * r.range(1.05, 1.2)) / 10) * 10; return [`${c.name}に公開買付け（TOB） 1株${Y(p)}円で全株取得へ`, `${r.pick(['同業の大手', '国内の投資ファンド', '創業家の資産管理会社', '長年の取引先'])}が、すべての株を1株${Y(p)}円で買い取ると発表。前日の終値より${Math.round((p / prevClose - 1) * 100)}%高い値段で、会社側も賛同している。`, 1.1, '買い取りの値段が、今日の上限よりさらに高い', 1]; });
+    add(1.2, !seen('earnings', 'revision'), () => { const o = oku(60, 240, 8), x = r.range(1.7, 2.5), w = Math.round(o * x), k = Math.round(o * r.range(1.02, 1.15)); return [`${n}通期予想を大幅に上方修正 営業利益は従来の${x.toFixed(1)}倍`, `通期の営業利益予想を${Y(o)}億円から${Y(w)}億円へ引き上げ。市場予想は${Y(k)}億円だった。年間配当も${r.pick([2, 2.5, 3])}倍に増やす。`, 0.65, '市場予想をはるかに超え、値段の見直しに時間がかかる', 0.5, 'revision']; });
+    add(1, !seen('rumor', 'denial'), () => [`${n}${r.pick(['世界的な大手', '国内最大手', '海外の巨大企業'])}と資本業務提携`, `新しい株を引き受けてもらい、共同開発と販売網の相互利用で合意した。${r.pick(['3年後の売上高を今の2倍にする目標', '来年から海外での販売を始める計画'])}。今期の業績予想は変えていない。`, 0.1, '夢は大きいが、利益になるのは先の話', 0.4]);
+    add(0.9, !is('bank', 'realestate', 'retail', 'food', 'energy') && !seen('order'), () => [`${n}過去最大の大型契約を獲得 年間売上高の${r.int(6, 14) * 10}%に相当`, `${r.pick(['海外の大手企業', '海外の政府系機関', '国内の大手グループ'])}から、今後${r.int(2, 5)}年分をまとめて受注。業績予想への反映は精査中としている。`, 0.15, '金額は大きいが、もうけの幅はまだ分からない', 0.4, 'order']);
+    add(0.8, !seen('offering'), () => { const x = r.int(15, 25); return [`${n}発行済み株式の${x}%を自社株買い`, `これまでで最大の株主還元。明日から1年かけて買い付け、取得した株はすべて消却する。1株の取り分は、単純計算でおよそ${Math.round((1 / (1 - x / 100) - 1) * 100)}%増える。`, 0.4, '会社自身が、これから1年買い続ける', 0.4, 'buyback']; });
+    add(2, is('pharma'), () => [`${n}主力候補薬の最終治験で主要目標を達成`, '対象の患者で、統計的にはっきりした改善を確認。年内に承認を申請する。発売されれば、会社の売上高は数倍になるとの試算もある。', 0.6, '会社の姿が変わるほどの成果', 0.55]);
+    add(1.5, is('game'), () => [`${n}新作が発売3日で世界${r.int(3, 9) * 100}万本`, '会社の年間計画を3日で超えた。追加の生産と続編の開発を決定。業績予想は「大幅に上回る見込み」とし、近く修正する。', 0.5, '計画を大きく超えたことが、数字で出ている', 0.5]);
+  } else {
+    add(1.3, true, () => [`${n}不適切な会計処理の疑い 第三者委員会を設置`, `過去${r.int(3, 6)}年分の売上高に、実態のない取引が含まれていた可能性があると公表。今期の業績予想は「未定」に改め、次の決算発表も延期する。`, 0.85, '影響の大きさを、会社自身もまだ説明できない', 0.65]);
+    add(1.2, !seen('earnings', 'revision'), () => { const o = oku(60, 240, 8), l = Math.max(1, Math.round(o * r.range(0.4, 1.1))); return [`${n}通期予想を大幅に下方修正 一転して赤字へ`, `通期の営業損益を${Y(o)}億円の黒字から${Y(l)}億円の赤字へ引き下げ。市場予想は${Y(Math.round(o * r.range(0.98, 1.1)))}億円の黒字だった。年間配当は見送る。`, 0.6, '黒字の前提が崩れ、値段の見直しに時間がかかる', 0.5, 'revision']; });
+    add(1.1, (is(...MAKERS) || is('retail')) && !seen('revision'), () => [`${n}主力${is('food') ? '商品' : '製品'}を全面回収 販売も停止`, `安全にかかわる不具合が見つかった。出荷済みの約${r.int(4, 60)}万${is('auto', 'machinery') ? '台' : is('pharma', 'food', 'chemical') ? '箱' : '個'}が対象で、売上高の約${r.int(3, 6)}割を占める。再開の時期は決まっていない。`, 0.4, '回収の費用と再開の時期が、まだ読めない', 0.4]);
+    add(0.8, is(...MAKERS, 'energy') && !seen('revision'), () => [`${n}主力${is('energy') ? '設備' : '工場'}で火災 操業を停止`, `けが人はいない。${is('energy') ? '供給' : '生産'}の約${r.int(5, 8)}割を担う拠点で、復旧には数か月かかる見込み。保険でどこまで補えるかは精査中としている。`, 0.1, '一時的な損で済むという見方も残る', 0.4]);
+    add(1, is('semi', 'tech', 'auto', 'trading', 'shipping', 'machinery', 'chemical', 'game') && !seen('order'), () => [`${n}最大の取引先が契約を打ち切り`, `売上高の約${r.int(3, 5)}割を占める契約が、来月末で終わる。会社は「代わりの取引先を探している」と説明し、今期の業績予想をいったん取り下げた。`, 0.35, '抜けた売上を埋めるあてが、まだない', 0.45, 'order']);
+    add(1.4, is('bank', 'realestate', 'retail', 'pharma', 'tech', 'energy', 'shipping'), () => [`${n}主力事業に${r.pick([3, 6])}か月の業務停止命令`, '法令違反が見つかり、主力事業の新しい契約を止めるよう命じられた。会社は再発防止策をまとめ、経営陣の責任も検討する。', 0.5, '止まっている間、売上が入らない', 0.5]);
+    add(2, is('pharma'), () => [`${n}主力候補薬の最終治験が失敗 開発を中止`, '期待された効果を確認できなかった。開発費の全額を今期の損失に計上する。会社の将来の売上計画の大半を、この薬が占めていた。', 0.8, '将来の売上の柱が、丸ごと消えた', 0.6]);
+    add(1.5, is('game'), () => [`${n}看板作品の発売を無期限で延期`, '品質が目標に届かず、作り直しを決めた。今期の売上高の約6割を見込んでいた作品で、業績予想は取り下げる。', 0.45, '今期の柱が消え、次の予定も立っていない', 0.5]);
+  }
+  const [title, body, str, note, direct, kind = 'other'] = r.weighted(pool, x => x[0])[1]();
+  return { news: { minute, kind, scope: 'stock', surprise: dir, tone: (dir * 2) as 2 | -2, title, body }, str, note, direct };
 }

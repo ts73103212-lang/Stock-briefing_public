@@ -7,7 +7,7 @@ import { FEATURE_TEXT } from './observe';
 import type { StockSim } from './stock';
 import type { Factor } from './tape';
 import { clock, CONT } from './tse';
-import { ACTOR_NAME, ACTORS, type Actor, type Decision } from './types';
+import { ACTOR_NAME, ACTORS, type Actor, type Decision, type LimitEvent } from './types';
 
 export type Mood = 'laugh' | 'smile' | 'teach' | 'worry' | 'wonder';
 export interface Say { who: 'frank' | 'mirai' | 'daisuke' | 'kuro'; mood: string; text: string }
@@ -32,6 +32,7 @@ const MAIN: Partial<Record<PatternId, [string, boolean]>> = {
   creep_crash: ['creep_end', true], panic_rebound: ['capitulation', true], dead_cat: ['dead_cat', true], v_shape: ['v_shape', true], inago_tower: ['inago_leg', false], market_shock: ['shock_follow', true], sector_rotation: ['sector_follow', true], quiet_day: ['quiet_poke', true],
 };
 export function wasTextbook(s: StockSim): boolean {
+  if (s.event?.kind === 'ir') return false; // 突発のIRで型の続きが消えた日は、教科書どおりには終わっていない
   const m = MAIN[s.spec.pattern]; if (!m) return true; const ds = s.decisions.filter(d => d.id === m[0]); if (!ds.length) return true;
   if (s.spec.pattern === 'round_number') return ds.some(d => d.ok); return ds[0]!.ok === m[1];
 }
@@ -45,13 +46,45 @@ export function forkFacts(d: Decision, min = 0.06, n = 4): Fact[] {
   });
 }
 
+const HL = (e: LimitEvent) => (e.dir > 0 ? 'ストップ高' : 'ストップ安'), PX = (n: number) => `${n.toLocaleString()}円`;
+/** 引けまで張り付いたか */
+const held = (e: LimitEvent) => e.lock >= 0 && e.peel < 0;
+/** その分に、side の建玉を手じまえたか。特別気配の間と、逆側の張り付きの間は、注文を出しても約定しない */
+const shut = (s: StockSim, side: 1 | -1, i: number) => { const e = s.event; return !!e && i >= e.minute && ((s.bars.v[i] === 0) || (e.lock >= 0 && side !== e.dir && i >= e.lock && (e.peel < 0 || i < e.peel) && i < CONT)); };
+/** 一大事のあった日の、最初のカードと締めの言葉 */
+function headline(s: StockSim, e: LimitEvent): { title: string; text: string; say: Say[] } {
+  const N = PATTERNS[s.spec.pattern].name, up = e.dir > 0, lim = up ? s.limitUp : s.limitDown, buy = up ? '買い' : '売り';
+  const end = e.lock < 0 ? `特別気配のあと${clock(Math.max(0, e.open))}に寄り付いたが、${HL(e)}には届かず、${PX(s.last)}で引けた。` : `${clock(e.lock)}に${HL(e)}（${PX(lim)}）へ張り付き、${held(e) ? `${buy}注文が残ったまま引けた。` : `${clock(e.peel)}にはがれて、${PX(s.last)}で引けた。`}`;
+  if (e.kind === 'chain') return { title: `今日の正体は「${N}」`, text: `${PATTERNS[s.spec.pattern].why}\nただ、今日はそれだけで終わらなかった。${clock(e.minute)}から${e.title.replace(/、/g, '')}展開になり、${end}`, say: [{ who: 'frank', mood: 'wonder', text: '新しい材料はなかったよ。注文の片寄りだけで、ここまで動く日もまれにある。' }, { who: 'kuro', mood: 'smile', text: up ? '良い会社になったわけではないね。売る人が消えただけだよ。' : '悪い会社になったわけではないね。買う人が消えただけだよ。' }] };
+  return { title: `今日の主役は「突発のIRで${e.lock < 0 ? (up ? '急騰' : '急落') : HL(e)}」`, text: `${clock(e.minute)}に、だれも予想していなかった発表が出た。「${e.title}」。\nそれまでは「${N}」の一日だったが、型の続きはそこで消えた。${end}`, say: [{ who: 'frank', mood: 'teach', text: 'いつ出るかは、ぼくにも分からない。だから株数だけは、先に決めておくんだ。' }, { who: 'kuro', mood: 'normal', text: e.lock < 0 ? '見出しが本物でも、その値段で乗ってよいかは別の話だね。' : held(e) ? `もし${up ? '空売り' : '買い'}を持っていたら、と考えてみたかな。出口は開いていないよ。` : '張り付いたから安心、とは限らないね。はがれるときは一瞬だよ。' }] };
+}
+/** 一大事をまたいだ取引、またはそのあとに入った取引への助言。line は出口の一言の差しかえ */
+function eventNotes(t: Trade, s: StockSim): { good: string[]; better: string[]; line?: [boolean, string] } {
+  const e = s.event, o = { good: [] as string[], better: [] as string[] } as { good: string[]; better: string[]; line?: [boolean, string] }; if (!e) return o;
+  const first = t.entries[0]!, last = t.exits[t.exits.length - 1]!, mine = t.side === e.dir, what = e.kind === 'ir' ? '突発のIR' : '急な片寄り', ex = t.side > 0 ? '売りたくても売れない' : '買い戻したくても買い戻せない'; if (last.m < e.minute) return o;
+  const slip = t.stop0 !== null && last.why === 'stop' ? (t.side * (t.stop0 - last.price)) / Math.max(1e-9, Math.abs(first.price - t.stop0)) : 0;
+  if (first.m < e.minute) {
+    if (mine) { if (t.pnl > 0) o.better.push(`${what}が味方した。ただ、読んで当てたのではなく、たまたま持っていた側だった。同じ株数で逆を向いていたら、同じくらいの金額を失っていた。`); }
+    else o.better.push(`${what}が逆風になった。先に知る方法はない。変えられるのは「飛んでも耐えられる株数」だったかどうかだけ。`);
+  } else if (e.peel >= 0 && first.m >= e.peel && first.m <= e.peel + 1 && mine) o.better.push(`張り付きの間に並べた注文は、はがれた瞬間に約定した。${t.side > 0 ? '「買えた」のは、上で買う人がいなくなったから' : '「売れた」のは、下で買う人が戻ってきたから'}でもある。並べたままにするかは、よく考えたい。`);
+  else if (mine && t.pnl < 0) o.better.push('大きく飛んだあとの飛び乗りだった。残りの値幅と、戻されたときの落差を比べてから決めたい。');
+  else if (!mine && t.pnl < 0) o.better.push(`大きな流れに逆らって入った。張り付いてしまうと、${ex}。`);
+  if (!mine && last.why === 'close' && held(e)) o.line = [false, `${HL(e)}に張り付いたまま引け、${ex}一日だった。ここでは終値で決済したけれど、現実では翌日へ持ち越しになり、次の日も続けて${e.dir > 0 ? '高く' : '安く'}始まることがある。`];
+  else if (mine && last.why === 'close' && held(e)) o.line = [false, `${HL(e)}に張り付いたまま、引けまで持っていた。${t.side > 0 ? '買い手' : '売り手'}はずっと並んでいたので、途中で半分だけ利益を確定しておく手もあった。`];
+  else if (slip > 0.4 && last.m >= e.minute) o.line = [true, `損切りは${PX(t.stop0!)}に置いてあったが、値が付かないまま飛び、約定は${PX(last.price)}。1株あたりの損は、決めていた幅の${(1 + slip).toFixed(1)}倍になった。手順は正しかった。これが起きても困らない株数にしておくのが、最後の守りになる。`];
+  return o;
+}
+
 /** 保存済みの1分足で「もしこうしていたら」を計算する（値動きは変わらない前提。参考用） */
 const whatIf = (s: StockSim, t: Trade, stopU: number | null, targetU: number | null, half: boolean) => t.entries.reduce((a, e) => a + whatIfOne(s, t, e, stopU, targetU, half), 0);
 function whatIfOne(s: StockSim, t: Trade, e: Trade['entries'][number], stopU: number | null, targetU: number | null, half: boolean): number {
-  const q = e.qty, b = s.bars, sg = s.spec.sigma, P = (u: number) => e.price * Math.exp(t.side * u * sg); let left = q, pnl = 0, stop = stopU === null ? null : P(-stopU);
+  const q = e.qty, b = s.bars, sg = s.spec.sigma, P = (u: number) => e.price * Math.exp(t.side * u * sg); let left = q, pnl = 0, stop = stopU === null ? null : P(-stopU), jump = false; const ev = s.event;
   for (let i = e.m + 1; i < b.c.length; i++) {
-    if (stop !== null && (t.side > 0 ? b.l[i]! <= stop : b.h[i]! >= stop)) return pnl + t.side * (stop - e.price) * left;
-    if (targetU !== null && (t.side > 0 ? b.h[i]! >= P(targetU) : b.l[i]! <= P(targetU))) { if (!half || left < q) { if (!half) return pnl + t.side * (P(targetU) - e.price) * left; } else { const h = Math.floor(q / 200) * 100; pnl += t.side * (P(targetU) - e.price) * h; left -= h; stop = e.price; } }
+    // 値が付かない間は約定しない。再開したら、飛んだ先の値段で約定する（損切りは滑り、利確は得をする）
+    if (shut(s, t.side, i)) { jump = true; continue; } const off = jump ? b.o[i]! : null, gap = (x: number, d: 1 | -1) => (off !== null && d * (off - x) > 0 ? off : x), run = ev?.kind === 'ir' && i === ev.minute && ev.run ? ev.run : null; jump = !!run;
+    const lo = run ? Math.min(b.o[i]!, run) : b.l[i]!, hi = run ? Math.max(b.o[i]!, run) : b.h[i]!;
+    if (stop !== null && (t.side > 0 ? lo <= stop : hi >= stop)) return pnl + t.side * (gap(stop, -t.side as 1 | -1) - e.price) * left;
+    if (targetU !== null && (t.side > 0 ? hi >= P(targetU) : lo <= P(targetU))) { const T = gap(P(targetU), t.side); if (!half || left < q) { if (!half) return pnl + t.side * (T - e.price) * left; } else { const h = Math.floor(q / 200) * 100; pnl += t.side * (T - e.price) * h; left -= h; stop = e.price; } }
   }
   return pnl + t.side * (b.c[b.c.length - 1]! - e.price) * left;
 }
@@ -82,7 +115,7 @@ function tradeCard(r: TradeReview, s: StockSim, n: number): Card {
     forced: [false, '大引けの強制決済まで持ってしまった。15:00を過ぎたら出口を探し始めたい。'],
   };
   if (t.stop0 === null) { out.cutEarly = [false, '手がかりがまだ崩れていないうちに手放した。損切りの線を先に決めておくと、待つ場所と降りる場所が分かれる。']; out.cutGood = [true, '流れが変わったのを見て降りた。次は、入るときに損切りの線も決めておこう。']; out.stopLate = [false, '損切りの線がないまま、損が大きくなるまで持ってしまった。']; }
-  const [ok, line] = out[r.exit.kind]; (ok ? good : better).push(line);
+  const ev = eventNotes(t, s), [ok, line] = ev.line ?? out[r.exit.kind]; good.push(...ev.good); better.push(...ev.better); (ok ? good : better).push(line);
   if (t.tag && t.tag !== 'none') good.push(`入る理由を「${TAG_NAME[t.tag]}」と言葉にしていた。あとで振り返れる取引は、必ず次につながる。`);
   const alts: Alt[] = [{ name: '実際の結果', pnl: t.pnl, note: '君の取引' }];
   alts.push({ name: '損切り「中」・利確2倍', pnl: whatIf(s, t, 0.45, 0.9, false), note: 'その銘柄のふだんの値動きに合わせて置く' }, ...(t.entries.every(z => z.qty >= 200) ? [{ name: '半分利確して残りは建値で守る', pnl: whatIf(s, t, 0.45, 0.45, true), note: '利益を確保しながら伸ばす' }] : []), { name: '損切りなしで引けまで持つ', pnl: whatIf(s, t, null, null, false), note: '何もしない場合' });
@@ -101,11 +134,12 @@ function didNear(trades: Trade[], d: Decision): string {
 
 export function buildDebrief(s: StockSim, idx: number, score: Score, all: Trade[]): Card[] {
   const P = PATTERNS[s.spec.pattern], tb = wasTextbook(s), mine = all.filter(t => t.stock === idx), cards: Card[] = [];
-  cards.push({ kind: 'truth', pattern: s.spec.pattern, textbook: tb, title: `今日の正体は「${P.name}」`, text: tb ? P.why : `${P.why}\nただし今日は、教科書どおりには進まなかった。${P.betrayal}`, say: [{ who: 'frank', mood: 'teach', text: P.frank }, { who: 'kuro', mood: tb ? 'normal' : 'smile', text: P.kuro }] });
+  const big = s.event; if (big) cards.push({ kind: 'truth', pattern: s.spec.pattern, textbook: tb, ...headline(s, big) });
+  else cards.push({ kind: 'truth', pattern: s.spec.pattern, textbook: tb, title: `今日の正体は「${P.name}」`, text: tb ? P.why : `${P.why}\nただし今日は、教科書どおりには進まなかった。${P.betrayal}`, say: [{ who: 'frank', mood: 'teach', text: P.frank }, { who: 'kuro', mood: tb ? 'normal' : 'smile', text: P.kuro }] });
   const evs: Card[] = [];
   for (const b of [...s.beats].sort((a, b) => b.weight - a.weight).slice(0, 5)) evs.push({ kind: 'beat', m: b.minute, end: b.end ?? b.minute, price: b.price, actor: b.actor, tone: b.tone, title: b.title, text: b.text });
-  const near = (d: Decision) => mine.some(t => t.entries.some(e => Math.abs(e.m - d.minute) < 12)); const main = MAIN[s.spec.pattern]?.[0];
-  const ds = [...s.decisions].sort((a, b) => Number(near(b)) + Number(b.id === main) * 0.8 - Number(near(a)) - Number(a.id === main) * 0.8 || a.minute - b.minute).slice(0, 3);
+  const near = (d: Decision) => mine.some(t => t.entries.some(e => Math.abs(e.m - d.minute) < 12)); const main = MAIN[s.spec.pattern]?.[0], key = (d: Decision) => (big && d.id.startsWith('limit_') ? 1.5 : d.id === main ? 0.8 : 0);
+  const ds = [...s.decisions].sort((a, b) => Number(near(b)) + key(b) - Number(near(a)) - key(a) || a.minute - b.minute).slice(0, 3);
   for (const d of ds) {
     const fair = d.p >= 0.45 && d.p <= 0.58;
     const say: Say = d.ok === d.p >= 0.5 ? { who: 'frank', mood: 'teach', text: fair ? 'ほぼ五分五分。こういう所は、休むのも立派な選択だよ。' : '手がかりの多い方へ動いたね。それでも、外れる目は残っていたよ。' } : { who: 'kuro', mood: 'smile', text: `見込み${pctT(d.ok ? d.p : 1 - d.p)}の側が出たね。だから損切りが要るんだね。` };
@@ -114,10 +148,12 @@ export function buildDebrief(s: StockSim, idx: number, score: Score, all: Trade[
   let n = 0; for (const r of score.reviews) { n++; if (r.trade.stock !== idx) continue; evs.push(tradeCard(r, s, n)); }
   evs.sort((a, b) => ('m' in a ? a.m : 0) - ('m' in b ? b.m : 0)); cards.push(...evs);
   if (score.watch) cards.push({ kind: 'watch', title: '今日は一度も売買しなかった', text: score.judgement >= 72 && s.decisions.some(d => Math.abs(d.p - 0.5) > 0.13) ? '手がかりが片側に寄ったのは、ほんのひとときだけ。手を出さなかったのも、立派な判断。資金も気持ちも、明日に残っている。' : score.judgement >= 72 ? 'はっきりした優位のない一日だった。手を出さなかったのは、立派な判断。資金も気持ちも、明日に残っている。' : '手がかりのそろった場面はいくつかあった。見送りで失ったお金はない。どこなら入れたか、理由を書いてみよう。', say: { who: 'frank', mood: 'smile', text: score.judgement >= 72 ? '「待て」ができるのは、賢い証拠だよ。' : '見送った理由を一言残そう。それが次の目印になるよ。' } });
-  const worst = pickLesson(score); cards.push({ kind: 'lesson', title: '次に生かすこと', points: [...worst.points, ...P.tactics.slice(0, 1)].slice(0, 3), terms: worst.terms, say: [{ who: 'mirai', mood: 'happy', text: worst.mirai }] });
+  const worst = pickLesson(score); if (big) cards.push({ kind: 'lesson', title: '次に生かすこと', points: [bigLesson(big), worst.points[0]!, '見出しを見て飛び乗る前に、「残りの値幅」と「戻されたときの落差」を比べる。割に合わなければ、見ているだけでいい。'], terms: [...new Set(['price_limit', 'special_quote', worst.terms[0]!])], say: [{ who: 'mirai', mood: big.lock < 0 ? 'think' : 'worry', text: big.lock < 0 ? '良い発表と、良い買い場は、別のことなんですね。' : big.dir > 0 ? '買いたくても買えない日があるんですね…。空売りだったら、と思うと…。' : '売りたくても売れないなんて…。株数の大切さ、やっと分かりました。' }] });
+  else cards.push({ kind: 'lesson', title: '次に生かすこと', points: [...worst.points, ...P.tactics.slice(0, 1)].slice(0, 3), terms: worst.terms, say: [{ who: 'mirai', mood: 'happy', text: worst.mirai }] });
   return cards;
 }
 
+const bigLesson = (e: LimitEvent) => (e.kind === 'ir' ? '突発のIRは、だれにも読めない。損切りを置いていても、値が飛べば決めた値段では約定しない。守れるのは、飛んでも耐えられる株数だけ。' : '材料がなくても、注文が片側に寄ると止まらない日がある。損切りは、混み合う前の早い場所で出しておく。');
 function pickLesson(s: Score): { points: string[]; terms: string[]; mirai: string } {
   const rs = s.reviews;
   if (rs.some(r => r.entry.stopQuality === 'none')) return { points: ['注文と同時に損切りを置く。値段はチャートの線を動かすだけで決められる。', '損切り幅から株数を逆算する。「1%リスク」ボタンが計算してくれる。'], terms: ['stop_loss', 'position_size'], mirai: '入る前に、出口を決める…。メモしました！' };

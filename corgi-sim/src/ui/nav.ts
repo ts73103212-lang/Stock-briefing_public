@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import type { Line } from '../content/types';
 import type { Outcome } from '../game/store';
 import type { Session, SessionInit } from '../engine/session';
+import { showCode } from '../game/keep';
 
 export type Tab = 'home' | 'market' | 'learn' | 'dress' | 'records';
 export type Route =
@@ -46,6 +47,7 @@ function sync() {
   try { while (have < want) history.pushState({ d: ++have }, ''); if (have > want) { wait = setTimeout(() => { wait = 0; have = depth(); if (have > want) have = want; else later(); }, 500); history.go(want - have); } } catch { have = want; /* 埋め込み環境では履歴を使わない */ }
 }
 addEventListener('popstate', () => {
+  showCode();
   const was = have; have = depth(); if (wait) { clearTimeout(wait); wait = 0; later(); return; }
   if (have >= was) { later(); return; } const s = sheets[sheets.length - 1]; if (!s?.()) goBack(); later();
 });

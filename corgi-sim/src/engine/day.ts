@@ -5,6 +5,7 @@ import { MarketSim } from './market';
 import { pickOverlays } from './overlays';
 import { Rng } from './rng';
 import { SCENARIOS } from './scenarios';
+import { planLimit, takeOver, type LimitPlan } from './scenarios/limit';
 import { StockSim } from './stock';
 import { AM, CONT, roundTick, SUB } from './tse';
 import type { DayConfig, StockSpec } from './types';
@@ -33,7 +34,7 @@ export interface StepInfo { minuteEnd: boolean; lunch: boolean; closed: boolean 
 export class DaySim {
   readonly cfg: DayConfig; readonly market: MarketSim; readonly stocks: StockSim[] = []; readonly directors: Director[] = [];
   minute = -1; sub = SUB - 1; closed = false;
-  private scripts: Script[][] = [];
+  private scripts: Script[][] = []; /** 突発のIRなどの予定。授業では作らない */ private plan: LimitPlan | null = null;
 
   constructor(cfg: DayConfig) {
     this.cfg = cfg; const r = new Rng(`day|${cfg.code}|${cfg.difficulty}`); const used = new Set<string>();
@@ -46,6 +47,7 @@ export class DaySim {
       this.stocks.push(st); this.directors.push(dir);
       this.scripts.push([SCENARIOS[spec.pattern].run(dir), ...pickOverlays(dir, cfg.difficulty, !!cfg.lesson).map(o => o(dir))]);
     });
+    if (!cfg.lesson) this.plan = planLimit(new Rng(`limit|${cfg.code}|${cfg.difficulty}`), cfg.difficulty, this.directors);
   }
 
   step(): StepInfo {
@@ -55,7 +57,7 @@ export class DaySim {
       this.minute++; this.sub = 0;
       if (this.cfg.reseedAt !== undefined && this.minute === this.cfg.reseedAt) this.reseed(this.cfg.reseed ?? 'x');
       if (this.minute >= CONT) { this.market.tick(CONT, 0); for (const s of this.stocks) s.closeAuction(); this.closed = true; info.closed = info.minuteEnd = true; return info; }
-      this.stocks.forEach((s, i) => { s.beginMinute(this.minute); this.scripts[i] = this.scripts[i]!.filter(g => !g.next().done); });
+      this.stocks.forEach((s, i) => { s.beginMinute(this.minute); const big = this.plan && takeOver(this.plan, this.directors[i]!, i); if (big) { this.plan = null; this.scripts[i] = [big]; } this.scripts[i] = this.scripts[i]!.filter(g => !g.next().done); });
     } else this.sub++;
     this.market.tick(this.minute, this.sub);
     for (const s of this.stocks) s.tick(this.sub, this.market);
@@ -67,5 +69,7 @@ export class DaySim {
   private reseed(tag: string) {
     const r = new Rng(`reseed|${this.cfg.code}|${tag}`); this.market.setRng(r.fork('m'));
     this.stocks.forEach((s, i) => { s.setRng(r.fork('s' + i)); this.directors[i]!.rng = r.fork('d' + i); });
+    // まだ起きていない一大事は、この先の乱数の一部。引き直した相場では、ふだんと同じまれさで起きる
+    if (this.plan) this.plan = planLimit(new Rng(`limit|${this.cfg.code}|${tag}`), this.cfg.difficulty, this.directors, this.minute - 1);
   }
 }

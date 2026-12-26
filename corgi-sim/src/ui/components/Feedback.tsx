@@ -1,13 +1,15 @@
 import { useRef, useState } from 'preact/hooks';
 import { battleOf } from '../../content/battles';
 import { level, save, update } from '../../game/store';
+import { keepNote } from '../../game/keep';
 import { sfx } from '../lib/audio';
+import { browser, deviceName, standalone } from '../lib/device';
 import { Btn, Icon, Sheet } from './ui';
 declare const __APP_VERSION__: string;
 
 const Q = [['fun', 'おもしろさ'], ['easy', '分かりやすさ'], ['see', '画面の見やすさ'], ['len', 'ちょうどいい長さ']] as const;
-/** 名前や細かい機種は入れない。直すのに要る、おおまかな環境だけ */
-const device = () => { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(u) ? 'Android' : 'パソコン'; };
+/** 名前や細かい機種は入れない。直すのに要る、おおまかな環境と、保存の状態だけ */
+const device = () => `${deviceName}・${browser}${standalone() ? '・アイコン' : ''}・保存${keepNote()}`;
 /** 感想を文章にまとめる。送るのは本人（LINEなどに貼り付ける） */
 export function Feedback({ close }: { close: () => void }) {
   const [star, setStar] = useState<Record<string, number>>({}), [good, setGood] = useState(''), [bad, setBad] = useState(''), [msg, setMsg] = useState(''), box = useRef<HTMLTextAreaElement>(null), s = save.value;

@@ -55,6 +55,15 @@ export interface Beat {
   weight: number;          // 解説での重要度
 }
 
+/** 値幅制限へ向かう一大事。ir=突発の発表 / chain=型の値動きが止まらなくなった連鎖。起きていなければ null */
+export interface LimitEvent {
+  kind: 'ir' | 'chain'; dir: 1 | -1; minute: number; title: string;
+  from: number;            // 直前の値段
+  run: number;             // 特別気配に入る前、最後に売買できた値段（まだなら 0）
+  open: number;            // 特別気配のあとに寄り付いた分（寄らずに張り付いたら -1）
+  lock: number; peel: number; // 張り付いた分・はがれた分（なければ -1）
+}
+
 export type DailyShape = 'up' | 'down' | 'box' | 'base' | 'runup' | 'slump' | 'peak' | 'flat';
 
 export interface ScenarioSetup {

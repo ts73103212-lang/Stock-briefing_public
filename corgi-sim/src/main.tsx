@@ -1,15 +1,20 @@
 import { render } from 'preact';
-import { fetchEnv, flush, notify, visit } from './game/store';
+import { fetchEnv, flush, notify, visit, wake } from './game/store';
 import './styles/base.css';
 import './styles/scenes.css';
 import './styles/trade.css';
 import './styles/result.css';
 import './styles/battle.css';
+import './styles/keep.css';
 import { App, updateReady } from './ui/App';
 import { homeGap } from './ui/screens/Home';
 
-const v = visit(); if (v) { homeGap.v = v.days; notify({ t: 'info', text: `来訪ボーナス 骨コイン+${v.bonus}` }); }
-render(<App />, document.getElementById('app')!);
+async function boot() {
+  await wake().catch(() => {}); // いつもの場所に記録があれば、待ち時間はない
+  const v = visit(); if (v) { homeGap.v = v.days; notify({ t: 'info', text: `来訪ボーナス 骨コイン+${v.bonus}` }); }
+  render(<App />, document.getElementById('app')!);
+}
+void boot();
 addEventListener('pagehide', flush);
 void fetchEnv();
 document.fonts?.load("600 12px 'Corgi Num'").catch(() => {});
