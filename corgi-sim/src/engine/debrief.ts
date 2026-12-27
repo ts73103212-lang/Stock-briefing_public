@@ -37,7 +37,7 @@ export function wasTextbook(s: StockSim): boolean {
   if (s.spec.pattern === 'round_number') return ds.some(d => d.ok); return ds[0]!.ok === m[1];
 }
 
-const factText = (f: Factor): Fact => ({ text: FEATURE_TEXT[f.key][f.v > 0 ? 'pos' : 'neg'], good: f.push > 0, term: FEATURE_TEXT[f.key].term });
+export const factText = (f: Factor): Fact => ({ text: FEATURE_TEXT[f.key][f.v > 0 ? 'pos' : 'neg'], good: f.push > 0, term: FEATURE_TEXT[f.key].term });
 /** 分かれ道で見えていた追い風と向かい風。「一日の終わりが近い」は、本当に終わりが近いときだけ */
 export function forkFacts(d: Decision, min = 0.06, n = 4): Fact[] {
   return d.evidence.map(e => ({ e, c: e.v * e.w })).filter(x => Math.abs(x.c) > min && (x.e.key !== 'late' || d.minute >= 255)).sort((a, b) => Math.abs(b.c) - Math.abs(a.c)).slice(0, n).map(({ e, c }) => {
@@ -112,7 +112,6 @@ function tradeCard(r: TradeReview, s: StockSim, n: number): Card {
     cutEarly: [false, '損切りの線に届く前に手放した。手がかりはまだ崩れていなかったよ。'], cutGood: [true, '損切りに届く前に、流れが変わったのを見て降りた。良い撤退。'], panic: [false, 'わずかな逆行で手放した。入る前に「どのくらいの揺れは普通か」を見ておくと落ち着ける。'],
     takeGood: [true, '利益が乗っているうちに、自分で決めて確定した。納得のいく出口。'], takeEarly: [false, '手がかりはまだ味方だった。半分だけ確定して、残りを伸ばす手もあった。'], gaveBack: [false, 'いちばん良いときの利益を、ほとんど返してしまった。伸びたら、損切りを有利な方へ動かそう。近づけすぎには注意。'],
     flip: [false, '入ってすぐに手放した。これでは良い判断だったかどうかも確かめられない。入る前に、待つ値幅と時間を決めておこう。'],
-    timeup: [false, '持ち時間いっぱいで手じまいになった。時計が鳴る前に、自分で出口を決めたい。'],
     forced: [false, '大引けの強制決済まで持ってしまった。15:00を過ぎたら出口を探し始めたい。'],
   };
   if (t.stop0 === null) { out.cutEarly = [false, '手がかりがまだ崩れていないうちに手放した。損切りの線を先に決めておくと、待つ場所と降りる場所が分かれる。']; out.cutGood = [true, '流れが変わったのを見て降りた。次は、入るときに損切りの線も決めておこう。']; out.stopLate = [false, '損切りの線がないまま、損が大きくなるまで持ってしまった。']; }

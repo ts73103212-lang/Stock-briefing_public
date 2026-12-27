@@ -104,22 +104,30 @@ export function dailyInit(d: SessionInit['cfg']['difficulty']): SessionInit { co
 export const dailyOpen = () => { const t = today(), d = save.value.daily; return d.date !== t && d.started !== t; };
 export function stageInit(st: Stage): SessionInit { const n = save.value.tries[st.id] ?? 0; return { cfg: { code: `ST${st.id}-${makeCode(new Rng(`${st.id}|${n}|${save.value.created}`))}`, difficulty: st.difficulty, patterns: [st.scenario], env: internalEnv('stage' + st.id), capital: START_ACCOUNT, lesson: true }, mode: 'stage', stageId: st.id, leverage: 1, coach: save.value.settings.coach, ...cashOf(save.value) }; }
 // ───────── バトル ─────────
+/** 授業の全部の話で、★を1つ以上取ったか */
+export const starsAll = (s: SaveData) => STAGES.every(x => s.stages[x.id]?.stars.some(Boolean));
 /** hidden=まだ存在を知らせない / hint=影だけ / lock=前の相手に勝つと開く / open。
- *  「鬼」は最初から影だけ見せて先の楽しみにする。ダニエレは、鬼に勝った瞬間にはじめてあらわれる。それまでは影も出さない */
+ *  「鬼」は影だけ見せて先の楽しみにする（フランク先生に3勝＋全部の話で★1つ以上。条件は画面に書かない）。ダニエレは、鬼に勝った瞬間にはじめてあらわれる。それまでは影も出さない。
+ *  一度でも挑めるようになった相手は、条件が変わっても閉じない */
 export function battleState(s: SaveData, k: BattleKey): 'hidden' | 'hint' | 'lock' | 'open' {
-  const w = s.battle.win; if (k === 'daniele') return w.oni ? 'open' : 'hidden'; if (k === 'oni') return w.frank ? 'open' : 'hint';
-  const i = BATTLES.findIndex(b => b.key === k), p = BATTLES[i - 1]; return !p || w[p.key] ? 'open' : 'lock';
+  const w = s.battle.win; if (k === 'daniele') return w.oni ? 'open' : 'hidden';
+  if (w[k] || s.battle.lose[k] || s.battle.cur?.key === k || s.battle.open.includes(k)) return 'open'; const i = BATTLES.findIndex(b => b.key === k), ok = i === 0 || (w[BATTLES[i - 1]!.key] ?? 0) >= (BATTLES[i]!.need ?? 1);
+  return k === 'oni' ? (ok && starsAll(s) ? 'open' : 'hint') : ok ? 'open' : 'lock';
 }
+/** 挑めるようになるまで、1つ前の相手にあと何勝か */
+export const winsLeft = (s: SaveData, k: BattleKey) => { const i = BATTLES.findIndex(b => b.key === k); return i < 1 ? 0 : Math.max(0, (BATTLES[i]!.need ?? 1) - (s.battle.win[BATTLES[i - 1]!.key] ?? 0)); };
+/** 挑戦料。口座から、挑むたびに払う。はじめのお金（300万円）を超えた分からしか払えない。再起プログラムで戻したお金を使って、何度でも挑めないように */
+export const feeOf = (k: BattleKey) => battleOf(k).money?.fee ?? 0;
+export const canPay = (s: SaveData, k: BattleKey) => !feeOf(k) || s.account >= START_ACCOUNT + feeOf(k);
 export const battleOpen = (s: SaveData) => s.features.includes('free');
-/** 確認用の版だけで切り替える、勝負の決まりの案。ふつうの版ではいつも全部入り */
-export const TRY_RULE = signal({ cap: true, hold: true, chase: true });
 /** 今日の分の相場。1つの勝負の中では、地合いも型も日ごとに変わる */
 export function battleInit(): SessionInit | null {
-  const R = save.value.battle.cur; if (!R) return null; const B = battleOf(R.key), $ = B.money, U = TRY_RULE.value, day = R.me.length, code = `BT-${R.id}-${day + 1}`, pats = new Rng('bt|' + R.id).shuffle(PATTERN_POOL[B.d]);
-  return { cfg: { code, difficulty: B.d, patterns: Array.from({ length: B.stocks }, (_, i) => pats[(day * B.stocks + i) % pats.length]!), env: internalEnv(code), capital: $?.capital ?? START_ACCOUNT }, mode: 'battle', leverage: B.leverage, coach: false, ...(B.short ? {} : { cash: true }), battle: { foe: B.foe, day, days: B.days, key: R.key, short: B.short, ...($ ? { money: true, rule: { ...(U.cap ? { cap: $.cap } : {}), ...(U.hold ? { hold: $.hold } : {}) }, chase: $.chase && U.chase, lead: sumPoints(R.me) - sumPoints(R.foe) } : {}) } };
+  const R = save.value.battle.cur; if (!R) return null; const B = battleOf(R.key), $ = B.money, day = R.me.length, purse = (p: DayPoints[]) => Math.max(100_000, $!.capital + ($!.carry ? sumPoints(p) : 0)), code = `BT-${R.id}-${day + 1}`, pats = new Rng('bt|' + R.id).shuffle(PATTERN_POOL[B.d]);
+  return { cfg: { code, difficulty: B.d, patterns: Array.from({ length: B.stocks }, (_, i) => pats[(day * B.stocks + i) % pats.length]!), env: internalEnv(code), capital: $ ? purse(R.me) : START_ACCOUNT }, mode: 'battle', leverage: B.leverage, coach: false, ...(B.short ? {} : { cash: true }), battle: { foe: B.foe, day, days: B.days, key: R.key, short: B.short, ...($ ? { money: true, rule: { cap: $.cap }, chase: !!$.chase, lead: sumPoints(R.me) - sumPoints(R.foe), ...($.carry ? { carry: true, foeCapital: purse(R.foe) } : {}) } : {}) } };
 }
 const drop = (s: SaveData) => { const R = s.battle.cur; if (!R) return; s.battle = { ...s.battle, cur: null, lose: { ...s.battle.lose, [R.key]: (s.battle.lose[R.key] ?? 0) + 1 } }; };
-export const startBattle = (key: BattleKey) => update(s => { drop(s); if (s.active?.init.battle) s.active = null; s.battle = { ...s.battle, seen: true, cur: { key, id: makeCode(new Rng(`${Date.now()}|${performance.now()}|${salt++}`)), me: [], foe: [], v: RULES } }; }, true);
+/** 新しい勝負を始める。挑戦料が払えなければ、何もせずに false */
+export function startBattle(key: BattleKey): boolean { if (!canPay(save.value, key)) return false; const fee = feeOf(key); update(s => { drop(s); if (fee) { s.account -= fee; const t = today(); s.assets = [...s.assets.filter(z => z.d !== t), { d: t, v: s.account }].slice(-400); } if (s.active?.init.battle) s.active = null; s.battle = { ...s.battle, seen: true, cur: { key, id: makeCode(new Rng(`${Date.now()}|${performance.now()}|${salt++}`)), me: [], foe: [], v: RULES } }; }, true); return true; }
 /** 途中でやめたら、その勝負は負け */
 export const quitBattle = () => update(s => { drop(s); if (s.active?.init.battle) s.active = null; }, true);
 export interface BattleOut { key: BattleKey; day: number; days: number; me: DayPoints[]; foe: DayPoints[]; end: 'win' | 'lose' | null; first: boolean; /** 戴冠の場面を見せるか */ crown?: boolean }
@@ -128,8 +136,8 @@ function settleBattle(s: SaveData, x: Session, reward: Reward): BattleOut | null
   const B = battleOf(R.key), me = [...R.me, battlePoints(x.result(), !!B.money)], foe = [...R.foe, battlePoints(rv.score, !!B.money)], end = me.length >= B.days ? matchOf(me, foe) : null, first = end === 'win' && !s.battle.win[B.key];
   if (!end) { s.battle = { ...s.battle, cur: { ...R, me, foe } }; return { key: B.key, day: b.day, days: B.days, me, foe, end, first }; }
   s.battle = { ...s.battle, cur: null, [end]: { ...s.battle[end], [B.key]: (s.battle[end][B.key] ?? 0) + 1 } };
-  const crown = end === 'win' && B.key === 'daniele' && !s.battle.crown; if (crown) s.battle = { ...s.battle, crown: { d: today(), me: sumPoints(me), foe: sumPoints(foe) } };
-  if (end === 'win') { const n = first ? B.bones : Math.round(B.bones / 5), e = Math.round(n * 0.6); reward.parts.push({ name: `${B.name}に勝利${first ? '（はじめて）' : ''}`, xp: e, bones: n }); reward.xp += e; reward.bones += n; bump(s, 'battleWins'); peak(s, 'battleRank', BATTLES.indexOf(B) + 1); if (first && B.item) grantItem(s, B.item); if (first && B.key === 'frank') notify({ t: 'info', text: '影の正体は、フランク先生「鬼」。バトルに本気モードがあらわれた' }); }
+  const crown = end === 'win' && B.key === 'daniele' && !s.battle.crown; if (crown) s.battle = { ...s.battle, crown: { d: today(), me: sumPoints(me), foe: sumPoints(foe), days: B.days } };
+  if (end === 'win') { const n = first ? B.bones : Math.round(B.bones / 5), e = Math.round(n * 0.6); reward.parts.push({ name: `${B.name}に勝利${first ? '（はじめて）' : ''}`, xp: e, bones: n }); reward.xp += e; reward.bones += n; bump(s, 'battleWins'); peak(s, 'battleRank', BATTLES.indexOf(B) + 1); if (first && B.item) grantItem(s, B.item); if (first) for (const g of B.gifts ?? []) grantItem(s, g); }
   return { key: B.key, day: b.day, days: B.days, me, foe, end, first, ...(crown ? { crown } : {}) };
 }
 /** 取引を始めるときの記録。下見してからのやり直しを、本番として数えないため */
@@ -165,6 +173,7 @@ const settled = new WeakMap<Session, Outcome>();
 export function finishSession(x: Session): Outcome {
   const was = settled.get(x); if (was) return was;
   const sc = x.result(), I = x.init, rv = x.rivalScores(), reward = sessionReward(sc, I.cfg.difficulty, !!I.assisted), out: Outcome = { reward, goals: null, firstClear: false, proverb: null, stamps: [], xpFrom: save.value.xp, rescued: false, rivals: rv }, main = x.sim.stocks[x.broker.trades[0]?.stock ?? 0]!, multi = x.sim.stocks.length > 1;
+  const oni = battleState(save.value, 'oni');
   update(s => {
     s.active = null; const T = x.broker.trades;
     if (I.stageId) {
@@ -193,7 +202,7 @@ export function finishSession(x: Session): Outcome {
       // 3銘柄の日は、売買した銘柄だけに、その銘柄の損益と判断点を付ける
       const R = sc.reviews.filter(r => r.trade.stock === k.idx), on = !I.assisted && (!multi || R.length > 0), j = multi ? R.reduce((a, r) => a + r.process, 0) / Math.max(1, R.length) : sc.judgement;
       s.patterns = { ...s.patterns, [id]: { ...p, n: p.n + (on ? 1 : 0), tb: p.tb + (tb ? 1 : 0), bt: p.bt + (tb ? 0 : 1), sumJ: p.sumJ + (on ? j : 0), pnl: p.pnl + (on ? R.reduce((a, r) => a + r.trade.pnl, 0) : 0) } }; }
-    if (stat(s, 'beatKuro') >= 10) grantItem(s, 'hand_loupe'); checkAch(s); s.last = { s: x.save(), out: { ...out, rivals: [] }, t: toasts.value };
+    if (stat(s, 'beatKuro') >= 10) grantItem(s, 'hand_loupe'); checkAch(s); if (oni === 'hint' && battleState(s, 'oni') === 'open') notify({ t: 'info', text: '笑わない影が、顔を上げた。バトルに、フランク先生「鬼」があらわれた' }); s.last = { s: x.save(), out: { ...out, rivals: [] }, t: toasts.value };
   }, true);
   settled.set(x, out); return out;
 }

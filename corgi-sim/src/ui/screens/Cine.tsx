@@ -5,7 +5,7 @@ import { save } from '../../game/store';
 import { Btn, Guilloche, Icon } from '../components/ui';
 import { buzz, scene, sfx, type Sfx } from '../lib/audio';
 import { confetti, sparks } from '../lib/fx';
-import { signed } from '../lib/fmt';
+import { man, signed } from '../lib/fmt';
 import type { CineKey } from '../nav';
 
 /** 王冠。ホームや記録の小さな印とは別に、戴冠の場面で大きく見せる */
@@ -24,13 +24,13 @@ const BEATS: Record<CineKey, Beat[]> = {
 };
 const P = (n: string) => `./art/${n}.webp`;
 /** 名札。称号・名前・勝負の中身 */
-const Plate = ({ k, tag }: { k: 'frank' | 'oni' | 'daniele'; tag?: string }) => { const B = battleOf(k); return <div class="plate"><span class="t">{B.title}</span><h1>{k === 'oni' ? <>フランク先生<b>「鬼」</b></> : B.name}</h1><span class="d num">{B.days}日勝負<i />{B.stocks}銘柄<i />持ち金500万円{B.leverage > 1 && <><i />信用2倍</>}</span>{tag && <p>{tag}</p>}</div>; };
+const Plate = ({ k, tag }: { k: 'frank' | 'oni' | 'daniele'; tag?: string }) => { const B = battleOf(k); return <div class="plate"><span class="t">{B.title}</span><h1>{k === 'oni' ? <>フランク先生<b>「鬼」</b></> : B.name}</h1><span class="d num">{B.days}日勝負<i />{B.stocks}銘柄<i />持ち金{man(B.money!.capital)}{B.leverage > 1 && <><i />信用2倍</>}</span>{tag && <p>{tag}</p>}</div>; };
 
 /**
  * 特別な場面。フランク先生・鬼・ダニエレとの最初の対戦の幕開けと、ダニエレに勝ったあとの戴冠。
  * 光の点滅は1秒に3回を超えないようにしている。「演出」を切っているときは、動きも光もなく、絵だけが切り替わる。
  */
-export function Cine({ k, then }: { k: CineKey; then: () => void }) {
+export function Cine({ k, then, cta }: { k: CineKey; then: () => void; cta?: string }) {
   const B = BEATS[k], [i, setI] = useState(0), b = B[i]!, last = i >= B.length - 1, next = () => { if (!last) setI(i + 1); };
   useEffect(() => { b.s?.forEach(sfx); if (i === 0) scene(null); const mu = b.bgm && setTimeout(() => scene(b.bgm!), b.after ?? 0); if (b.shake) buzz([40, 30, 90]); if (b.party) { confetti(k === 'crown' ? 160 : 70); sparks(innerWidth / 2, innerHeight * 0.4, 26); } const t = b.ms ? setTimeout(next, b.ms) : 0; return () => { clearTimeout(t); if (mu) clearTimeout(mu); }; }, [i]);
   const C = save.value.battle.crown, at = (n: number) => i >= n, only = (n: number) => i === n;
@@ -41,9 +41,9 @@ export function Cine({ k, then }: { k: CineKey; then: () => void }) {
     {k === 'daniele' && <><img class="bg" src={P('rooms/room_sky')} alt="" /><div class="cveil" />{only(0) && <p class="say0" aria-live="polite">頂に、椅子がひとつ。</p>}{only(1) && <p class="say0" aria-live="polite">座りつづけた者は、<br />ただひとり。</p>}{only(2) && <><img class="shadow big" src={P('chars/daniele_stand34')} alt="" /><div class="bolt" /></>}{at(4) && <><div class="pillars">{Array.from({ length: 5 }, (_, n) => <i key={n} style={{ animationDelay: `${n * 0.12}s` }} />)}</div><img class="hero-in" src={P('chars/daniele_stand34')} alt="ダニエレ" /><div class="bolt" /><Plate k="daniele" tag="「ひざまずく準備は、できたか」" /></>}</>}
     {k === 'crown' && <><img class="bg" src={P('rooms/room_sky')} alt="" /><div class="cveil" />{only(0) && <p class="say0" aria-live="polite">その日、頂の椅子が、<br />はじめて空いた。</p>}{at(1) && !at(4) && <><div class="shaft" /><div class={`paw0 ${at(3) ? 'lit' : ''}`}><Icon n="paw" /></div></>}{at(2) && !at(4) && <div class={`fall ${at(3) ? 'on' : ''}`}><Crown size={170} /></div>}
       {only(3) && <><div class="rays" /><div class="crowned"><span>このゲームで、ただ一つの称号</span><h1>{KING.title}</h1></div><div class="crowd" aria-hidden="true">{['chars/mirai_stand34', 'chars/daisuke_stand34', 'frank/stand34', 'chars/kuro_stand34', 'chars/daniele_stand34'].map((n, x) => <img key={n} src={P(n)} alt="" style={{ animationDelay: `${x * 0.13}s` }} />)}</div></>}
-      {at(4) && <div class="diploma"><div class="cert"><Guilloche size={330} lobes={18} rings={12} style={{ left: '50%', top: 0, transform: 'translateX(-50%)' }} /><Crown size={104} /><h2 class="certt">戴冠の証</h2><p class="who0">この者を</p><h1>{KING.title}</h1><p class="who0">と認める</p>{C && <><div class="tot num"><span>君<b>{signed(C.me)}円</b></span><span>ダニエレ<b>{signed(C.foe)}円</b></span></div><p class="xs t2 num">{C.d.replace(/-/g, '.')}　5日間・5銘柄</p></>}<p class="sm q">「{KING.note}」<br /><span class="xs t2">ダニエレ・フランク</span></p></div><Btn wide icon="crown" cls="mt" onClick={e => { e.stopPropagation(); then(); }}>王冠を受けとる</Btn></div>}</>}
+      {at(4) && <div class="diploma"><div class="cert"><Guilloche size={330} lobes={18} rings={12} style={{ left: '50%', top: 0, transform: 'translateX(-50%)' }} /><Crown size={104} /><h2 class="certt">戴冠の証</h2><p class="who0">この者を</p><h1>{KING.title}</h1><p class="who0">と認める</p>{C && <><div class="tot num"><span>君<b>{signed(C.me)}円</b></span><span>ダニエレ<b>{signed(C.foe)}円</b></span></div><p class="xs t2 num">{C.d.replace(/-/g, '.')}　{C.days ?? 5}日間・5銘柄</p></>}<p class="sm q">「{KING.note}」<br /><span class="xs t2">ダニエレ・フランク</span></p></div><Btn wide icon="crown" cls="mt" onClick={e => { e.stopPropagation(); then(); }}>王冠を受けとる</Btn></div>}</>}
     <div class="st-top"><span /><Btn small kind="quiet" onClick={e => { e.stopPropagation(); then(); }}>{last ? '閉じる' : 'とばす'}<Icon n="fast" /></Btn></div>
-    {last && k !== 'crown' && <div class="cine-go"><Btn wide icon="next" onClick={e => { e.stopPropagation(); then(); }}>{k === 'daniele' ? '席につく' : k === 'oni' ? '向かい合う' : '返事をする'}</Btn></div>}
+    {last && k !== 'crown' && <div class="cine-go"><Btn wide icon="next" onClick={e => { e.stopPropagation(); then(); }}>{cta ?? (k === 'daniele' ? '席につく' : k === 'oni' ? '向かい合う' : '返事をする')}</Btn></div>}
   </div>;
 }
 /** 記録の画面に飾る、最高の称号 */

@@ -12,8 +12,13 @@ export type Experience = 'new' | 'some' | 'pro';
 /** 進行中のバトル。me と foe は、終わった日の点数 */
 /** v は勝負の決まりの版。2 から、フランク先生より上は損益だけの勝負 */
 export interface BattleRun { key: BattleKey; id: string; me: DayPoints[]; foe: DayPoints[]; v?: number }
-export const RULES = 2;
-export interface BattleBook { cur: BattleRun | null; win: Partial<Record<BattleKey, number>>; lose: Partial<Record<BattleKey, number>>; seen: boolean; /** ダニエレをはじめて越えた日と、合計のもうけ（円） */ crown?: { d: string; me: number; foe: number } }
+/** 3 から、フランク先生は5日、鬼は5日・ダニエレは7日で持ち越しあり、持ち時間なし */
+export const RULES = 3;
+export interface BattleBook { cur: BattleRun | null; win: Partial<Record<BattleKey, number>>; lose: Partial<Record<BattleKey, number>>; seen: boolean;
+  /** 解放の条件が今より易しかったころに、もう挑めるようになっていた相手。あとから閉じない */ open: BattleKey[];
+  /** ダニエレの登場の場面を見たか */ met?: boolean; /** ダニエレをはじめて越えた日と、合計のもうけ（円） */ crown?: { d: string; me: number; foe: number; days?: number } }
+/** 1.4.0 までの条件（1つ前の相手に1勝）で、もう挑めた相手 */
+export const openedBefore = (w: BattleBook['win']): BattleKey[] => BATTLES.filter((b, i) => i > 0 && !!w[BATTLES[i - 1]!.key]).map(b => b.key);
 /** bgm は音量（0〜100、0で鳴らさない） */
 export interface Settings { sound: boolean; bgm: number; haptics: boolean; colors: 'jp' | 'us'; pauseOnOrder: boolean; oneTap: boolean; coach: boolean; speed: number; motion: boolean; rivals: boolean; /** はじめるときに全画面にする */ full: boolean }
 export interface PatternStat { n: number; tb: number; bt: number; sumJ: number; pnl: number; drills: number; hits: number }
@@ -59,7 +64,7 @@ export const freshSave = (): SaveData => ({
   xp: 0, bones: 120, bond: 0, account: START_ACCOUNT, restarts: 0, stats: {},
   owned: ['hat_top', 'neck_tie', 'hand_pointer', 'room_study'], equip: { hat: 'hat_top', neck: 'neck_tie', hand: 'hand_pointer', room: 'room_study' },
   stages: {}, features: [], patterns: {}, achievements: {}, missions: { date: '', ids: [], prog: {}, claimed: [], bonus: false }, daily: { date: '', best: 0, days: [] },
-  login: { last: '', streak: 0 }, pet: { date: '', n: 0 }, terms: [], proverbs: [], stories: [], seenItems: [], records: [], assets: [], active: null, env: null, tries: {}, last: null, battle: { cur: null, win: {}, lose: {}, seen: false }, asked: false, guided: false,
+  login: { last: '', streak: 0 }, pet: { date: '', n: 0 }, terms: [], proverbs: [], stories: [], seenItems: [], records: [], assets: [], active: null, env: null, tries: {}, last: null, battle: { cur: null, win: {}, lose: {}, seen: false, open: [] }, asked: false, guided: false,
 });
 
 const KEY = 'corgi-sim/save', BAK = 'corgi-sim/save-prev';
@@ -73,6 +78,9 @@ export function migrate(x: unknown): SaveData | null {
   const R = s.battle.cur; if (R && (!isObj(R) || typeof R.id !== 'string' || !BATTLES.some(b => b.key === R.key) || !Array.isArray(R.me) || !Array.isArray(R.foe) || R.me.length !== R.foe.length)) s.battle = { ...s.battle, cur: null };
   // 決まりが変わった相手との途中の勝負は、負けにせずに取り消す
   const C = s.battle.cur; if (C && C.v !== RULES && BATTLES.findIndex(b => b.key === C.key) >= 2) { s.battle = { ...s.battle, cur: null }; if (s.active?.init?.battle) s.active = null; }
+  if (!isObj(x.battle) || !Array.isArray(x.battle.open)) s.battle = { ...s.battle, open: openedBefore(s.battle.win) };
+  // 前の版で「鬼」に勝っている人にも、あとから足した品を渡す
+  if (s.battle.win.oni) s.owned = [...new Set([...s.owned, ...(BATTLES.find(b => b.key === 'oni')!.gifts ?? [])])];
   if (![0.5, 1, 2, 4, 8].includes(s.settings.speed)) s.settings = { ...s.settings, speed: s.settings.speed < 0.5 ? 0.5 : 1 }; delete (s.settings as unknown as Record<string, unknown>)['music']; return s;
 }
 let mem: string | null = null; // localStorage が使えない環境用

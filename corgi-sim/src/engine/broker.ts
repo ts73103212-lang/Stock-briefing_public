@@ -4,9 +4,9 @@ import { CONT, LOT, roundTick, volumeShape } from './tse';
 import type { Features } from './types';
 
 export type Side = 1 | -1;
-export type ExitWhy = 'manual' | 'stop' | 'target' | 'close' | 'time';
-/** 損益だけの勝負の決まり。cap=1つの銘柄に使える割合の上限、hold=1つの建玉を持てる長さ（分。昼休みは数えない） */
-export interface HouseRule { cap?: number; hold?: number }
+export type ExitWhy = 'manual' | 'stop' | 'target' | 'close';
+/** 損益だけの勝負の決まり。cap=1つの銘柄に使える上限（信用の枠ではなく、持ち金に対する割合） */
+export interface HouseRule { cap?: number }
 export type ReasonTag = 'breakout' | 'pullback' | 'rebound' | 'fade' | 'news' | 'none';
 export const TAG_NAME: Record<ReasonTag, string> = { breakout: 'ブレイク', pullback: '押し目・戻り', rebound: '反発ねらい', fade: '逆張り', news: '材料', none: 'なんとなく' };
 
@@ -56,9 +56,7 @@ export class Broker {
   /** その銘柄に使えるお金 */
   powerOf(i: number) { return Math.max(0, this.power - this.lockedOf(i)); }
   /** 上限のある勝負で、その銘柄にあといくら使えるか */
-  capLeft(i: number) { const cap = this.rule.cap; if (!cap) return Infinity; let used = 0; const p = this.pos.get(i); if (p) used += p.qty * p.avg; for (const o of this.pending) if (o.stock === i && !this.reduces(o)) used += o.qty * (o.price ?? this.st(i).last); return Math.max(0, (this.equity - Math.max(0, this.unrealized())) * this.leverage * cap - used); }
-  /** 持ち時間のある勝負で、その建玉をあと何分持てるか */
-  timeLeft(i: number) { const p = this.pos.get(i); return p && this.rule.hold ? Math.max(0, this.rule.hold - (this.m - p.trade.entries[0]!.m)) : null; }
+  capLeft(i: number) { const cap = this.rule.cap; if (!cap) return Infinity; let used = 0; const p = this.pos.get(i); if (p) used += p.qty * p.avg; for (const o of this.pending) if (o.stock === i && !this.reduces(o)) used += o.qty * (o.price ?? this.st(i).last); return Math.max(0, (this.equity - Math.max(0, this.unrealized())) * cap - used); }
   maxQty(i: number, side: Side, price?: number): number { const p = price ?? (side > 0 ? this.st(i).ask : this.st(i).bid); return Math.floor(Math.min(side > 0 ? this.powerOf(i) : this.power, this.capLeft(i)) / (p * 1.002) / LOT) * LOT; }
   private reduces(o: { stock: number; side: Side }) { const p = this.pos.get(o.stock); return !!p && p.side !== o.side; }
 
@@ -142,7 +140,6 @@ export class Broker {
       if (px > t.best) { t.best = px; t.bestM = this.m; } if (px < t.worst) { t.worst = px; t.worstM = this.m; }
       if (p.stop !== null && (p.side > 0 ? s.last <= p.stop : s.last >= p.stop)) { if (!(p.side > 0 ? s.lockedDown : s.lockedUp)) this.close(p.stock, undefined, 'stop'); }
       else if (p.target !== null && (p.side > 0 ? s.bid >= p.target : s.ask <= p.target)) this.close(p.stock, undefined, 'target');
-      else if (this.timeLeft(p.stock) === 0 && !(p.side > 0 ? s.lockedDown : s.lockedUp)) this.close(p.stock, undefined, 'time');
     }
   }
   drain(): BrokerEvent[] { const e = this.events; this.events = []; return e; }

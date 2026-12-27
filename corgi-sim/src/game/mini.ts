@@ -5,7 +5,7 @@ import { PROVERBS } from '../content/proverbs';
 import { STAGES } from '../content/stages';
 import { BOND_STORIES } from '../content/stories';
 import { PATTERN_IDS, type FeatureId, type StatKey } from '../content/types';
-import { freshSave, type Experience, type SaveData } from './save';
+import { freshSave, openedBefore, type Experience, type SaveData } from './save';
 
 /**
  * 短い控え（続きのコード）。記録の要点だけを128文字までに詰める。
@@ -44,6 +44,8 @@ function layout(s: SaveData, p: Port) {
   p.n(() => s.login.streak, v => { s.login = { last: v ? dayOf(s.updated) : '', streak: v }; }, 256);
   p.n(() => Number(s.daily.date === dayOf(s.updated) || s.daily.started === dayOf(s.updated)), v => { if (v) s.daily = { ...s.daily, date: dayOf(s.updated) }; }, 2);
   p.n(() => Number(s.battle.seen), v => { s.battle = { ...s.battle, seen: !!v }; }, 2); p.n(() => Number(s.asked), v => { s.asked = !!v; }, 2); p.n(() => Number(s.guided), v => { s.guided = !!v; }, 2);
+  // 1.5.0 から。古いコードでは印が 0 なので、そのころの条件で、挑めた相手を開いておく
+  p.n(() => 1, v => { s.battle = { ...s.battle, open: v ? [] : openedBefore(s.battle.win) }; }, 2); p.bits(6, i => s.battle.open.includes(BATTLES[i]!.key), i => { s.battle = { ...s.battle, open: [...new Set([...s.battle.open, BATTLES[i]!.key])] }; }); p.n(() => Number(!!s.battle.met), v => { if (v) s.battle = { ...s.battle, met: true }; }, 2);
 }
 const dayOf = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** 同じ人の記録かを見分ける、短い番号。作った時刻から決まり、短い控えから戻しても変わらない */
