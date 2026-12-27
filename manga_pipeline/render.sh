@@ -305,6 +305,10 @@ for ((i = 0; i < count; i++)); do
   if "$PY" - "$newest" "$OUT/$out_name" "$aspect" <<'PY'
 import sys
 from PIL import Image
+if sys.argv[3] == "raw":   # 動画の部品は切り抜かず、描かれた大きさのまま残す
+    with Image.open(sys.argv[1]) as im:
+        im.convert("RGB").save(sys.argv[2], "PNG")
+    sys.exit(0)
 W, H = {"square": (1024, 1024), "wide": (1920, 1080), "sheet": (1536, 1024)}[sys.argv[3]]
 with Image.open(sys.argv[1]) as im:
     im = im.convert("RGB")

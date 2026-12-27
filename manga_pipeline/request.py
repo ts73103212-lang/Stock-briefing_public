@@ -17,10 +17,12 @@ REF_FILES: dict[str, str] = {
 }
 COMMON_FILE = "docs/manga/prompt-common.md"
 # track: どの用途の絵か（置き場所を分ける）。aspect: 絵の縦横比と共通文（設計書 2026-11-29 §7.2）
-TRACKS = {"morning", "note", "sheet", "fig"}
-ASPECTS = {"square", "wide", "sheet", "fig"}
+# track "video" / aspect "raw": 動画の部品（演技用の立ち絵・人物なしの背景）。描かれた大きさのまま残す（2026-12-28 試作）
+TRACKS = {"morning", "note", "sheet", "fig", "video"}
+ASPECTS = {"square", "wide", "sheet", "fig", "raw"}
 COMMON_FILES = {"square": COMMON_FILE, "wide": "docs/manga/prompt-common-wide.md",
-                "sheet": "docs/manga/prompt-sheet.md", "fig": "docs/figs/codex-figure-style.md"}
+                "sheet": "docs/manga/prompt-sheet.md", "fig": "docs/figs/codex-figure-style.md",
+                "raw": "docs/video/prompt-common-video.md"}
 MAX_PROMPT = 1500
 RUN_IDS = {"r1", "r2", "r3", "r4"}  # 初回＋描き直し最大3回（2026-12-02 に 2回から増やす）
 # 記事の図（track "fig"）: Codex が作図コードを書いて PNG にする（docs/figs/README.md）。
@@ -57,7 +59,7 @@ def load_request(text: str) -> dict:
     if not isinstance(req.get("date"), str) or not _DATE.fullmatch(req["date"]):
         raise ValueError("date must be YYYY-MM-DD")
     track = req.setdefault("track", "morning")
-    run_ids = FIG_RUN_IDS if track == "fig" else RUN_IDS
+    run_ids = FIG_RUN_IDS if track in ("fig", "video") else RUN_IDS
     if req.get("run_id") not in run_ids:
         raise ValueError(f"run_id must be one of {sorted(run_ids)}")
     aspect = req.setdefault("aspect", "square")
@@ -68,6 +70,8 @@ def load_request(text: str) -> dict:
     for pair in ("sheet", "fig"):
         if (track == pair) != (aspect == pair):
             raise ValueError(f"aspect '{pair}' is used with track '{pair}' only (and vice versa)")
+    if (track == "video") != (aspect == "raw"):
+        raise ValueError("aspect 'raw' is used with track 'video' only (and vice versa)")
     slot = req.get("slot")
     if track == "fig":
         if not isinstance(slot, str) or not _SLOT.fullmatch(slot):
@@ -77,9 +81,9 @@ def load_request(text: str) -> dict:
             raise ValueError("fig requests need pubkey: a PEM public key (outputs are encrypted with it)")
     elif "pubkey" in req:
         raise ValueError("pubkey is used with track 'fig' only")
-    if track == "note":
+    if track in ("note", "video"):
         if not isinstance(slot, str) or not _SLOT.fullmatch(slot):
-            raise ValueError("note requests need slot: 1..12 of [a-z0-9] (e.g. a1, long, paid)")
+            raise ValueError(f"{track} requests need slot: 1..12 of [a-z0-9] (e.g. a1, long, paid)")
     elif slot is not None and track != "fig":
         raise ValueError("slot is used with track 'note' or 'fig' only")
     model, effort = req.get("model"), req.get("reasoning_effort")
@@ -114,7 +118,7 @@ def load_request(text: str) -> dict:
                 raise ValueError(f"panel {n}: kind must be one of {sorted(FIG_KINDS)}")
             continue
         refs = p.get("refs")
-        if (not isinstance(refs, list) or (not refs and track != "sheet")
+        if (not isinstance(refs, list) or (not refs and track not in ("sheet", "video"))
                 or any(r not in REF_FILES for r in refs)):
             raise ValueError(f"panel {n}: refs must be a non-empty subset of {sorted(REF_FILES)}")
     return req
@@ -125,7 +129,7 @@ def out_subdir(req: dict) -> str:
     track = req.get("track", "morning")
     if track == "morning":
         return f"manga/{req['date']}"
-    if track in ("note", "fig"):
+    if track in ("note", "fig", "video"):
         return f"manga/{track}/{req['date']}/{req['slot']}"
     return f"manga/{track}/{req['date']}"
 

@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-SUBTRACKS = ("note", "sheet", "fig")
+SUBTRACKS = ("note", "sheet", "fig", "video")
 
 
 def _prune_dir(d: Path, keep: int) -> list[Path]:
