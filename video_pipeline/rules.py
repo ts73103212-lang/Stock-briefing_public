@@ -72,15 +72,24 @@ def walk(o,path=''):
 
     elif isinstance(o,(int,float)) and not isinstance(o,bool): yield str(abs(o))
     elif isinstance(o,str): yield o
+def texts(spec):
+    """画面に出る文を (場所, 文) で返す"""
+    return [('せりふ',plain(l[3])) for l in lines(spec)]+[('図 '+z['fig'].get('type',''),s) for z in spec['scenes'] if z.get('fig') and not z['fig'].get('ok') for s in walk(z['fig'])]+[('題',str((spec.get(k) or {}).get(q,''))) for k,q in(('thumb','text'),('thumb','sub'),('post','title'),('post','lead'))]+[('要点',p) for p in (spec.get('post') or {}).get('points',[])]
 def check_numbers(spec,article):
     """せりふと図の数字のうち、記事に見当たらないものを返す（1〜9 の1けたは数えない）"""
     A=set(numbers(article)); A|={str(float(a)).removesuffix('.0') for a in A}; miss=[]
-    src=[('せりふ',plain(l[3])) for l in lines(spec)]+[('図 '+z['fig'].get('type',''),s) for z in spec['scenes'] if z.get('fig') and not z['fig'].get('ok') for s in walk(z['fig'])]+[('題',str((spec.get(k) or {}).get(q,''))) for k,q in(('thumb','text'),('thumb','sub'),('post','title'),('post','lead'))]+[('要点',p) for p in (spec.get('post') or {}).get('points',[])]
-    for w,s in src:
+    for w,s in texts(spec):
         for n in numbers(s):
             k=str(float(n)).removesuffix('.0')
             if k not in A and n not in A and not(len(k)==1): miss.append((w,n))
     return sorted(set(miss))
+PAYLINE='ここから有料'
+def check_paid(spec,article):
+    """長文記事で、境目より後ろ（読者が買う部分）にしか出てこない言葉と数字を返す。境目がなければ空"""
+    free,line,paid=article.partition(PAYLINE)
+    if not line: return []
+    words=lambda s:set(re.findall(r'[ァ-ヶー]{3,}|[A-Za-z][A-Za-z0-9-]+|[一-龥々]{2,}|\d[\d,]*(?:\.\d+)?',plain(s).translate(Zen)))
+    return sorted({k for _,s in texts(spec) for k in words(s) if k in paid and k not in free and not re.fullmatch(r'\d',k)})
 # ---- 前の動画との似かた ----
 def shape(spec): return dict(open=spec.get('open'),end=(spec['scenes'][-1].get('kind') or 'cards'),figs=[z['fig']['type'] for z in spec['scenes'] if z.get('fig')],bg=[z.get('bg') or spec.get('bg') for z in spec['scenes']],first=(lines(spec) or [(0,'')])[0][1],size=spec.get('size'))
 def similar(spec,past):

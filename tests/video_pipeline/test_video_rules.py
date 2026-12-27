@@ -138,3 +138,18 @@ def test_question_from_anyone_counts():
     s = spec()
     s["scenes"][-1]["say"] = [{"M.wonder": "あなたは、どちらを見る？"}, {"F.smile": "続きは、noteの記事で！"}]
     assert not [w for w in rules.lint(s)[1] if "問いかけ" in w]
+
+
+def _paid_spec(line):
+    return {"scenes": [{"say": [{"K.explain": line}]}]}
+
+
+def test_words_only_behind_the_paid_line_are_listed():
+    art = "無料の話。会社の利益は32%減りました。\n― ここから有料（noteの指定）―\n足りないのはアルファ樹脂で、作り手は甲乙化学です。42%不足します。"
+    got = rules.check_paid(_paid_spec("足りないのはアルファ樹脂。甲乙化学が作り、{42%}不足"), art)
+    assert {"アルファ", "甲乙化学", "42"} <= set(got)
+    assert rules.check_paid(_paid_spec("会社の利益は{32%}減りました"), art) == []
+
+
+def test_no_paid_line_means_nothing_to_list():
+    assert rules.check_paid(_paid_spec("アルファ樹脂が不足"), "アルファ樹脂が不足。") == []

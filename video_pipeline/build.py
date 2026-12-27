@@ -71,6 +71,8 @@ def main():
     E,W=rules.lint(S); art=a.article or S.get('article')
     if art and os.path.exists(art):
         for w,n in rules.check_numbers(S,open(art,encoding='utf-8').read()): W.append(f'記事に見当たらない数字: {n}（{w}）')
+        pay=rules.check_paid(S,open(art,encoding='utf-8').read())
+        if pay: W.append('境目より後ろ（読者が買う部分）にしか出てこない: '+'・'.join(pay)+' → 答えや数字は見せず、問いとして残す')
     else: W.append('記事の本文がないので、数字の照合をしていない')
     if a.past and os.path.exists(a.past): W+=rules.similar(S,[v.get('shape',v) for v in json.load(open(a.past)) if v.get('shape') or 'figs' in v])
     sz=S['size']; img=lambda n:next((f'{n}.{x}' for x in('webp','png','jpg') if os.path.exists(f'img/{n}.{x}')),None); I=set()

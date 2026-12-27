@@ -29,7 +29,7 @@ cd /tmp/video-work && v/bin/python make.py show.yaml --article 本文.txt --past
 5. 本番の書き出し（縦長50秒で約2分、横長100秒で約5分）。検査に落ちると止まる
 6. `deliver.py` … 納品ページのフォルダを作る（公開は Claude の `publish_files`）
 
-毎日の手順の案は `docs/video/daily-video-prompt.md`（まだ組み込んでいない）。
+毎日の手順は `docs/video/daily-video-prompt.md`（2026-12-28〜2027-01-03 の試し運転）。
 
 ## 中身
 
