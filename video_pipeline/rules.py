@@ -8,7 +8,7 @@ MARK='⓪①②③④⑤⑥⑦⑧⑨'
 NG=[('有料',r'有料'),('すすめ',r'(お|オ)(すす|スス|勧)め|推奨|イチ(オ|推)シ'),('買い時',r'買い時|買いどき|買い場|売り時|売りどき|仕込み時|仕込みどき|狙い目|今が(買|売)'),('指示',r'(買う|売る)べき|(買い|売り|仕込み)ましょう|(買って|売って|仕込んで)(ください|おこう|おきたい|みよう|ね)|(買|売)っとけ|(買|売)おう'),('断定',r'(必ず|絶対に?|確実に|間違いなく)(上が|下が|儲|もうか|勝)|元本保証|損しない|爆上げ|テンバガー|10倍株'),('目標株価',r'目標株価|目標値'),('宣伝',r'口座(を)?(開設|作)|キャンペーン|紹介コード|サロン|LINE登録'),('支持',r'投票し|(党|候補)(を|に)(応援|支持|一票)|入信')]
 # F・M・K は言えない予想（D が勘違いとして言うのは、すぐ正せば可）
 FORE=re.compile(r'(株価?|日経平均|相場|銘柄|ドル円|指数)[はがも][^。？?]{0,14}(上が|下が|伸び|戻|跳ね|崩れ)(る|ります)(よ|ね|はず|だろう|でしょう|と思う|ぞ|っしょ|[。！!]|$)')
-DLIE=re.compile(r'っしょ|買い|売り|上がる|下がる|儲|もうか|勝て')
+DLIE=re.compile(r'買い|売り|上がる|上がり|下がる|儲|もうか|勝て|楽勝|確実|乗る|乗っ')
 FIX=re.compile(r'限らない|ところが|そうとも|落とし穴|待って|ちがう|違う|じゃない|でも|実は|本当|まだ|注意|逆|[？?]|半分|だけ|別|ない')
 plain=lambda s:re.sub(r'[{}\n|'+MARK+r']','',s)
 def parse_line(k,v):
@@ -44,13 +44,13 @@ def lint(spec,imgs=None):
         if w!='D' and FORE.search(p): E.append(f'{at}: 値動きの予想になっている')
         if w=='D' and DLIE.search(p):
             nx=[l for l in L[n+1:n+3] if l[1]!='D']
-            if not nx or not any(FIX.search(plain(l[3])) for l in nx): E.append(f'{at}: ダイスケの思い込みを、直後のせりふで正していない')
+            if not nx or not any(FIX.search(plain(l[3])) for l in nx): E.append(f'{at}: ダイスケの思い込みを、直後2つのせりふで正していない（ダイスケ以外が「でも・ところが・実は・違う・限らない・だけ・？」などで受ける）')
         if t.count('{')!=t.count('}'): E.append(f'{at}: 強調の {{ }} が合っていない')
     figs=[z['fig'].get('type') for z in Z if z.get('fig')]
     if not figs: W.append('図の場面が1つもない')
     if any(a==b for a,b in zip(figs,figs[1:])): W.append('同じ種類の図が続いている')
     if len({l[1] for l in L})<3: W.append('登場人物が2人以下')
-    if not any(re.search(r'[？?]$',plain(l[3])) and l[1]=='F' for l in L[-5:]): W.append('終わりの前に、見ている人への問いかけがない')
+    if not any(re.search(r'[？?]$',plain(l[3])) for l in L[-5:]): W.append('終わりの前（最後の5つのせりふ）に、「？」で終わる問いかけがない')
     for q in (spec.get('thumb') or {}).get('text'),(spec.get('post') or {}).get('title'):
         for nm,rx in NG:
             if q and re.search(rx,plain(q)): E.append(f'題・サムネイル「{plain(q)[:16]}」: 使えない言葉（{nm}）')

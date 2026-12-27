@@ -1,6 +1,6 @@
 // 台本ファイル（show.yaml → <key>_tl.json）から場面を自動で組み立てる。人物・図・字幕の置き場所、効果音、曲の切り替えはここで決める
 'use strict';
-const V=()=>H>W, LEFT='MD'; // M・D の絵は右向き（左に置く）、F・K は左向き（右に置く）
+const LEFT='MD'; // M・D の絵は右向き（左に置く）、F・K は左向き（右に置く）
 const dirOf=f=>(RIG[f]&&RIG[f].dir)||(LEFT.includes(f[0])?'r':'l'); // 絵が向いている側。右に置く人は左を、左に置く人は右を向かせる
 const actorAt=(face,t,x,y,h,right,o={})=>actor(face,t,x,y,h,{...o,flip:right===(dirOf(face)==='r')?1:0});
 const blurred={};function backdrop(z,t,o={}){const n=z.bg;if(n[0]==='#')return pattern(n,t);const k=o.blur?n+'~':n;if(o.blur&&!blurred[n]){const im=IMG[n],c=cv(im.width>>1,im.height>>1),g=c.getContext('2d');g.filter='blur(7px)';g.drawImage(im,-10,-10,c.width+20,c.height+20);blurred[n]=c}if(o.blur)IMG[k]=blurred[n];const h=(z.i*37%5)/5;bg(k,t,{t0:z.s,d:Math.max(4,z.e-z.s),x:z.at??(.3+h*.4),...(z.i%2?{z0:1.13,z1:1.04}:{}),dim:o.dim})}
@@ -52,7 +52,7 @@ const LOOK={
      if(q&&t<z.ct-.05)bubble(q.c.t,540,z.kind==='crew'?620:1120,q.u.who,(t-q.c.s+.06)/.22,{tx:0,ty:170,size:60})}
    else{if(z.kind==='crew'){[['M',330],['D',760],['F',1190],['K',1580]].forEach(([w,x],i)=>actorAt(z.crew[w],t,x,1130,w==='F'?700:650,x>W/2,{pop:a+.08*i}))}else{const right=!LEFT.includes(u.who);if(z.kind==='phone')phone(right?420:1500,540,1.12);else cards(right?600:1320,I.length>1?330:400,I.length>1?620:760,I.length>1?170:0);actorAt(u.face,t,right?1560:360,1140,960,right,popAt(z,t,u))}
      const hx=z.kind==='crew'?W/2:z.kind==='phone'?(LEFT.includes(u.who)?1010:960):(LEFT.includes(u.who)?1320:600);head(hx,z.kind==='cards'?800:150,84);link(hx,z.kind==='cards'?930:290,.9);if(q&&t<z.ct-.05){shade();telop(q.c.t,W/2,935,q.u.who,(t-q.c.s+.06)/.2,{size:66})}}
-   T('登場人物は架空のキャラクターです。投資をすすめる動画ではありません',W/2,V()?185:1052,{size:29,w:700,color:'#fff',stroke:'rgba(10,20,40,.85)',sw:9,a:seg(t,a+.2,.3)})}},
+   (V()?['登場人物は架空のキャラクターです。','投資をすすめる動画ではありません']:['登場人物は架空のキャラクターです。投資をすすめる動画ではありません']).forEach((s,i)=>T(s,W/2,V()?150+i*50:1050,{size:V()?38:32,w:700,color:'#fff',stroke:'rgba(10,20,40,.85)',sw:10,a:seg(t,a+.2,.3)}))}},
 };
 const popAt=(z,t,u)=>{const f=z.us.indexOf(u);return{pop:f<=0?(z.i?z.s:null):(z.us[f-1].who===u.who?null:u.s-.12),jump:u.j,en:u.who==='D'?1.6:1.15,...(z.fx.includes('shake')?{shake:z.s+.05}:{})}};
 const shade=()=>{const g=X.createLinearGradient(0,H-310,0,H);g.addColorStop(0,'rgba(10,18,38,0)');g.addColorStop(1,'rgba(10,18,38,.74)');X.fillStyle=g;X.fillRect(0,H-310,W,310)};

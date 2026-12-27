@@ -25,9 +25,12 @@ scenes:
 
 ## せりふ
 - `人物.表情: 文`。`{ }`＝強調、`|`＝字幕の切れ目（ふだんは自動で2行ずつに分かれる）、`=> 読み`＝その文だけ読みを変える、`wait: 秒`＝間
+- せりふは引用符なしで書いてよい（`- F.teach: 文`）。`{ }` の行の中に書くときだけ `"文"` と囲む
 - `①②…`＝その言葉を言うときに、図の次の部分が出る。`⓪`＝図の最初の部分を遅らせる
 - 1文は40字くらいまで。口に出して自然な言葉にする。「〜っしょ」はダイスケだけ、クロは「〜だよ／〜みて」、ミライは「〜ですか／〜ですね」
-- 出せない言葉: おすすめ・買い時・狙い目・必ず上がる・目標株価・有料・口座の宣伝など。ダイスケの思い込みは、すぐ次のせりふで正す（`rules.py` が止める）
+- 出せない言葉: おすすめ・買い時・狙い目・必ず上がる・目標株価・有料・口座の宣伝など。ダイスケが「上がる・買い・確実・勝てる」などと言ったら、直後2つのせりふのどちらかで、ほかの人が「でも・ところが・実は・違う・限らない・だけ・〜？」などで受ける（受けないと止まる）
+- 最後の5つのせりふのどれかを、見る人への問いかけ（「？」で終わる）にする
+- 長さの目安は1秒に約5.4字。縦長 200〜300字、横長 400〜900字。最初のひとことは12字まで（3秒以内）
 
 | 人物 | 表情（最初がふだん） |
 |---|---|
@@ -37,21 +40,21 @@ scenes:
 | K クロさん | cool 腕組み／warn 虫めがね／smile にやり／explain 手で示す／think 考える／surprise 驚く／check 書類を見る |
 
 ## 場面
-- `look`: solo（1人。`pop: 1` で大きな文字）／duo（2人）／fig（図＋話す人。`fig:` があれば自動）／title（題だけ。`title` `sub`）／end（最後。`kind`: cards 記事の絵／crew 4人／phone 記事をスクロール）
+- `look`: solo（1人。`pop: 1` で大きな文字。大きな文字は solo だけ）／duo（2人）／fig（図＋話す人。`fig:` があれば自動）／title（題だけ。`title` `sub`）／end（最後。`kind`: cards 記事の絵／crew 4人／phone 記事をスクロール）
 - `cut`（場面の変わり目）: none wipe flash slide　`cam`: in out punch shake still　`side: l`＝人物を左に
-- `fx`: rays 放射線／q はてな／coins 金貨／snow 雪／rain 雨／up down 矢印／speed 集中線／sweat 汗／shake ゆれ
+- `fx`: rays 放射線／q はてな（大きな文字が2行のときは重なるので使わない）／coins 金貨／snow 雪／rain 雨／up down 矢印／speed 集中線／sweat 汗／shake ゆれ
 - 背景（縦も横も同じ名前）: 相場＝market 取引所　wallst 米国の金融街　bank 日本の金融街　storm 雷雲の街（急落・波乱）　gov 官庁（政策・規制）／業種＝fab 半導体工場　server データセンター　lab 研究所　care 病院（医療・医薬）　factory 自動車・ロボット工場　plant エネルギー・化学　build 建設現場（建設・不動産）　dock 造船所（造船・防衛）　space 宇宙　port 港・貿易　airport 空港（旅行・空運）　shop 商店街・小売　food レストラン（外食・食品）　game ゲーム・アニメの制作室　show 自動車の展示場／場面＝desk 夜の自室（板・デイトレ）　class 黒板の教室（テクニック）　studio スタジオ　newyear 神社の新年　bright 公園
 - 小物（`img:` や obj に使う）: o_wafer 半導体の板　o_chip チップ　o_server サーバー　o_phone スマホ　o_robot ロボット　o_motor モーター　o_lock 錠と盾　o_satellite 衛星　o_battery 電池　o_tower 送電鉄塔　o_wind 風車　o_barrel 原油　o_flask フラスコ　o_medicine 薬　o_plane 飛行機　o_ship 貨物船　o_digger ショベルカー　o_factory 工場　o_house 家　o_basket 買い物かご　o_bank 銀行　o_coins 金貨　o_cash 札束　o_gold 金の延べ棒　o_scale てんびん　o_hourglass 砂時計　o_clock 時計　o_signal 黄信号　o_umbrella 傘（守り）　o_balloon 風船（期待）　o_domino ドミノ（連鎖）　o_bucket バケツ（水を差す）
 
 ## 図（`fig: {type: …}`）
-共通: `t` 見出し　`s` 副題　`src` 出典　`skin` paper（白）/night（夜）/board（黒板）。色は up down acc blue purple gold gray。①の数は、図の「合図」の列と合わせる（過不足は自動で知らせる）
+共通: `t` 見出し　`s` 副題　`src` 出典　`skin` paper（白）/night（夜）/board（黒板）。色は up（緑＝上昇）down（赤＝下落）acc blue purple gold gray。記事の図と同じ色。①の数は、図の「合図」の列と合わせる（過不足は自動で知らせる）
 
 | type | 使いどころ | 指定 | 合図 |
 |---|---|---|---|
 | big | 大きな数字1〜3個 | items: [[名前,値,単位,色]], plus: 1, note | 2個目から1つずつ、note |
-| bars | 大きさ比べ（マイナス可） | items: [[名前,値,色]], u, dir: h（横棒）, hi, note, each: 1 | hi、note |
+| bars | 大きさ比べ（マイナス可） | items: [[名前,値,色]], u, dir: h（横棒。名前が長い・7個以上なら自動）, hi: 目立たせる番号（ほかは薄くなる）, note: 上に出る札, each: 1（1本ずつ） | hi、note |
 | share / waffle | 割合・シェア | items: [[名前,割合,色]]。share は hi, mid | hi／2個目から |
-| dots | 勝ち負け・回数 | n, cols, groups: [[個数か番号の列,色,記号,説明]] | 組ごと |
+| dots | 勝ち負け・回数 | n, cols, groups: [[個数,色,記号,説明],…]（左上から順に塗る。例 [[17,up,▲,上がった 17回],[9,down,▼,下がった 9回]]）。並びに意味があるときは、個数の代わりに 0 から始まる番号の列 | 組ごと |
 | fall | 利益の増減の内わけ | items: [[名前,値],[名前,値,total]], u, each: 1, note | note |
 | line | 推移の比較 | series: [[名前,[値…],色]], x: [[番号,文字]], marks: [[番号,文字]], base, band | band、marks |
 | candle | ローソク足・テクニック | d: [[始,高,安,終,出来高]], ma: [5,25], bb: 20, sub: rsi, lines: [[値,名前,色]], marks: [[番号,文字,d]], cut: [番号], fake: 1（模式図） | cut→lines→marks |

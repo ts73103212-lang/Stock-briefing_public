@@ -24,6 +24,7 @@ function at(fn,{x=0,y=0,s=1,r=0,a=1}={}){if(s<=0||a<=0)return;X.save();X.transla
 function bg(n,t,o={}){const im=IMG[n],z=lerp(o.z0||1.04,o.z1||1.12,clamp((t-(o.t0||0))/(o.d||8))),s=Math.max(W/im.width,H/im.height)*z,w=im.width*s,h=im.height*s;
   X.drawImage(im,(W-w)*(o.x??.5)+Math.sin(t*.4)*6,(H-h)*(o.y??.5),w,h);if(o.dim){X.fillStyle=`rgba(10,20,40,${o.dim})`;X.fillRect(0,0,W,H)}}
 // ---------- 声から口の形 ----------
+let V=()=>H>W; // 縦長か
 const VO={a:[1.3,1],i:[.5,1.06],u:[.45,.82],e:[.9,1.04],o:[1.0,.86],N:[.14,.9],cl:[.1,.95],pau:[0,1],A:[.35,1],I:[.25,1.05],U:[.2,.75],E:[.3,1],O:[.35,.85]};
 function rawM(who,t){const A=MO[who];if(!A||!A.length)return[0,1];let lo=0,hi=A.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(A[m][0]<=t)lo=m;else hi=m-1}const m=A[lo];if(t<m[0]||t>m[2]+.02)return[0,1];const v=VO[m[3]]||[.4,1];if(t<m[1]){if('mbp'.includes(m[4][0]||'x'))return[.02,v[1]];return[v[0]*.55,v[1]]}return v}
 function mouth(who,t){let k=0,w=0;for(let i=-2;i<=2;i++){const r=rawM(who,t+i*.022+.012);k+=r[0]/5;w+=r[1]/5}return[k,w]}

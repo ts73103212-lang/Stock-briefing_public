@@ -6,7 +6,7 @@ def load(path):
     import yaml
     s=open(path,encoding='utf-8').read()
     # - F.teach: せりふ … は、記号が入っていてもそのまま書けるように引用符で囲む
-    s=re.sub(r'^(\s*-\s*[FMDK](?:\.\w+)?):\s*(?!["\'])(.+?)\s*$',lambda m:f'{m[1]}: {json.dumps(m[2],ensure_ascii=False)}',s,flags=re.M); return yaml.safe_load(s)
+    s=re.sub(r'^(\s*-\s*[FMDK](?:\.\w+)?):(?!\s*["\'])\s*(.+?)\s*$',lambda m:f'{m[1]}: {json.dumps(m[2],ensure_ascii=False)}',s,flags=re.M); return yaml.safe_load(s)
 # ---- 字幕の折り返し ----
 _bx=None
 def phrases(s):

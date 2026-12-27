@@ -32,6 +32,6 @@ const DEMO=[
 ['quiz',{q:'年末の5日間、26年で{何勝}？',items:['10勝','17勝','25勝'],ans:1},2],
 ['rank',{t:'今週の上昇率',items:[['A社','+32%'],['B社','+21%'],['C社','+18%'],['D社','+12%']],hi:1,rev:1},2],
 ];
-async function startCat(k){W=k==='v'?1080:1920;H=k==='v'?1920:1080;const m=cv(W,H);document.body.append(m);X=m.getContext('2d');TL={U:[]};for(const[n,f]of[['N','NotoSansJP.ttf'],['D','Dela.ttf']]){const ff=new FontFace(n,`url(${f})`,n==='N'?{weight:'100 900'}:{});await ff.load();document.fonts.add(ff)}
+async function startCat(k){V=()=>k==='v';W=k==='v'?1080:1920;H=k==='v'?1920:1080;const m=cv(W,H);document.body.append(m);X=m.getContext('2d');TL={U:[]};for(const[n,f]of[['N','NotoSansJP.ttf'],['D','Dela.ttf']]){const ff=new FontFace(n,`url(${f})`,n==='N'?{weight:'100 900'}:{});await ff.load();document.fonts.add(ff)}
  const need=[...new Set(JSON.stringify(DEMO).match(/o_[a-z0-9]+/g))];await Promise.all(need.map(async n=>{const i=new Image();i.src='img/'+n+'.webp';try{await i.decode();IMG[n]=i}catch{}}));
  const w=k==='v'?960:1130,h=k==='v'?720:700;window.demo=(i,t)=>{X.setTransform(1,0,0,1,0,0);X.fillStyle='#7C93AE';X.fillRect(0,0,W,H);const[n,o,s]=DEMO[i];figure(n,t<0?.6+s*.9+1.6:t,60,60,w,h,o,j=>.6+j*.9)};window.DEMO=DEMO;window.ok=1}

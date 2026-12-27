@@ -122,3 +122,19 @@ def test_captions_fit_two_lines():
     joined = "".join(p for p, _ in pages).replace("\n", "")
     drop = lambda s: re.sub(r"[、。{}]", "", s)
     assert drop(joined) == drop(text) and "{夜の商店街}" in joined
+
+
+def test_quoted_and_plain_lines_read_the_same(tmp_path):
+    yaml = pytest.importorskip("yaml")  # noqa: F841
+    import build
+
+    p = tmp_path / "a.yaml"
+    p.write_text('scenes:\n- say:\n  - F.teach: ①{17回}。26回中: です\n  - F.teach: "①{17回}。26回中: です"\n', encoding="utf-8")
+    a, b = build.load(str(p))["scenes"][0]["say"]
+    assert a == b == {"F.teach": "①{17回}。26回中: です"}
+
+
+def test_question_from_anyone_counts():
+    s = spec()
+    s["scenes"][-1]["say"] = [{"M.wonder": "あなたは、どちらを見る？"}, {"F.smile": "続きは、noteの記事で！"}]
+    assert not [w for w in rules.lint(s)[1] if "問いかけ" in w]
