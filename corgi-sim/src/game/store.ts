@@ -11,7 +11,7 @@ import { wasTextbook } from '../engine/debrief';
 import { dayEnv, internalEnv, parseEnv } from '../engine/env';
 import { hash32, makeCode, Rng } from '../engine/rng';
 import type { Trade } from '../engine/broker';
-import type { Session, SessionInit } from '../engine/session';
+import { ENGINE, type Session, type SessionInit } from '../engine/session';
 import { levelOf, sessionReward, type Reward } from './economy';
 import { cameFrom, forget, mirror, offer, recover } from './keep';
 import { freshSave, loadSave, newerSave, RULES, SKIP, START_ACCOUNT, wipeSave, writeSave, type Experience, type SaveData, type SessionRecord, type Settings } from './save';
@@ -111,7 +111,9 @@ const dailyDone = (): SessionInit | null => { const c = save.value.daily.cfg; re
 export function dailyInit(d: SessionInit['cfg']['difficulty']): SessionInit { const was = dailyDone(); if (was) return was; const t = today(), code = 'DAY-' + t; const r = new Rng(code + d); return { cfg: { code, difficulty: d, patterns: [r.pick(PATTERN_POOL[d])], env: env.value, capital: START_ACCOUNT }, mode: 'daily', leverage: 1, coach: save.value.settings.coach, assisted: !dailyOpen(), ...cashOf(save.value) }; }
 /** 今日の相場にまだ挑んでいないか（始めた時点で、その日の本番は使ったことになる） */
 export const dailyOpen = () => { const t = today(), d = save.value.daily; return d.date !== t && d.started !== t; };
-export function stageInit(st: Stage): SessionInit { const n = save.value.tries[st.id] ?? 0; return { cfg: { code: `ST${st.id}-${makeCode(new Rng(`${st.id}|${n}|${save.value.created}`))}`, difficulty: st.difficulty, patterns: [st.scenario], env: internalEnv('stage' + st.id), capital: START_ACCOUNT, lesson: true }, mode: 'stage', stageId: st.id, leverage: 1, coach: save.value.settings.coach, ...(st.cash ? { cash: true } : cashOf(save.value)) }; }
+/** 授業の相場の条件。決算・グロースは、それが題材の話だけに出る */
+const lessonOf = (st?: Stage) => ({ lesson: true, ...(st?.report ? { report: true } : {}), ...(st?.growth ? { growth: true } : {}) });
+export function stageInit(st: Stage): SessionInit { const n = save.value.tries[st.id] ?? 0; return { cfg: { code: `ST${st.id}-${makeCode(new Rng(`${st.id}|${n}|${save.value.created}`))}`, difficulty: st.difficulty, patterns: [st.scenario], env: internalEnv('stage' + st.id), capital: START_ACCOUNT, ...lessonOf(st) }, mode: 'stage', stageId: st.id, leverage: 1, coach: save.value.settings.coach, ...(st.cash ? { cash: true } : cashOf(save.value)) }; }
 // ───────── バトル ─────────
 /** 授業の全部の話で、★を1つ以上取ったか */
 export const starsAll = (s: SaveData) => STAGES.every(x => s.stages[x.id]?.stars.some(Boolean));
@@ -152,7 +154,7 @@ function settleBattle(s: SaveData, x: Session, reward: Reward): BattleOut | null
 /** 取引を始めるときの記録。下見してからのやり直しを、本番として数えないため */
 export function beginSession(i: SessionInit) { update(s => { s.last = null; if (s.active?.init.battle && !i.battle) { drop(s); s.active = null; } if (i.mode === 'daily' && !i.assisted) s.daily = { ...s.daily, started: today(), cfg: { ...i.cfg, env: { ...i.cfg.env, notes: [] } } }; if (i.stageId) s.tries = { ...s.tries, [i.stageId]: (s.tries[i.stageId] ?? 0) + 1 }; }, true); }
 /** 日誌に残っている一日を、そのまま作り直す */
-export function recordInit(r: SessionRecord): SessionInit | null { return r.pats && r.env ? { cfg: { code: r.code, difficulty: r.d, patterns: r.pats, env: r.env, capital: r.cap, ...(r.lesson ? { lesson: true } : {}) }, mode: 'replay', leverage: save.value.features.includes('margin') && r.d >= 3 ? 2 : 1, coach: save.value.settings.coach, assisted: true, ...cashOf(save.value) } : null; }
+export function recordInit(r: SessionRecord): SessionInit | null { const st = r.stage ? stageById(r.stage) : undefined; return r.pats && r.env ? { cfg: { code: r.code, difficulty: r.d, patterns: r.pats, env: r.env, capital: r.cap, ...(r.lesson ? lessonOf(st) : {}) }, mode: 'replay', leverage: save.value.features.includes('margin') && r.d >= 3 ? 2 : 1, coach: save.value.settings.coach, assisted: true, ...(st?.cash ? { cash: true } : cashOf(save.value)) } : null; }
 /** 相場コードの書き方のゆれ（全角、小文字、いろいろな横棒、横棒の抜け）をそろえる */
 export const normCode = (t: string) => { const c = t.normalize('NFKC').trim().toUpperCase().replace(/([0-9A-Z])[\u2010-\u2015\u2212\u30fc](?=[0-9A-Z])/g, '$1-'); return /^[2-9A-Z]{8}$/.test(c) ? `${c.slice(0, 4)}-${c.slice(4)}` : c; };
 /** 相場コードから始める。日誌にあれば同じ一日、なければ今日の地合いで作る。授業と日替わりのコードは日誌にあるときだけ使える */
@@ -203,7 +205,7 @@ export function finishSession(x: Session): Outcome {
       bump(s, 'shortTrades', T.filter(t => t.side < 0).length); bump(s, 'limitOrders', T.filter(t => t.limitEntry).length); if (!sc.watch) peak(s, 'bestScore', sc.judgement); peak(s, 'bigR', Math.floor(Math.max(0, ...T.map(wonR))));
       if (!sc.watch) for (const r of rv) if (sc.judgement > r.score.judgement) { const k = ({ mirai: 'beatMirai', daisuke: 'beatDaisuke', kuro: 'beatKuro' } as Partial<Record<string, StatKey>>)[r.id]; if (k) bump(s, k); }
       const ax: [number, number, number, number] = [sc.entry, sc.risk, sc.exit, sc.discipline];
-      s.records = [{ at: Date.now(), code: I.cfg.code, d: I.cfg.difficulty, pat: main.spec.pattern, name: main.spec.company.name, pats: I.cfg.patterns, env: { ...I.cfg.env, notes: [] }, ...(I.cfg.lesson ? { lesson: true } : {}), mode: I.mode, ...(I.stageId ? { stage: I.stageId } : {}), pnl: sc.pnl, pct: Math.round(sc.pnlPct * 100) / 100, cap: I.cfg.capital, j: sc.judgement, ax, rank: sc.rank, q: sc.quadrant, n: T.length, watch: sc.watch }, ...s.records].slice(0, 300);
+      s.records = [{ at: Date.now(), e: ENGINE, code: I.cfg.code, d: I.cfg.difficulty, pat: main.spec.pattern, name: main.spec.company.name, pats: I.cfg.patterns, env: { ...I.cfg.env, notes: [] }, ...(I.cfg.lesson ? { lesson: true } : {}), mode: I.mode, ...(I.stageId ? { stage: I.stageId } : {}), pnl: sc.pnl, pct: Math.round(sc.pnlPct * 100) / 100, cap: I.cfg.capital, j: sc.judgement, ax, rank: sc.rank, q: sc.quadrant, n: T.length, watch: sc.watch }, ...s.records].slice(0, 300);
       progress(s, 'play'); progress(s, 'score', 1, m => !sc.watch && sc.judgement >= (m.param ?? 0)); if (T.length) { if (T.every(t => t.stop0 !== null)) progress(s, 'use_stop'); progress(s, 'low_risk', 1, m => sc.reviews.every(r => r.entry.riskPct <= (m.param ?? 1) + 0.05)); if (T.every(t => t.tag && t.tag !== 'none')) progress(s, 'tag_all'); if (sc.reviews.every(r => !r.entry.chase)) progress(s, 'no_chase'); progress(s, 'win_r', 1, m => T.some(t => wonR(t) >= (m.param ?? 1.5))); } progress(s, 'few_trades', 1, m => T.length <= (m.param ?? 3));
       const left = PROVERBS.filter(p => !s.proverbs.includes(p.id)); if (left.length && hash32(I.cfg.code) % 100 < 60) { const p = new Rng('pv' + I.cfg.code).weighted(left, q => [0, 6, 3, 1][q.rarity]!); s.proverbs = [...s.proverbs, p.id]; out.proverb = p; }
     }

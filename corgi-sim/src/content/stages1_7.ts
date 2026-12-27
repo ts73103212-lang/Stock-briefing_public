@@ -2,8 +2,8 @@ import type { Stage } from './types';
 import { daisuke, frank, kuro, mirai } from './lines';
 
 /**
- * 1.7.0 で足す授業。まだ STAGES にはつながっていない。
- * 3-6 は3章の、5-6 は5章の最後に入れる。cfg には、授業の印（lesson）といっしょに report / growth も渡すこと。
+ * 1.7.0 で足した授業。3-6 は3章の、5-6 は5章の最後に入る（stages.ts の STAGES の末尾に続く）。
+ * report / growth の印は、store.ts の stageInit が相場の条件へ渡す。
  */
 export const STAGES_1_7: Stage[] = [
   {
@@ -15,7 +15,7 @@ export const STAGES_1_7: Stage[] = [
     difficulty: 3,
     report: true,
     intro: [
-      frank('smile', '修了のあとの、特別講義だよ。今日は、発表の時刻が朝から分かっている会社なんだ'),
+      frank('smile', '修了試験のあとの、特別講義だよ。今日は、発表の時刻が朝から分かっている会社なんだ'),
       daisuke('hype', '時刻が分かるなら、直前に全力で買えば勝ちっしょ！'),
       kuro('loupe', '分かるのは時刻だけだね。上か下かは、コインの裏表と変わらないよ'),
       frank('teach', '持ったまま発表を迎えることを、決算またぎと言うんだ。値段は、いきなり飛ぶよ'),
@@ -45,7 +45,7 @@ export const STAGES_1_7: Stage[] = [
     difficulty: 4,
     growth: true,
     intro: [
-      frank('teach', '修了のあとの補講だよ。株の市場には、大きな会社のプライムと、若い会社のグロースがある'),
+      frank('teach', '修了試験のあとの、補講だよ。株の市場には、大きな会社のプライムと、若い会社のグロースがある'),
       daisuke('hype', 'グロース！ 名前がもう、伸びそうっしょ！'),
       kuro('normal', '伸びる会社も、消える会社もあるね。まだ数字より、夢の大きさで値が付いているんだ'),
       mirai('surprise', '先生、板がすかすかです。注文が、1,000株ずつもありません'),

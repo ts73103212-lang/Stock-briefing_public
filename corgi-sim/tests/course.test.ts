@@ -3,8 +3,8 @@ import { CHAPTERS, chapterOf, PATH, STAGES } from '../src/content/stages';
 import { GLOSSARY } from '../src/content/glossary';
 import { miniCode, readMini } from '../src/game/mini';
 import { freshSave, migrate, type Experience, type SaveData } from '../src/game/save';
-import { courseOf, judgeGoal, nextStage, onboard, resetAll, save, stageInit, stageOpen, update } from '../src/game/store';
-import { Session } from '../src/engine/session';
+import { courseOf, finishSession, judgeGoal, nextStage, onboard, recordInit, resetAll, save, stageInit, stageOpen, update } from '../src/game/store';
+import { ENGINE, Session } from '../src/engine/session';
 import { preBoard } from '../src/engine/preopen';
 import { internalEnv } from '../src/engine/env';
 
@@ -12,9 +12,16 @@ const open = () => PATH.filter(x => stageOpen(save.value, x)).map(x => x.id), do
 const ZERO = ['0-1', '0-2', '0-3', '0-4'], ch = (...n: number[]) => PATH.filter(x => n.includes(x.chapter)).map(x => x.id);
 beforeEach(() => resetAll());
 
+describe('決算とグロースの授業', () => {
+  it('題材の話だけに、決算の予定とグロースの会社が出る。日誌からやり直しても同じ条件になる', () => {
+    onboard('pro'); for (const st of STAGES) { const i = stageInit(st), s = new Session(i).sim.stocks[0]!; expect(!!s.report, st.id).toBe(st.id === '3-6'); expect(s.spec.company.market === 'growth', st.id).toBe(st.id === '5-6'); }
+    for (const id of ['3-6', '5-6', '2-6', '1-1']) { const st = STAGES.find(x => x.id === id)!, i = stageInit(st), x = new Session(i); while (!x.sim.closed) x.tick(); finishSession(x); const r = save.value.records[0]!, again = recordInit(r)!; expect(r.e).toBe(ENGINE); expect(again.cfg, id).toEqual(i.cfg); expect(!!again.cash).toBe(!!i.cash); expect(new Session(again).sim.stocks[0]!.report?.minute).toBe(x.sim.stocks[0]!.report?.minute); }
+  });
+});
+
 describe('授業の順番', () => {
   it('並びは章と番号の順。はじめの30話は、控えの都合で配列の頭から動かさない', () => {
-    expect(PATH.map(x => x.id)).toEqual([...PATH.map(x => x.id)].sort()); expect(STAGES.slice(0, 30).map(x => x.id)).toEqual([1, 2, 3, 4, 5, 6].flatMap(c => [1, 2, 3, 4, 5].map(n => `${c}-${n}`))); expect(STAGES.slice(30, 35).map(x => x.id)).toEqual([...ZERO, '2-6']);
+    expect(PATH.map(x => x.id)).toEqual([...PATH.map(x => x.id)].sort()); expect(STAGES.slice(0, 30).map(x => x.id)).toEqual([1, 2, 3, 4, 5, 6].flatMap(c => [1, 2, 3, 4, 5].map(n => `${c}-${n}`))); expect(STAGES.slice(30).map(x => x.id)).toEqual([...ZERO, '2-6', '3-6', '5-6']);
     for (const x of STAGES) { expect(chapterOf(x.chapter).no).toBe(x.chapter); for (const t of x.terms) expect(GLOSSARY.some(g => g.id === t), `${x.id} ${t}`).toBe(true); } expect(CHAPTERS.map(c => c.no)).toEqual([0, 1, 2, 3, 4, 5, 6]);
   });
   it.each([['new', 1, []], ['some', 3, ch(1, 2)], ['pro', 4, ch(1, 2, 3)]] as [Experience, number, string[]][])('%s: 0章 → 第%i章から。飛ばした章は0章のあとに開き、先は1話ずつ', (exp, from, skipped) => {

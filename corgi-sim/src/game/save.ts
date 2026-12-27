@@ -27,7 +27,7 @@ export const SKIP: Record<Experience, number> = { new: 0, some: 2, pro: 3 };
 export interface Settings { sound: boolean; bgm: number; haptics: boolean; colors: 'jp' | 'us'; pauseOnOrder: boolean; oneTap: boolean; coach: boolean; speed: number; motion: boolean; rivals: boolean; /** はじめるときに全画面にする */ full: boolean }
 export interface PatternStat { n: number; tb: number; bt: number; sumJ: number; pnl: number; drills: number; hits: number }
 export interface SessionRecord {
-  at: number; code: string; d: 1 | 2 | 3 | 4 | 5; pat: PatternId; name: string; mode: string; stage?: string; pnl: number; pct: number; cap: number;
+  at: number; /** 相場の作り方の版。1.6.0 までの記録には入っていない */ e?: number; code: string; d: 1 | 2 | 3 | 4 | 5; pat: PatternId; name: string; mode: string; stage?: string; pnl: number; pct: number; cap: number;
   j: number; ax: [number, number, number, number]; rank: Rank; q: Quadrant | 'watch'; n: number; watch: boolean;
   /** 同じ一日を作り直すための条件 */
   pats?: PatternId[]; env?: MarketEnv; lesson?: boolean;

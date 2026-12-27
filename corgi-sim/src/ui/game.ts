@@ -3,6 +3,7 @@ import { JEERS, REACTIONS, RIVAL_LINES } from '../content/lines';
 import { stageById } from '../content/stages';
 import type { CharId, Line } from '../content/types';
 import type { Broker, ReasonTag, Side } from '../engine/broker';
+import { dueIn, overLunch } from '../engine/scenarios/report';
 import { ENGINE, Session, type SavedSession, type SessionEvent, type SessionInit } from '../engine/session';
 import type { StockSim } from '../engine/stock';
 import { clock, CONT, LOT, roundTick, SUB } from '../engine/tse';
@@ -13,7 +14,7 @@ import { pick, signed } from './lib/fmt';
 import { go, play, route, sheetOpen } from './nav';
 
 export interface Feed { m: number; who: CharId; mood: string; text: string; term?: string; hot?: boolean }
-const RIVAL_MOOD: Record<string, Record<string, string>> = { mirai: { buy: 'think', short: 'think', win: 'happy', lose: 'worry', stop: 'worry' }, daisuke: { buy: 'hype', short: 'cool', win: 'hype', lose: 'panic', stop: 'sorry' }, kuro: { buy: 'loupe', short: 'doubt', win: 'smile', lose: 'doubt' }, frank: { buy: 'teach', short: 'teach', win: 'laugh', lose: 'worry', stop: 'worry', idle: 'smile', sell: 'smile', cover: 'smile' }, daniele: { buy: 'normal', short: 'sharp', win: 'sneer', lose: 'glare', stop: 'closed', idle: 'sharp' } };
+const RIVAL_MOOD: Record<string, Record<string, string>> = { mirai: { buy: 'think', short: 'think', win: 'happy', lose: 'worry', stop: 'worry', flat: 'think', across: 'worry', after: 'normal' }, daisuke: { buy: 'hype', short: 'cool', win: 'hype', lose: 'panic', stop: 'sorry', flat: 'panic', across: 'hype', after: 'rush' }, kuro: { buy: 'loupe', short: 'doubt', win: 'smile', lose: 'doubt', flat: 'doubt', across: 'loupe', after: 'loupe' }, frank: { buy: 'teach', short: 'teach', win: 'laugh', lose: 'worry', stop: 'worry', idle: 'smile', sell: 'smile', cover: 'smile', flat: 'smile', across: 'teach', after: 'teach' }, daniele: { buy: 'normal', short: 'sharp', win: 'sneer', lose: 'glare', stop: 'closed', idle: 'sharp', flat: 'closed', across: 'sharp', after: 'normal' } };
 const JEER_MOOD: Record<string, string> = { big_win: 'glare', take_profit: 'sharp', stop_hit: 'normal', patience: 'sharp', limit_hit: 'sharp', no_stop: 'glare' };
 export const SPEEDS = [0.5, 1, 2, 4, 8] as const;
 export type QtyBy = 'fix' | 'risk' | 'half' | 'max';
@@ -42,9 +43,11 @@ export class Game {
   private loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop); const dt = Math.min(0.25, (now - this.last) / 1000); this.last = now; if (this.paused.value || this.done || this.frozen) return;
     this.acc += this.fast.value ? Math.min(140, dt * 1560) : dt * SUB * this.speed; let n = Math.floor(this.acc); if (!n) return; this.acc -= n;
-    while (n-- > 0 && !this.done) { this.s.tick(); this.handle(this.s.drain()); if (this.s.sim.closed) { this.finish(); break; } }
+    while (n-- > 0 && !this.done) { this.s.tick(); this.beforeReport(); this.handle(this.s.drain()); if (this.paused.value) break; if (this.s.sim.closed) { this.finish(); break; } }
     this.frame.value++; if (now - this.saved > 6000) this.persist();
   };
+  /** 株や注文を持ったまま早送りしているときは、決算の5分前に時間を止める。普段の速さに戻すだけでは、考える間がない */
+  private beforeReport() { if (!this.fast.value || this.s.sim.sub) return; const B = this.s.broker, x = this.s.sim.stocks.find(s => dueIn(s) === 5 && (B.pos.has(s.idx) || B.pending.some(o => o.stock === s.idx))); if (!x) return; this.fast.value = false; this.acc = 0; this.toggle(true); if (x.idx !== this.cur.value) this.alert.value = [...new Set([...this.alert.value, x.idx])]; sfx('bell'); this.show('news', `${overLunch(x) ? '昼休みのあと、' : 'あと5分で'}${x.spec.company.name}の決算`, `${clock(x.report!.minute)}に発表の予定。${overLunch(x) ? '前場は、あと5分です。' : ''}時間を止めました。またぐか、手じまうかを決めたら、再開を押してください。`); }
   private say(l: Line | Feed, m = this.s.sim.minute) { const f: Feed = 'm' in l ? l : { m, who: l.who, mood: l.mood, text: l.text }; this.feed.value = [...this.feed.value.slice(-59), f]; }
   private react(k: string, gap = 0) { const foe = this.s.init.battle?.foe, L: Line[] | undefined = foe === 'daniele' ? JEERS[k]?.map(text => ({ who: 'daniele', mood: JEER_MOOD[k] ?? 'sneer', text }) as Line) : foe ? REACTIONS[k]?.filter(l => l.who === foe) : REACTIONS[k]; if (!L?.length) return; const m = this.s.sim.minute; if (gap && m - (this.cool.get(k) ?? -999) < gap) return; this.cool.set(k, m); this.say(pick(L)); this.quietUntil = performance.now() + 2600; }
   private show(kind: 'bell' | 'lunch' | 'news' | 'close', title: string, text?: string) { const id = ++this.fid; this.flash.value = { kind, title, ...(text ? { text } : {}), id }; setTimeout(() => { if (this.flash.value?.id === id) this.flash.value = null; }, kind === 'news' ? 5200 : 2000); }

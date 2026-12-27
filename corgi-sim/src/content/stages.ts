@@ -8,6 +8,7 @@
  *   ミライちゃんが自分の席を持つ／最後に君が相場の仲間として迎えられる。
  */
 import { daisuke, frank, kuro, mirai } from './lines';
+import { STAGES_1_7 } from './stages1_7';
 import type { Chapter, Stage } from './types';
 
 export const CHAPTERS: Chapter[] = [
@@ -1057,6 +1058,8 @@ export const STAGES: Stage[] = [
     ],
     terms: ['same_day_funds', 'position_size'],
   },
+  // 1.7.0 で足した話（3-6 決算またぎ、5-6 プライムとグロース）
+  ...STAGES_1_7,
 ];
 
 /** 章と番号の順に並べた授業 */

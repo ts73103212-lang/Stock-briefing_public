@@ -54,7 +54,7 @@
 /* ── スマホの取引画面 ── */
 @media (max-width: 480px) {
   .tbar { min-height: 44px; padding-block: 2px; } .tbar .grow > div:last-child { font-size: 11px; }
-  .quote { position: relative; padding: 2px 10px 0; gap: 8px; height: 38px; font-size: 12px; } .quote .last { font-size: 27px; } .quote .ohl { display: none; } .quote .chip.bad { position: absolute; left: 8px; top: 60px; z-index: 4; pointer-events: none; white-space: nowrap; background: #5a1f1fee; }
+  .quote { position: relative; padding: 2px 10px 0; gap: 8px; height: 38px; font-size: 12px; } .quote .last { font-size: 27px; } .quote .ohl { display: none; } .quote .marks { position: absolute; left: 8px; top: 60px; z-index: 4; pointer-events: none; white-space: nowrap; }
   /* 値札のある取引画面だけ、値札の行に重ねる（道場には値札がない） */
   .quote + .ctool { height: 38px; margin-top: -38px; padding: 0 6px 0 0; justify-content: flex-end; pointer-events: none; position: relative; gap: 0; } .quote + .ctool > * { pointer-events: auto; } .quote + .ctool > .grow { pointer-events: none; order: -1; } .ctool .seg.tiny button { padding: 0 5.5px; min-height: 28px; font-size: 12px; } .ctool .tb { width: 31px; }
   .cbox { margin-left: 0; } .legend { left: 4px; top: 3px; background: none; opacity: .75; gap: 7px; font-size: 10px; padding: 0 2px; }
@@ -88,7 +88,7 @@
   .desk .ctl { grid-template-columns: 1fr; gap: 5px; } .desk .speeds button { min-height: 30px; } .desk .trio .btn { min-height: 40px; } .desk .pp { width: 42px; height: 42px; }
 }
 @media (min-width: 620px) and (max-width: 840px) and (max-height: 520px) {
-  .desk .quote { position: relative; gap: 7px; font-size: 12px; } .desk .quote .chip.bad { position: absolute; left: 8px; top: 40px; z-index: 4; pointer-events: none; background: #5a1f1fee; }
+  .desk .quote { position: relative; gap: 7px; font-size: 12px; } .desk .quote .marks { position: absolute; left: 8px; top: 60px; z-index: 4; pointer-events: none; }
   .desk .ctool { padding: 0 4px 0 0; justify-content: flex-end; gap: 0; pointer-events: none; position: relative; } .desk .ctool > * { pointer-events: auto; } .desk .ctool > .grow { pointer-events: none; order: -1; } .desk .ctool .seg.tiny button { padding: 0 5px; font-size: 12px; } .desk .ctool .tb { width: 31px; height: 33px; }
 }
 @media (min-width: 620px) and (max-height: 370px) { .desk .order { gap: 4px; padding-block: 5px; } .desk .order .of { min-height: 32px; } .desk .order .step button:not(.val), .desk .order .step .val { height: 31px; } .desk .order .minis button { min-height: 32px; } .desk .order .tags button { min-height: 30px; } .desk .order .btn.wide { min-height: 44px; } }
@@ -104,4 +104,4 @@
 /* 5銘柄の日 */
 .stabs.many { gap: 4px; padding-inline: 6px; } .stabs.many button { padding: 3px 5px; font-size: 11px; text-align: center; min-height: 40px; } .stabs.many .num { font-size: 12px; } .desk .stabs.many { padding-inline: 10px; } .desk .stabs.many button { font-size: 12px; }
 /* 小さい板を開いている間は、ストップ高・安の札を板の右へ逃がす */
-.quote .chip.bad.aside { left: 200px; }
+.quote .marks.aside { left: 200px; }

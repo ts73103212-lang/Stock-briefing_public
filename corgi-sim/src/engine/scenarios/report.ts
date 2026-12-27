@@ -55,3 +55,5 @@ export function* report(c: Director): Script {
 }
 /** 発表まで何分か。予定がない・もう出たなら null */
 export const dueIn = (s: StockSim) => (s.report && !s.report.res ? Math.max(0, s.report.minute - Math.max(0, s.minute)) : null);
+/** 発表までに昼休みをはさむか。「あと5分」と言うと、画面の時計と合わなくなる */
+export const overLunch = (s: StockSim) => !!s.report && !s.report.res && s.minute < AM && s.report.minute >= AM;
