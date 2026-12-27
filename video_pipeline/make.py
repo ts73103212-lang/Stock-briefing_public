@@ -2,7 +2,7 @@
 使い方: v/bin/python make.py <show.yaml> [--article 記事.txt] [--past 前回の videos.json] [--url noteのURL] [--stills]
   --stills … 動画は書き出さず、声・時刻表・代表コマの一覧だけ（直しながら見る用。1〜2分）
 できるもの: out/<key>.mp4  out/<key>_thumb.jpg  out/<key>_post.md  out/<key>_sheet.jpg  out/<key>.json（納品ページ用）"""
-import sys,os,json,re,subprocess as sp,argparse,time,math
+import glob,sys,os,json,re,subprocess as sp,argparse,time,math
 from concurrent.futures import ThreadPoolExecutor as Pool
 import build,rules
 PY=sys.executable; NAME=dict(F='コーギー先生',M='ミライちゃん',D='ダイスケ先輩',K='クロさん'); VOICE=dict(F='VOICEVOX:玄野武宏',M='VOICEVOX:春日部つむぎ',D='VOICEVOX:†聖騎士 紅桜†',K='VOICEVOX:冥鳴ひまり')
@@ -10,7 +10,7 @@ LIMIT=30.5e6  # 納品ページに置けるのは1つ32MiBまで
 def fit(out,T):
     """大きすぎる動画を、2回に分けた圧縮で上限に収める（元は _master.mp4 に残す）"""
     m=out.replace('.mp4','_master.mp4'); os.replace(out,m); br=int((LIMIT*.965*8/T-192e3)/1000); c=['ffmpeg','-v','error','-y','-i',m,'-c:v','libx264','-preset','medium','-tune','animation','-b:v',f'{br}k','-maxrate',f'{br*3}k','-bufsize',f'{br*4}k','-passlogfile',m+'.log']
-    run(*c,'-pass','1','-an','-f','null','-'); run(*c,'-pass','2','-c:a','copy','-movflags','+faststart',out); print(f'大きさを合わせた: {os.path.getsize(m)/1e6:.0f}MB → {os.path.getsize(out)/1e6:.0f}MB（{br}kbps）')
+    run(*c,'-pass','1','-an','-f','null','-'); run(*c,'-pass','2','-c:a','copy','-movflags','+faststart',out); [os.remove(f) for f in glob.glob(m+'.log*')]; print(f'大きさを合わせた: {os.path.getsize(m)/1e6:.0f}MB → {os.path.getsize(out)/1e6:.0f}MB（{br}kbps）')
 def run(*a):
     r=sp.run(a,capture_output=True,text=True); o='\n'.join(l for l in (r.stdout+r.stderr).splitlines() if 'Driver' not in l).strip()
     if o: print(o,flush=True)
