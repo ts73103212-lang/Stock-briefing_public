@@ -40,7 +40,7 @@ scenes:
 - `look`: solo（1人。`pop: 1` で大きな文字）／duo（2人）／fig（図＋話す人。`fig:` があれば自動）／title（題だけ。`title` `sub`）／end（最後。`kind`: cards 記事の絵／crew 4人／phone 記事をスクロール）
 - `cut`（場面の変わり目）: none wipe flash slide　`cam`: in out punch shake still　`side: l`＝人物を左に
 - `fx`: rays 放射線／q はてな／coins 金貨／snow 雪／rain 雨／up down 矢印／speed 集中線／sweat 汗／shake ゆれ
-- 背景（縦も横も同じ名前）: market 取引所　wallst 米国の金融街　bank 日本の金融街　gov 官庁　fab 半導体工場　server データセンター　lab 研究所　factory 自動車・ロボット工場　plant エネルギー・化学　space 宇宙　port 港・貿易　shop 商店街・小売　show 自動車の展示場　desk 夜の自室（板・デイトレ）　class 黒板の教室（テクニック）　studio スタジオ　newyear 神社の新年　bright 公園
+- 背景（縦も横も同じ名前）: 相場＝market 取引所　wallst 米国の金融街　bank 日本の金融街　storm 雷雲の街（急落・波乱）　gov 官庁（政策・規制）／業種＝fab 半導体工場　server データセンター　lab 研究所　care 病院（医療・医薬）　factory 自動車・ロボット工場　plant エネルギー・化学　build 建設現場（建設・不動産）　dock 造船所（造船・防衛）　space 宇宙　port 港・貿易　airport 空港（旅行・空運）　shop 商店街・小売　food レストラン（外食・食品）　game ゲーム・アニメの制作室　show 自動車の展示場／場面＝desk 夜の自室（板・デイトレ）　class 黒板の教室（テクニック）　studio スタジオ　newyear 神社の新年　bright 公園
 - 小物（`img:` や obj に使う）: o_wafer 半導体の板　o_chip チップ　o_server サーバー　o_phone スマホ　o_robot ロボット　o_motor モーター　o_lock 錠と盾　o_satellite 衛星　o_battery 電池　o_tower 送電鉄塔　o_wind 風車　o_barrel 原油　o_flask フラスコ　o_medicine 薬　o_plane 飛行機　o_ship 貨物船　o_digger ショベルカー　o_factory 工場　o_house 家　o_basket 買い物かご　o_bank 銀行　o_coins 金貨　o_cash 札束　o_gold 金の延べ棒　o_scale てんびん　o_hourglass 砂時計　o_clock 時計　o_signal 黄信号　o_umbrella 傘（守り）　o_balloon 風船（期待）　o_domino ドミノ（連鎖）　o_bucket バケツ（水を差す）
 
 ## 図（`fig: {type: …}`）
@@ -58,7 +58,7 @@ scenes:
 | hist | 分布・過去の結果 | items: [[名前,回数]], split, hi, hiT | hi |
 | day | 1日の時間帯のくせ | pts: [["9:00",80]], zones: [[始,終,文字,色]], fake: 1 | zones ごと |
 | book | 板 | ask/bid: [[値段,株数]], hi: [[番号,文字]], gone: [番号], fake: 1 | hi、gone |
-| range | 想定レンジ・節目 | lo, hi, now, u, marks: [[値,文字]] | now、marks |
+| range | 値動きの範囲と節目（記事にある範囲だけ。先の予想には使わない） | lo, hi, now, u, marks: [[値,文字]] | now、marks |
 | gauge | 過熱感・温度感 | v: 0〜1, labels: [左,中,右], text | text |
 | heat | 業種の強弱 | items: [[名前,騰落率]], hi | hi |
 | radar | 会社の比較（5軸） | axes, series: [[名前,[1〜5…]]] | 2社目 |
