@@ -31,7 +31,7 @@ export function judgeEntry(t: Trade, e: Entry, s: StockSim, prev: Trade | undefi
   return { score: clamp(Math.round(score), 0, 100), p, chase, nanpin, revenge, riskYen, riskPct, stopU, rr, stopQuality, pro: f.filter(x => x.push > 0).slice(0, 4), con: f.filter(x => x.push < 0).slice(0, 4) };
 }
 
-export type ExitKind = 'stopOk' | 'stopLate' | 'target' | 'trail' | 'cutEarly' | 'cutGood' | 'takeGood' | 'takeEarly' | 'gaveBack' | 'forced' | 'panic' | 'flip';
+export type ExitKind = 'stopOk' | 'stopLate' | 'target' | 'trail' | 'cutEarly' | 'cutGood' | 'takeGood' | 'takeEarly' | 'gaveBack' | 'forced' | 'panic' | 'flip' | 'timeup';
 /** 自分に有利な側へ張り付いたまま、大引けを迎えた */
 export const rodeLimit = (t: Trade, s: StockSim) => !!s.event && s.event.dir === t.side && s.event.lock >= 0 && s.event.peel < 0;
 export interface ExitJudge { score: number; kind: ExitKind; r: number | null }
@@ -44,6 +44,7 @@ export function judgeExit(t: Trade, s: StockSim): ExitJudge {
   const loosened = t.stopMoves.some(m => m.worse); const J = (kind: ExitKind, score: number): ExitJudge => ({ kind, score: clamp(Math.round(score), 0, 100), r });
   // 味方のストップ高・安に張り付いたまま引けたなら、待ったのは悪い判断ではない
   if (x.why === 'close') return J('forced', rodeLimit(t, s) ? 74 : moveU > 0 ? 48 : 25);
+  if (x.why === 'time') return J('timeup', t.pnl > 0 ? 62 : 45);
   if (x.why === 'target' && t.pnl > 0) return J('target', 88);
   if (x.why === 'stop') { if (t.pnl > 0) return J('trail', moveU > 0.05 ? 92 : 82); return loosened ? J('stopLate', 35) : J('stopOk', 82); }
   // 入ってすぐ、値動きもないのに手放す往復は、何も確かめていない

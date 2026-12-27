@@ -177,6 +177,14 @@
    "char": "daniele"
   },
   {
+   "id": "daniele_glare",
+   "file": "daniele_glare.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "daniele"
+  },
+  {
    "id": "daniele_normal",
    "file": "daniele_normal.webp",
    "kind": "bust",
@@ -193,10 +201,18 @@
    "char": "daniele"
   },
   {
+   "id": "daniele_sneer",
+   "file": "daniele_sneer.webp",
+   "kind": "bust",
+   "w": 480,
+   "h": 480,
+   "char": "daniele"
+  },
+  {
    "id": "daniele_stand34",
    "file": "daniele_stand34.webp",
    "kind": "full",
-   "w": 467,
+   "w": 462,
    "h": 720,
    "char": "daniele"
   }

@@ -42,3 +42,11 @@
 `python tools/art/build_frank.py [--x4 4倍に拡大した設定画.png]`（numpy, opencv-python, pillow, skia-python）
 元絵は `../assets/manga/corgi_sensei_sheet.png`。今の画像は realesrgan-x4plus-anime で4倍にした設定画から作った。
 `--x4` を省くと Lanczos 拡大になり、線が少し甘くなる。
+
+## ダニエレと「鬼」のフランク先生
+
+`python tools/art/build_daniele.py` … `chars/daniele_{normal,sharp,closed,sneer,glare}.webp` と `daniele_stand34.webp`
+`python tools/art/build_oni.py` … `frank/oni.webp`（胸像）と `oni_stand34.webp`（立ち絵）
+
+どちらも笑顔の頭から目・眉・口を消し（`face_lib.py` の `erase`）、その上に描き直す（`face_svg.mjs` の `eye` `brow` `taper` `under`）。
+表情を変えるときは `build_daniele.mjs` の `E`（目）・`B`（眉）・`mouth`（口）を直す。`ART_OUT=<出力先>` を付けると、公開用の絵に触れずに試し書きできる。

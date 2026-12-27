@@ -1,5 +1,5 @@
 import type { Difficulty } from '../content/types';
-import { Broker, type BrokerEvent, type OrderReq } from './broker';
+import { Broker, type BrokerEvent, type HouseRule, type OrderReq } from './broker';
 import { Coach, type CoachSay } from './coach';
 import { DaySim, type StepInfo } from './day';
 import { evaluate, type Score } from './evaluate';
@@ -14,7 +14,7 @@ export type Action =
 export interface LoggedAction { t: number; a: Action }
 export type SessionMode = 'free' | 'daily' | 'stage' | 'replay' | 'battle';
 /** バトルの1日。相手と、何日目かだけを持つ */
-export interface BattleDay { foe: RivalId; day: number; days: number; key: string; short: boolean }
+export interface BattleDay { foe: RivalId; day: number; days: number; key: string; short: boolean; /** 損益だけの勝負か */ money?: boolean; rule?: HouseRule; /** 相手は、リードされると本気を出すか */ chase?: boolean; /** 前の日までに、君が先に行っている金額（円） */ lead?: number }
 export interface SessionInit { cfg: DayConfig; mode: SessionMode; stageId?: string; leverage: number; coach: boolean; assisted?: boolean; battle?: BattleDay; /** 現物だけの相場。同じ日に売ったお金は、同じ銘柄の買いに使えない（信用取引が開くと外れる） */ cash?: boolean }
 /** 相場の作り方が変わる変更（乱数の使い方・係数・シナリオの分岐など）をしたら1つ増やす。中断データは再計算で復元するため、版が違うと別の展開になる */
 export const ENGINE = 3;
@@ -32,8 +32,8 @@ export class Session {
 
   constructor(init: SessionInit) {
     this.init = init; this.sim = new DaySim(init.cfg); this.seal = sealOf(init.cfg.code);
-    this.broker = new Broker(this.sim, init.cfg.capital, init.leverage, probUp, !!init.cash); this.peak = init.cfg.capital;
-    this.rivals = (init.battle ? [init.battle.foe] : REGULARS).map(id => new Rival(id, this.sim, init.cfg.capital, !!init.cash, init.battle?.key === 'oni'));
+    this.broker = new Broker(this.sim, init.cfg.capital, init.leverage, probUp, !!init.cash, init.battle?.rule); this.peak = init.cfg.capital;
+    this.rivals = (init.battle ? [init.battle.foe] : REGULARS).map(id => new Rival(id, this.sim, init.cfg.capital, !!init.cash, { oni: init.battle?.key === 'oni', ...init.battle?.rule, chase: init.battle?.chase, lead: () => (init.battle?.lead ?? 0) + this.broker.equity - this.rivals[0]!.broker.equity }));
     this.coaches = this.sim.stocks.map(s => new Coach(s, (init.coach ? init.cfg.difficulty : 5) as Difficulty));
     for (const s of this.sim.stocks) for (const n of s.news) this.seen.add(n);
   }

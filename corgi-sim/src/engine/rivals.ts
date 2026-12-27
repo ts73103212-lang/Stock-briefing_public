@@ -1,4 +1,4 @@
-import { Broker, type ReasonTag, type Side } from './broker';
+import { Broker, type HouseRule, type ReasonTag, type Side } from './broker';
 import type { DaySim } from './day';
 import { calmOnEntry, calmOnExit, type CalmEvent } from './judge';
 import { probUp } from './tape';
@@ -9,20 +9,28 @@ export type RivalId = 'mirai' | 'daisuke' | 'kuro' | 'frank' | 'daniele';
 export const REGULARS: RivalId[] = ['mirai', 'daisuke', 'kuro'];
 export interface RivalSay { m: number; who: RivalId; act: 'buy' | 'sell' | 'short' | 'cover' | 'win' | 'lose' | 'stop'; price: number }
 
-/** 強い2人の流儀。見込みの傾きと、入る・守る・伸ばすの基準だけが違う */
-interface Pro { up: number; stop: number; target: number; risk: number; max: number; flip: number; from: number; trail: number; ext: number }
+/** 上の3人の流儀。先の値動きは見ず、見込みが傾いた銘柄を小さく次々に回して、勝ちを積み上げる。
+ *  1つに寄せない（share）、伸びたら守りを上げる（trail）、傾きが消えたらすぐ降りる（flip）。hot は、リードされたときの本気 */
+interface Pro { up: number; stop: number; target: number; trail: number; risk: number; share: number; max: number; cool: number; flip: number; hold: number; from: number; till: number; lev: number; hot?: { lev: number; risk: number } }
 export const PRO: Record<'frank' | 'oni' | 'daniele', Pro> = {
-  frank: { up: 0.62, stop: 0.45, target: 1, risk: 1, max: 3, flip: 0.42, from: 14, trail: 0.55, ext: 0.6 },
-  oni: { up: 0.63, stop: 0.44, target: 1.4, risk: 1.8, max: 4, flip: 0.42, from: 10, trail: 0.65, ext: 0.6 },
-  daniele: { up: 0.62, stop: 0.42, target: 1.3, risk: 1.2, max: 4, flip: 0.42, from: 10, trail: 0.6, ext: 0.6 },
+  frank: { up: 0.63, stop: 0.45, target: 1, trail: 0.55, risk: 0.52, share: 0.25, max: 14, cool: 28, flip: 0.46, hold: 5, from: 15, till: 300, lev: 1 },
+  oni: { up: 0.62, stop: 0.4, target: 1.2, trail: 0.5, risk: 0.62, share: 0.26, max: 14, cool: 25, flip: 0.48, hold: 4, from: 12, till: 300, lev: 1, hot: { lev: 1.6, risk: 1.7 } },
+  daniele: { up: 0.62, stop: 0.4, target: 1.3, trail: 0.35, risk: 1, share: 0.14, max: 30, cool: 8, flip: 0.5, hold: 3, from: 8, till: 305, lev: 2, hot: { lev: 3.3, risk: 1.65 } },
 };
+/** 追い上げ。これだけ（元手比%）先に行かれたら、本気を出す */
+const BEHIND = 0.5;
+/** バトルの決まり。chase=リードされたら本気を出すか、lead=君がどれだけ先にいるか（前の日までの分も含む円） */
+export interface RivalRule extends HouseRule { oni?: boolean; chase?: boolean; lead?: () => number }
 
-/** 何銘柄も見る日の、1銘柄に使う資金の上限（余力に対する割合）と、1銘柄ふえるごとに増える売買の回数 */
-const SHARE = 0.6, MORE = 0.5;
+/** クロさんの流儀。見込みの傾きと、入る・守る・伸ばすの基準 */
+export const KURO = { max: 5, gap: 20, pp: 0.64, fade: 0.55, stop: 0.5, target: 0.95, risk: 1, from: 15 };
+/** 何銘柄も見る日の、1銘柄に使う資金の上限（余力に対する割合） */
+const SHARE = 0.6;
 /** 同じ相場を、同じ情報だけで売買する仲間。未来も脚本も見ていない */
 export class Rival {
-  readonly broker: Broker; says: RivalSay[] = []; calm: CalmEvent[] = []; /** その日の最大の落ち込み（元手比%） */ maxDd = 0; private peak = 0; private cool = 0; private n = 0;
-  constructor(readonly id: RivalId, readonly sim: DaySim, capital: number, /** 君が現物だけの日は、買いしかしないミライちゃんも同じ決まりで売買する */ cash = false, /** フランク先生の本気モード */ readonly oni = false) { this.peak = capital; this.broker = new Broker(sim, capital, id === 'daisuke' || id === 'daniele' ? 2 : 1, probUp, cash && id === 'mirai'); }
+  readonly broker: Broker; says: RivalSay[] = []; calm: CalmEvent[] = []; /** その日の最大の落ち込み（元手比%） */ maxDd = 0; private peak = 0; private cool = 0; private cools: number[] = []; private n = 0;
+  constructor(readonly id: RivalId, readonly sim: DaySim, capital: number, /** 君が現物だけの日は、買いしかしないミライちゃんも同じ決まりで売買する */ cash = false, readonly rule: RivalRule = {}) { this.peak = capital; const K = this.pro; this.broker = new Broker(sim, capital, K ? (rule.chase && K.hot ? K.hot.lev : K.lev) : id === 'daisuke' ? 2 : 1, probUp, cash && id === 'mirai', rule); }
+  private get pro(): Pro | null { return this.id === 'frank' || this.id === 'daniele' ? PRO[this.rule.oni ? 'oni' : this.id] : null; }
 
   /** 1分ごとに、落ち込みを君と同じ方法で測る */
   mark() { const e = this.broker.equity; this.peak = Math.max(this.peak, e); this.maxDd = Math.max(this.maxDd, ((this.peak - e) / this.broker.capital) * 100); }
@@ -42,9 +50,22 @@ export class Rival {
     const q = Math.min(this.room(i, side), Math.max(LOT, Math.floor((this.broker.equity * riskPct) / 100 / Math.abs(p - stop) / LOT) * LOT));
     if (q >= LOT) { this.broker.order({ stock: i, side, qty: q, stop: s.px(s.toU(stop)), target: target === null ? null : s.px(s.toU(target)), tag }); this.n++; }
   }
+  /** 上の3人の売り買い。小さく、何度も、勝ちを積む */
+  private stack(K: Pro, s: DaySim['stocks'][number], i: number, m: number) {
+    const b = this.broker, p = b.pos.get(i), up = probUp(s.features());
+    if (p) {
+      const mv = p.side * (s.u - s.toU(p.avg)), mine = p.side > 0 ? up : 1 - up; if (m > 316 || (m - p.trade.entries[0]!.m > K.hold && mine < K.flip)) { b.close(i); return; }
+      if (mv > K.trail && p.stop !== null) { const st = s.px(s.u - p.side * K.trail); if (p.side * (st - p.stop) > 0) b.setStop(i, st); } return;
+    }
+    if (this.n >= K.max || m < K.from || m > K.till || m < (this.cools[i] ?? 0) || Math.max(up, 1 - up) < K.up) return;
+    const side: Side = up > 0.5 ? 1 : -1, hot = !!this.rule.chase && !!K.hot && ((this.rule.lead?.() ?? 0) / b.capital) * 100 > BEHIND, lev = hot ? K.hot!.lev : K.lev, risk = K.risk * (hot ? K.hot!.risk : 1), last = s.last, stop = s.px(s.toU(last) - side * K.stop);
+    const q = Math.min(b.maxQty(i, side), Math.floor((b.equity * lev * K.share) / last / LOT) * LOT, Math.floor((b.equity * risk) / 100 / Math.max(1, Math.abs(last - stop)) / LOT) * LOT);
+    if (q >= LOT) { b.order({ stock: i, side, qty: q, stop, target: s.px(s.toU(last) + side * K.target), tag: s.features().ext * side > 0.35 ? 'fade' : 'pullback' }); this.n++; this.cools[i] = m + K.cool; }
+  }
   /** 1分が終わるたびに考える */
   think() {
     const m = this.sim.minute, b = this.broker; if (m >= CONT - 1) return;
+    const K = this.pro; if (K) { this.sim.stocks.forEach((s, i) => { if (!s.quoting && m >= s.openAt + 1) this.stack(K, s, i, m); }); return; }
     this.sim.stocks.forEach((s, i) => {
       if (s.quoting || m < s.openAt + 1) return; const p = b.pos.get(i), f = s.features(), up = probUp(f);
       if (this.id === 'daisuke') {
@@ -56,19 +77,10 @@ export class Rival {
           const r5 = s.ret(5), side: Side = r5 > 0 ? 1 : -1, edge = side > 0 ? s.toU(s.last) > s.dayHigh - 0.08 : s.toU(s.last) < s.dayLow + 0.08, feel = (side > 0 ? up : 1 - up) > 0.53;
           if (feel && ((Math.abs(r5) > 0.18 && edge) || Math.abs(r5) > 0.45 || (m > 50 && !this.n && edge))) { const q = Math.floor((b.maxQty(i, side) * (this.sim.stocks.length > 1 ? 0.5 : 0.8)) / LOT) * LOT; if (q >= LOT) { b.order({ stock: i, side, qty: q, tag: 'none' }); this.n++; this.cool = m + 20; } }
         }
-      } else if (this.id === 'frank' || this.id === 'daniele') {
-        const K = PRO[this.oni ? 'oni' : this.id];
-        if (p) {
-          const mv = p.side * (s.u - s.toU(p.avg)), mine = p.side > 0 ? up : 1 - up, held = m - p.trade.entries[0]!.m;
-          if (m > 316 || (held > 10 && mine < K.flip)) b.close(i);
-          else if (mv > K.trail && p.stop !== null) { const st = s.px(s.u - p.side * K.trail), be = s.px(s.toU(p.avg) + p.side * 0.03), to = p.side > 0 ? Math.max(st, be) : Math.min(st, be); if (p.side * (to - p.stop) > 0) b.setStop(i, to); }
-        } else if (this.n < K.max + MORE * (this.sim.stocks.length - 1) && m >= K.from && m < 285 && m > this.cool) {
-          const side: Side = up > 0.5 ? 1 : -1; if (Math.max(up, 1 - up) > K.up && f.burst < K.ext) { this.enter(i, side, K.stop, K.target, K.risk, f.ext * side > 0.35 ? 'fade' : 'pullback'); this.cool = m + 22; }
-        }
       } else if (this.id === 'kuro') {
         if (p) { const against = p.side > 0 ? up < 0.4 : up > 0.6; if (against && m - p.trade.entries[0]!.m > 12) b.close(i); else if (m > 312) b.close(i); }
-        else if (this.n < 2 && m > 40 && m < 270 && m > this.cool) {
-          const side: Side = up > 0.5 ? 1 : -1; const pp = Math.max(up, 1 - up); if ((f.ext * side > 0.35 && pp > 0.55) || pp > 0.665) { this.enter(i, side, 0.5, 0.95, 0.6, f.ext * side > 0.35 ? 'fade' : 'pullback'); this.cool = m + 45; }
+        else if (this.n < KURO.max && m > KURO.from && m < 270 && m > this.cool) {
+          const side: Side = up > 0.5 ? 1 : -1; const pp = Math.max(up, 1 - up); if ((f.ext * side > 0.35 && pp > KURO.fade) || pp > KURO.pp) { this.enter(i, side, KURO.stop, KURO.target, KURO.risk, f.ext * side > 0.35 ? 'fade' : 'pullback'); this.cool = m + KURO.gap; }
         }
       } else {
         if (p) { const mv = s.u - s.toU(p.avg); if (up < 0.4 || m > 314) b.close(i); else if (mv > 0.55 && p.stop !== null && p.stop < p.avg) b.setStop(i, s.px(s.toU(p.avg) + 0.02)); }

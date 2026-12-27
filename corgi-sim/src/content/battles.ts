@@ -1,9 +1,10 @@
 /**
- * バトル。同じ相場・同じ資金で相手と売買し、日ごとの「損益点＋判断点」の合計で決める。
+ * バトル。同じ相場・同じ資金で相手と売買する。クロさんまでは日ごとの「損益点＋判断点」の合計、
+ * フランク先生から上は、もうけた金額（円）の合計だけで決める。
  * 先の値動きをほのめかすセリフは書かないこと。
  */
 import type { RivalId } from '../engine/rivals';
-import { daisuke, daniele, frank, kuro, mirai } from './lines';
+import { daisuke, daniele, frank, kuro, mirai, oni } from './lines';
 import type { Difficulty, Line } from './types';
 
 export type BattleKey = 'mirai' | 'daisuke' | 'kuro' | 'frank' | 'oni' | 'daniele';
@@ -11,6 +12,8 @@ export interface Battle {
   key: BattleKey; foe: RivalId; name: string; title: string; style: string; days: number; d: Difficulty;
   /** 空売りを使えるか（相手が使うなら、習っていなくても使える） */
   short: boolean; leverage: 1 | 2; /** 同時に見る銘柄の数 */ stocks: 1 | 3 | 5; bones: number; item?: string;
+  /** 損益だけの勝負（円の合計で決める）。フランク先生から上。持ち金、1銘柄に使える割合の上限、1つの建玉の持ち時間（分）、相手が追い上げるか */
+  money?: { capital: number; cap: number; hold: number; chase: boolean };
   intro: Line[]; win: Line[]; lose: Line[];
   /** 2回目からの勝ち。なければ win の最初の2つ */
   again?: Line[];
@@ -46,7 +49,7 @@ export const BATTLES: Battle[] = [
     behind: [daisuke('hype', '見て見て、この点差！ 額に入れて飾るっしょ！'), daisuke('cool', '風が全部、オレに吹いてるっしょ！')],
   },
   {
-    key: 'kuro', foe: 'kuro', name: 'クロさん', title: '疑う黒猫', style: '3つの銘柄を見くらべて、一日に多くて2回。行きすぎた値動きの反対側に、小さく賭ける', days: 4, d: 3, short: true, leverage: 1, stocks: 3, bones: 260,
+    key: 'kuro', foe: 'kuro', name: 'クロさん', title: '疑う黒猫', style: '3つの銘柄を見くらべて、一日に多くて5回。行きすぎた値動きの反対側に、小さく賭ける', days: 4, d: 3, short: true, leverage: 1, stocks: 3, bones: 260,
     intro: [
       kuro('normal', '勝負か。かまわないよ。…君が勝てると思う根拠を、3つ聞いてもいいかな'),
       daisuke('panic', '始まる前から質問攻めっしょ！'),
@@ -61,70 +64,79 @@ export const BATTLES: Battle[] = [
     behind: [kuro('smile', '少し先にいるようだ。もっとも、差は縮むのが普通だね'), kuro('normal', 'リードは忘れることにしているよ。手元が狂うからね')],
   },
   {
-    key: 'frank', foe: 'frank', name: 'フランク先生', title: '先生との手合わせ', style: '3つの銘柄から、追い風の吹くものだけを選ぶ。買いも売りも使い、伸びたら守りを上げていく', days: 4, d: 4, short: true, leverage: 1, stocks: 3, bones: 400, item: 'face_silver',
+    key: 'frank', foe: 'frank', name: 'フランク先生', title: '先生との手合わせ', style: '3つの銘柄を見わたし、小さく何度も勝ちを積み上げる。1つに寄せず、伸びたら守りを上げていく', days: 4, d: 4, short: true, leverage: 1, stocks: 3, money: { capital: 5_000_000, cap: 0.5, hold: 90, chase: false }, bones: 400, item: 'face_silver',
     intro: [
       frank('wonder', 'ぼくと勝負？ …うれしいなあ。そう言われる日を、ずっと待っていたんだ'),
       mirai('surprise', '先生、しっぽが見たことない速さです…！'),
-      frank('teach', '4日間、3つの銘柄で勝負だ。手加減はしないよ。それがいちばんの授業だと思うから'),
-      frank('smile', 'さあ、席について。寄り付きの鐘を、二人で聞こう'),
+      kuro('smile', 'ここからは判断の点はなし。もうけた金額だけの勝負だそうだよ'),
+      frank('teach', '持ち金は500万円。授業で覚えたことを、今日からは自分のために使うんだ'),
+      frank('smile', '手加減はしないよ。さあ、寄り付きの鐘を、二人で聞こう'),
     ],
     win: [
       frank('wonder', '…まいった。ぼくの負けだ。本当に、ぼくの負けだよ'),
       mirai('happy', '先生に勝った人、はじめて見ました！'),
       frank('laugh', 'くやしいなあ！ くやしいのに、しっぽが止まらないんだ'),
-      frank('smile', '机の奥に、古い片眼鏡があるんだ。君に持っていてほしい'),
-      kuro('loupe', '…銀の片眼鏡。それ、先生のものじゃないよね'),
-      frank('worry', '……うん。いつか話すよ。ぼくが「鬼」になっても、君が勝てたらね'),
+      frank('smile', 'これを持っていって。机の奥で、ずっと眠っていた片眼鏡なんだ'),
+      kuro('loupe', '…見ない品だね。先生のものかい'),
+      frank('worry', '……さあ、どうだったかな'),
+      frank('teach', 'それより、次だ。ぼくがまだ見せていない顔が、一つだけあるよ'),
     ],
     again: [frank('laugh', 'また君の勝ち！ 先生のほうが、宿題を出される側になってきたなあ'), mirai('happy', '先生、しっぽはうれしそうですよ')],
-    lose: [frank('smile', 'ぼくの勝ち。でも、ひやりとした場面が何度もあったよ'), frank('teach', '負けた日の売買を、一つだけ見直してごらん。全部じゃなくて、一つだけ'), frank('laugh', 'そしてまた来て。先生は、何度でも受けて立つからね')],
+    lose: [frank('smile', 'ぼくの勝ち。でも、ひやりとした場面が何度もあったよ'), frank('teach', 'ぼくの売り買いを見てごらん。大きな一回じゃなくて、小さな勝ちの数で差がついているよ'), frank('laugh', 'そしてまた来て。先生は、何度でも受けて立つからね')],
     ahead: [frank('wonder', 'やるなあ。先生のほうが、勉強になっているよ'), frank('smile', '君が先にいる。…うん、いい顔をしているね')],
     behind: [frank('teach', '差は気にしないで。今日の一回目の売買だけを考えよう'), frank('smile', '先生が少し前にいるね。あわてなくて大丈夫だよ')],
   },
   {
-    key: 'oni', foe: 'frank', name: 'フランク先生「鬼」', title: '本気モード', style: '荒れ相場の「鬼」に、3つの銘柄で挑む。流儀は同じ、相場のほうが手ごわい', days: 4, d: 5, short: true, leverage: 1, stocks: 3, bones: 700, item: 'hat_silver',
+    key: 'oni', foe: 'frank', name: 'フランク先生「鬼」', title: '本気モード', style: '荒れ相場で、手数も一回の大きさも増やしてくる。君が前に出ると、本気で追ってくる', days: 4, d: 5, short: true, leverage: 1, stocks: 3, money: { capital: 5_000_000, cap: 0.5, hold: 90, chase: true }, bones: 700, item: 'hat_silver',
     intro: [
-      frank('teach', '荒れた相場で、もう一度。だましも急変も、何でもありの4日間だよ'),
-      daisuke('panic', '先生の目が笑ってないっしょ！ いや、いつもどおり閉じてるけど！'),
-      frank('smile', 'こわい日ほど、やることは少なくなる。…それじゃあ、始めよう'),
+      oni('…来たね。今日は、笑わないよ'),
+      daisuke('panic', '先生の目が…目が、開いてるっしょ…！？'),
+      oni('荒れた相場を、4日間。だましも急変も、全部ある'),
+      mirai('worry', '空気が、ぴりぴりします…'),
+      oni('君が前に出たら、本気で追いかける。…さあ、始めよう'),
     ],
     win: [
-      frank('worry', '…完敗だ。約束だったね。あの片眼鏡の話をするよ'),
-      frank('teach', 'ぼくには兄がいる。相場のすべてを、ぼくに教えてくれた兄さんが'),
-      mirai('surprise', '先生の、お兄さん…！？'),
-      daniele('closed', '……'),
-      kuro('doubt', '…いつから、そこに？'),
-      daniele('normal', '……寄り付きから、見ていた'),
+      frank('worry', '…完敗だ。「鬼」になっても、届かなかったよ'),
+      mirai('happy', '先生にも「鬼」にも勝っちゃいました！ もう、だれもいませんよ！'),
+      frank('smile', 'うん。これで、ぼくが教えられることは、もう何も……'),
+      { ...daniele('normal', '……終わり、だと？ 笑わせるな'), fx: 'dark', as: '？？？' },
+      { ...daniele('glare', '弟に勝った程度で、頂に立ったつもりか'), fx: 'bolt' },
       frank('wonder', 'ダニエレ兄さん！'),
-      daniele('sharp', '……フランクに勝ったそうだな。…5日、5つの銘柄で、やろう'),
+      mirai('surprise', '先生の、お兄さん…！？'),
+      daniele('sneer', 'フランクは相場に情けをかける。だから負ける。私は、かけん'),
+      daniele('normal', '5日、5銘柄だ。…逃げても構わんぞ。みな、そうしてきた'),
     ],
-    again: [frank('wonder', '荒れ相場で、また負けた。…君の落ち着きは、本物だね'), frank('smile', '兄さんも、どこかで見ていると思うよ')],
+    again: [frank('wonder', '荒れ相場で、また負けた。…君の落ち着きは、本物だね'), frank('smile', '兄さんが、奥で舌打ちしていたよ。…あれは、うれしいんだと思う')],
     lose: [frank('smile', 'よく4日間、投げ出さなかったね。荒れ相場では、それがいちばん難しいんだ'), frank('teach', '荒い日は、株数を半分にしてみて。同じ損切りでも、心の広さが変わるよ')],
-    ahead: [frank('wonder', '「鬼」の相場で前を走るなんて。…背中が大きく見えるよ'), frank('teach', '君が先だ。守りに入りすぎないようにね')],
-    behind: [frank('teach', '荒れているときほど、待つ時間が効いてくるよ'), frank('smile', 'まだ残りの日がある。深呼吸しよう')],
+    ahead: [oni('前を走っているね。…ここからは、遠慮しないよ'), oni('いい差だ。なら、こちらも張り方を変えよう')],
+    behind: [oni('差がついたね。あわてたら、荒れ相場に飲まれるよ'), oni('まだ残りの日がある。…深呼吸を、一回')],
   },
   {
-    key: 'daniele', foe: 'daniele', name: 'ダニエレ', title: 'フランク先生の兄', style: '5つの銘柄を静かに見わたす。買いも売りも、信用2倍。無駄がなく、勝ちを大きく伸ばす', days: 5, d: 5, short: true, leverage: 2, stocks: 5, bones: 1200, item: 'body_silver',
+    key: 'daniele', foe: 'daniele', name: 'ダニエレ', title: '頂に立つ者', style: '5つの銘柄を同時に支配し、一日に30回近く刈り取る。先を行かれると、さらに大きく張ってくる', days: 5, d: 5, short: true, leverage: 2, stocks: 5, money: { capital: 5_000_000, cap: 1 / 3, hold: 90, chase: true }, bones: 1200, item: 'body_silver',
     intro: [
-      daniele('closed', '……座れ'),
-      frank('worry', '兄さんは、ぼくよりずっと強い。…でも、君なら分かることがあると思うんだ'),
-      daniele('normal', '……5つの銘柄。5日だ。言葉は、要らない'),
-      mirai('worry', 'い、いつつ…！？ 画面が、あっちもこっちも動いてます…'),
-      frank('teach', '全部を追わなくていいんだ。兄さんも、手を出すのは数えるほどだよ'),
-      daniele('sharp', '……売買を、見せてくれ'),
+      daniele('sneer', '来たか。…その震えは、武者ぶるいか？ それとも、怖いのか'),
+      mirai('worry', 'い、いつつ同時…！？ 画面が、あっちもこっちも動いてます…'),
+      daniele('normal', '5銘柄、5日だ。一日でも気を抜けば、そこで終わる'),
+      frank('worry', '兄さんには、ぼくも一度も勝てていない。…一度の大当たりじゃ、届かないよ'),
+      frank('teach', 'もうけを5日間、積み上げ続けるんだ。守りながら、何度もね'),
+      daniele('glare', '座れ。格の違いを、数字で教えてやる'),
     ],
     win: [
-      daniele('closed', '……'),
-      daniele('normal', '……私の、負けだ'),
-      mirai('surprise', 'ダニエレさんが、いま、ちょっと笑いました…！'),
-      daniele('closed', '……よい5日だった。何年ぶりだろうな'),
-      frank('laugh', '兄さんがこんなに話すの、子どものころ以来だよ！'),
-      daniele('normal', '……この服を、やる。フランクに着せてやれ'),
-      frank('wonder', '…ぼくに？ ……ありがとう、兄さん。大事に着るよ'),
+      daniele('glare', '……ばかな。もう一度、数えろ'),
+      kuro('loupe', '3回数えたよ。何度数えても、あなたの負けだね'),
+      daniele('closed', '…………'),
+      daniele('normal', '……認めよう。この私を越えたのは、お前がはじめてだ'),
+      mirai('happy', 'やったあ！ ほんとうに、ほんとうに勝ったんですね…！'),
+      daniele('sneer', '勘違いするな。頂は、登るより守るほうがつらいぞ'),
+      daniele('normal', 'この服を持っていけ。フランクに着せて、せいぜい自慢させてやれ'),
+      frank('laugh', '兄さん、しっぽがゆれているよ！'),
+      daniele('glare', '……風だ'),
+      daniele('normal', '顔を上げろ。王冠は、うつむいた頭には載らん'),
     ],
-    lose: [daniele('normal', '……悪くない'), daniele('closed', '……3日目の昼。迷ったな'), frank('teach', '兄さんは、君の手が止まった所を見ているんだ。…また挑んでごらん'), daniele('normal', '……待っている')],
-    ahead: [daniele('sharp', '……やるな'), daniele('normal', '……面白い')],
-    behind: [daniele('normal', '……まだ、ある'), daniele('closed', '……急ぐな')],
+    again: [daniele('glare', '……また、お前か'), daniele('sneer', 'いいだろう。その椅子を、磨いて待っていろ。次は奪い返す'), frank('laugh', '兄さん、楽しそうだなあ！')],
+    lose: [daniele('sneer', 'どうした、もう終わりか？ 座り方だけは、さまになっていたぞ'), daniele('normal', 'この差が、積み上げてきた年月だ。一晩で埋まると思うな'), frank('teach', 'くやしいね。…兄さんの売り買いを、一つずつ見てみよう。必ず、まねできる所があるよ'), daniele('sneer', 'また来い。何度でも、ひざまずかせてやる')],
+    ahead: [daniele('glare', '……調子に乗るなよ'), daniele('sneer', '前を走らせてやっているだけだ。その背中、よく見えるぞ')],
+    behind: [daniele('sneer', 'その差で、まだ続けるのか？ 見上げた度胸だ'), daniele('normal', '横を見るな。私は、もうそこにはいない')],
   },
 ];
 export const battleOf = (k: BattleKey) => BATTLES.find(b => b.key === k)!;

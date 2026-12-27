@@ -20,6 +20,10 @@ export const TITLES: { level: number; title: string; note: string }[] = [
   { level: 50, title: 'フランク先生の相棒', note: 'もう教えることはないよ。隣においで' },
 ];
 
+/** ダニエレに勝った人だけの、このゲームで最高の称号。レベルの称号より優先して名のる */
+export const KING = { title: '相場の王', note: '頂の椅子は、君のものだ' };
+/** いま名のる称号 */
+export const titleNow = (level: number, win: Partial<Record<string, number>>): { title: string; note: string; king: boolean } => (win.daniele ? { ...KING, king: true } : { ...titleForLevel(level), king: false });
 /** そのレベルで名のれる、いちばん上の称号 */
 export const titleForLevel = (level: number): (typeof TITLES)[number] =>
   TITLES.reduce((best, t) => (t.level <= level ? t : best), TITLES[0]!);

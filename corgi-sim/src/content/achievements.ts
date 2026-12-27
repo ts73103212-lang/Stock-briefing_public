@@ -69,7 +69,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'battle_1', name: '手合わせの礼', desc: 'バトルではじめて勝つ', stat: 'battleWins', need: 1, bones: 80, tier: 1 },
   { id: 'battle_kuro', name: '三人抜き', desc: 'バトルでクロさんに勝つ', stat: 'battleRank', need: 3, bones: 200, tier: 2 },
   { id: 'battle_frank', name: '先生を越えた日', desc: 'バトルでフランク先生に勝つ', stat: 'battleRank', need: 4, bones: 400, tier: 3 },
-  { id: 'battle_last', name: '寡黙なる頂', desc: 'バトルの最後の相手に勝つ', stat: 'battleRank', need: 6, bones: 1000, tier: 4 },
+  { id: 'battle_last', name: '玉座の主', desc: 'バトルの最後の相手に勝つ', stat: 'battleRank', need: 6, bones: 1000, tier: 4 },
   { id: 'battle_20', name: '勝負の常連', desc: 'バトルに20回勝つ', stat: 'battleWins', need: 20, bones: 400, tier: 3 },
 
   // 先生となかよく

@@ -6,10 +6,12 @@ export type FrankMood = 'laugh' | 'smile' | 'teach' | 'worry' | 'wonder';
 export type MiraiMood = 'normal' | 'think' | 'worry' | 'surprise' | 'happy';
 export type DaisukeMood = 'normal' | 'hype' | 'cool' | 'rush' | 'panic' | 'sorry';
 export type KuroMood = 'normal' | 'loupe' | 'doubt' | 'smile';
-export type DanieleMood = 'normal' | 'sharp' | 'closed';
+export type DanieleMood = 'normal' | 'sharp' | 'closed' | 'sneer' | 'glare';
 
-/** セリフ1つ。スマホで読むため text は 60字以内。 */
-export type Line =
+/** セリフ1つ。スマホで読むため text は 60字以内。
+ *  fx は会話劇の仕掛け（dark=明かりが消える、bolt=雷とともに姿をあらわす）、as は名前を伏せるときの表示、skin は「鬼」の先生 */
+export type Line = Said & { fx?: 'dark' | 'bolt'; as?: string; skin?: 'oni' };
+type Said =
   | { who: 'frank'; mood: FrankMood; text: string }
   | { who: 'mirai'; mood: MiraiMood; text: string }
   | { who: 'daisuke'; mood: DaisukeMood; text: string }

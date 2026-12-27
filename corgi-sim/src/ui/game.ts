@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { REACTIONS, RIVAL_LINES } from '../content/lines';
+import { JEERS, REACTIONS, RIVAL_LINES } from '../content/lines';
 import { stageById } from '../content/stages';
 import type { CharId, Line } from '../content/types';
 import type { ReasonTag, Side } from '../engine/broker';
@@ -13,7 +13,8 @@ import { pick, signed } from './lib/fmt';
 import { go, play, route, sheetOpen } from './nav';
 
 export interface Feed { m: number; who: CharId; mood: string; text: string; term?: string; hot?: boolean }
-const RIVAL_MOOD: Record<string, Record<string, string>> = { mirai: { buy: 'think', short: 'think', win: 'happy', lose: 'worry', stop: 'worry' }, daisuke: { buy: 'hype', short: 'cool', win: 'hype', lose: 'panic', stop: 'sorry' }, kuro: { buy: 'loupe', short: 'doubt', win: 'smile', lose: 'doubt' }, frank: { buy: 'teach', short: 'teach', win: 'laugh', lose: 'worry', stop: 'worry', idle: 'smile', sell: 'smile', cover: 'smile' }, daniele: { buy: 'sharp', short: 'sharp', win: 'closed', idle: 'closed' } };
+const RIVAL_MOOD: Record<string, Record<string, string>> = { mirai: { buy: 'think', short: 'think', win: 'happy', lose: 'worry', stop: 'worry' }, daisuke: { buy: 'hype', short: 'cool', win: 'hype', lose: 'panic', stop: 'sorry' }, kuro: { buy: 'loupe', short: 'doubt', win: 'smile', lose: 'doubt' }, frank: { buy: 'teach', short: 'teach', win: 'laugh', lose: 'worry', stop: 'worry', idle: 'smile', sell: 'smile', cover: 'smile' }, daniele: { buy: 'normal', short: 'sharp', win: 'sneer', lose: 'glare', stop: 'closed', idle: 'sharp' } };
+const JEER_MOOD: Record<string, string> = { big_win: 'glare', take_profit: 'sharp', stop_hit: 'normal', patience: 'sharp', limit_hit: 'sharp', no_stop: 'glare' };
 export const SPEEDS = [0.5, 1, 2, 4, 8] as const;
 export type QtyBy = 'fix' | 'risk' | 'half' | 'max';
 /** rr は損切り幅の何倍で利確するか。tp は値段を直接決めたとき */
@@ -45,7 +46,7 @@ export class Game {
     this.frame.value++; if (now - this.saved > 6000) this.persist();
   };
   private say(l: Line | Feed, m = this.s.sim.minute) { const f: Feed = 'm' in l ? l : { m, who: l.who, mood: l.mood, text: l.text }; this.feed.value = [...this.feed.value.slice(-59), f]; }
-  private react(k: string, gap = 0) { const foe = this.s.init.battle?.foe, L = foe ? REACTIONS[k]?.filter(l => l.who === foe) : REACTIONS[k]; if (!L?.length) return; const m = this.s.sim.minute; if (gap && m - (this.cool.get(k) ?? -999) < gap) return; this.cool.set(k, m); this.say(pick(L)); this.quietUntil = performance.now() + 2600; }
+  private react(k: string, gap = 0) { const foe = this.s.init.battle?.foe, L: Line[] | undefined = foe === 'daniele' ? JEERS[k]?.map(text => ({ who: 'daniele', mood: JEER_MOOD[k] ?? 'sneer', text }) as Line) : foe ? REACTIONS[k]?.filter(l => l.who === foe) : REACTIONS[k]; if (!L?.length) return; const m = this.s.sim.minute; if (gap && m - (this.cool.get(k) ?? -999) < gap) return; this.cool.set(k, m); this.say(pick(L)); this.quietUntil = performance.now() + 2600; }
   private show(kind: 'bell' | 'lunch' | 'news' | 'close', title: string, text?: string) { const id = ++this.fid; this.flash.value = { kind, title, ...(text ? { text } : {}), id }; setTimeout(() => { if (this.flash.value?.id === id) this.flash.value = null; }, kind === 'news' ? 5200 : 2000); }
   private xy() { return this.at?.() ?? { x: innerWidth / 2, y: innerHeight * 0.4 }; }
   afterAct() { this.handle(this.s.drain()); this.frame.value++; this.persist(); }
@@ -58,17 +59,18 @@ export class Game {
       else if (e.type === 'afternoon') this.react('afternoon');
       else if (e.type === 'news') { sfx('news'); heat(7000); buzz([20, 60, 20]); if (this.s.broker.pos.size || this.s.broker.pending.length) this.fast.value = false; /* 保有や注文があるときだけ、考える時間を渡す */ if (e.stock >= 0 && e.stock !== this.cur.value) this.alert.value = [...new Set([...this.alert.value, e.stock])]; this.show('news', e.n.title, e.n.body); }
       else if (e.type === 'coach') { if (this.fast.value || performance.now() < this.quietUntil || e.stock !== this.cur.value) continue; this.say({ m, who: 'frank', mood: e.say.mood, text: e.say.text, ...(e.say.term ? { term: e.say.term } : {}) }); }
-      else if (e.type === 'rival') { if (this.fast.value || (!save.value.settings.rivals && !this.s.init.battle) || performance.now() < this.quietUntil) continue; const L = RIVAL_LINES[e.who][e.act as 'buy']; if (L?.length && Math.random() < 0.75) this.say({ m, who: e.who, mood: RIVAL_MOOD[e.who][e.act] ?? 'normal', text: pick(L) }); }
+      else if (e.type === 'rival') { if (this.fast.value || (!save.value.settings.rivals && !this.s.init.battle) || performance.now() < this.quietUntil) continue; if (this.s.init.battle?.money) { if (m - (this.cool.get('foe') ?? -99) < 12) continue; this.cool.set('foe', m); } /* 上の3人は何度も売り買いするので、つぶやきは間をあける */ const L = RIVAL_LINES[e.who][e.act as 'buy']; if (L?.length && Math.random() < 0.75) this.say({ m, who: e.who, mood: RIVAL_MOOD[e.who][e.act] ?? 'normal', text: pick(L) }); }
       else if (e.type === 'calm') { const c = e.e; if (c.delta < 0) { sfx('down'); buzz([30, 40, 30]); const k = ({ chase: 'chase', nanpin: 'nanpin', revenge: 'revenge', overtrade: 'overtrade', nostop: 'no_stop' } as Record<string, string>)[c.key]; if (k) this.react(k); } else if (c.key === 'patience') this.react('patience'); if (this.s.calmValue < 35) this.react('calm_low', 40); }
       else if (e.type === 'broker') {
         const b = e.e, p = this.xy();
         if (b.type === 'reject') { sfx('warn'); this.say({ m, who: 'frank', mood: 'worry', text: b.why }); }
         else if (b.type === 'entry') { sfx(b.trade.side > 0 ? 'buy' : 'sell'); buzz(18); this.fast.value = false; if (b.limit) this.react('limit_hit'); else this.react(b.trade.side > 0 ? 'buy' : 'sell_short'); }
-        else { const x = b.exit, cap = this.s.init.cfg.capital, big = Math.abs(b.trade.pnl) > cap * 0.012; pop(p.x, p.y, `${signed(x.pnl)}円`, x.pnl > 0 ? '#ffe6a3' : '#b9c8ea', big ? 34 : 26); buzz(x.pnl > 0 ? [15, 30, 15] : 30); if (x.pnl > 0) { sfx('win'); coins(p.x, p.y, Math.min(40, 8 + Math.round((x.pnl / cap) * 2600))); } else sfx(x.why === 'stop' ? 'stop' : 'lose'); if (!b.flat) continue; if (this.draft.value && b.trade.stock === this.cur.value) this.draft.value = null; /* 持ち株がなくなったら、買い増しの注文票は閉じる */ if (x.why !== 'manual') this.lock(900); /* 自動で決済された直後は「全部売る」が「空売り」に変わるので、押し間違いを受け付けない */ if (x.why === 'close') this.react('forced_close'); else if (x.why === 'stop' && b.trade.pnl <= 0) this.react('stop_hit'); else if (b.trade.pnl > 0) this.react(big ? 'big_win' : 'take_profit'); else this.react(big ? 'big_loss' : 'stop_hit'); }
+        else { const x = b.exit, cap = this.s.init.cfg.capital, big = Math.abs(b.trade.pnl) > cap * 0.012; pop(p.x, p.y, `${signed(x.pnl)}円`, x.pnl > 0 ? '#ffe6a3' : '#b9c8ea', big ? 34 : 26); buzz(x.pnl > 0 ? [15, 30, 15] : 30); if (x.pnl > 0) { sfx('win'); coins(p.x, p.y, Math.min(40, 8 + Math.round((x.pnl / cap) * 2600))); } else sfx(x.why === 'stop' ? 'stop' : 'lose'); if (!b.flat) continue; if (this.draft.value && b.trade.stock === this.cur.value) this.draft.value = null; /* 持ち株がなくなったら、買い増しの注文票は閉じる */ if (x.why !== 'manual') this.lock(900); /* 自動で決済された直後は「全部売る」が「空売り」に変わるので、押し間違いを受け付けない */ if (x.why === 'time') this.say({ m, who: 'frank', mood: 'teach', text: `${this.s.sim.stocks[b.trade.stock]!.spec.company.name}は、持ち時間いっぱい。自動で手じまいになったよ` }); else if (x.why === 'close') this.react('forced_close'); else if (x.why === 'stop' && b.trade.pnl <= 0) this.react('stop_hit'); else if (b.trade.pnl > 0) this.react(big ? 'big_win' : 'take_profit'); else this.react(big ? 'big_loss' : 'stop_hit'); }
       }
     }
     const mv = this.stock; if (this.s.sim.sub === 0 && !mv.quoting && (Math.abs(mv.ret(3)) > 0.42 || mv.lockedUp || mv.lockedDown)) heat();
     if (this.s.sim.minute === CONT - 15 && this.s.sim.sub === 0 && this.s.broker.pos.size) this.react('near_close', 999);
+    if (this.s.sim.sub === 0) for (const p of this.s.broker.pos.values()) if (this.s.broker.timeLeft(p.stock) === 10) { sfx('news'); this.say({ m: this.s.sim.minute, who: 'frank', mood: 'teach', text: `${this.s.sim.stocks[p.stock]!.spec.company.name}の持ち時間は、あと10分。どこで降りようか` }); }
     if (!this.s.broker.trades.length && this.s.sim.minute === 90 && this.s.sim.sub === 0) this.react('wait_good', 999);
   }
   private finish() { this.done = true; this.fast.value = false; sfx('gong'); this.show('close', '大引け', '一日おつかれさま'); this.frame.value++; const out = finishSession(this.s); play.out = out; setTimeout(() => { if (route.value.n === 'trade' && play.s === this.s) go({ n: 'result' }); }, 1900); }

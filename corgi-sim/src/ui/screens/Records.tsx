@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { PATTERNS } from '../../content/patterns';
-import { TITLES, titleForLevel } from '../../content/titles';
+import { TITLES, titleForLevel, titleNow } from '../../content/titles';
 import { PATTERN_IDS } from '../../content/types';
 import type { SessionRecord } from '../../game/save';
 import { DIFF_NAME } from '../../game/economy';
@@ -11,6 +11,7 @@ import { Btn, Header, Icon, Meter, Pic, Seg, Sheet } from '../components/ui';
 import { date, pct, signed, tone, yen } from '../lib/fmt';
 import { go } from '../nav';
 import { guardStart, startSession } from '../game';
+import { CrownCard } from './Cine';
 import { QNAME } from './Result';
 
 type V = 'sum' | 'pat' | 'log' | 'cal';
@@ -19,10 +20,10 @@ export function Records() {
   return <div class="screen"><Header title="成長の記録" back={false} /><div class="scroll"><div class="wrap"><Seg label="表示" v={v} opts={[{ v: 'sum', name: 'まとめ' }, { v: 'pat', name: '型べつ' }, { v: 'log', name: '日誌' }, { v: 'cal', name: '暦' }]} on={setV} />{v === 'sum' ? <Sum /> : v === 'pat' ? <Pats /> : v === 'log' ? <Log /> : <Cal />}</div></div></div>;
 }
 function Sum() {
-  const s = save.value, L = level.value, T = titleForLevel(L.level), nx = TITLES.find(t => t.level > L.level), R = s.records.filter(r => !r.watch), last = R.slice(0, 30).reverse(), avg = (f: (r: SessionRecord) => number, a: SessionRecord[]) => (a.length ? Math.round(a.reduce((x, r) => x + f(r), 0) / a.length) : null); const A = R.slice(0, 10), B = R.slice(10, 20), st = s.stats, [tb, setTb] = useState(false);
+  const s = save.value, L = level.value, T = titleNow(L.level, s.battle.win), nx = TITLES.find(t => t.level > L.level), R = s.records.filter(r => !r.watch), last = R.slice(0, 30).reverse(), avg = (f: (r: SessionRecord) => number, a: SessionRecord[]) => (a.length ? Math.round(a.reduce((x, r) => x + f(r), 0) / a.length) : null); const A = R.slice(0, 10), B = R.slice(10, 20), st = s.stats, [tb, setTb] = useState(false);
   const ax = ['入口', '守り', '出口', '規律'].map((n, i) => ({ n, v: avg(r => r.ax[i]!, A), p: avg(r => r.ax[i]!, B) })), weak = [...ax].filter(x => x.v !== null).sort((a, b) => a.v! - b.v!)[0];
   const TIP: Record<string, string> = { 入口: '追い風と向かい風を数えてから入ると伸びます。', 守り: '「1%リスク」ボタンで株数を決めると伸びます。', 出口: '利確の目標を先に置くと伸びます。', 規律: '負けたあと5分は手を出さない、と決めると伸びます。' };
-  return <><div class="card gilt"><div class="row" style={{ gap: 14 }}><Pic n="rankA" s={58} /><div class="grow"><span class="xs t2">レベル <b class="num gold" style={{ fontSize: 17 }}>{L.level}</b></span><h2 style={{ fontSize: 21 }}>{T.title}</h2><span class="xs t2">{T.note}</span></div></div><Meter v={(L.into / L.need) * 100} style={{ marginTop: 10 }} /><div class="row xs t3 num" style={{ justifyContent: 'space-between', marginTop: 4 }}><span>{L.into}/{L.need}</span>{nx && <span>Lv {nx.level}「{nx.title}」</span>}</div></div>
+  return <>{T.king && <CrownCard again={() => go({ n: 'cine', k: 'crown', then: () => go({ n: 'records' }), back: () => go({ n: 'records' }) })} />}<div class="card gilt"><div class="row" style={{ gap: 14 }}><Pic n="rankA" s={58} /><div class="grow"><span class="xs t2">レベル <b class="num gold" style={{ fontSize: 17 }}>{L.level}</b></span><h2 style={{ fontSize: 21 }}>{T.king ? titleForLevel(L.level).title : T.title}</h2><span class="xs t2">{T.king ? titleForLevel(L.level).note : T.note}</span></div></div><Meter v={(L.into / L.need) * 100} style={{ marginTop: 10 }} /><div class="row xs t3 num" style={{ justifyContent: 'space-between', marginTop: 4 }}><span>{L.into}/{L.need}</span>{nx && <span>Lv {nx.level}「{nx.title}」</span>}</div></div>
     <div class="kv"><div><span class="xs t3">取引した日</span><b>{st.sessions ?? 0}</b></div><div><span class="xs t3">売買の回数</span><b>{st.trades ?? 0}</b></div><div><span class="xs t3">勝率</span><b>{st.trades ? `${Math.round(((st.wins ?? 0) / st.trades) * 100)}%` : '―'}</b></div><div><span class="xs t3">守った損切り</span><b>{st.stopsHonored ?? 0}</b></div><div><span class="xs t3">良い負け</span><b>{st.goodLosses ?? 0}</b></div><div><span class="xs t3">最高の判断点</span><b>{st.bestScore ?? '―'}</b></div></div>
     <div class="card"><div class="head"><h2>判断点の移り変わり</h2><button type="button" class="xs t2 more" onClick={() => setTb(!tb)}>{tb ? 'グラフで見る' : '表で見る'}</button></div>{tb ? <table class="tbl"><thead><tr><th>日付</th><th>型</th><th class="r">判断点</th><th class="r">損益</th></tr></thead><tbody>{[...last].reverse().map(r => <tr key={r.at}><td class="num">{date(r.at)}</td><td>{PATTERNS[r.pat].name}</td><td class="num r">{r.j}</td><td class={`num r ${tone(r.pnl)}`}>{signed(r.pnl)}</td></tr>)}</tbody></table> : <LineChart label="判断点の推移" pts={last.map(r => ({ x: date(r.at), y: r.j, note: '点' }))} f={n => String(Math.round(n))} base={60} color="#2aa39a" />}</div>
     <div class="card"><h2 style={{ fontSize: 17 }}>4つの力（直近10回の平均）</h2>{ax[0]!.v === null ? <p class="sm t3" style={{ padding: '10px 0' }}>1回取引すると表示されます。</p> : <><div class="axes" style={{ margin: '10px 0' }}>{ax.map(x => <div key={x.n}><span class="n">{x.n}</span><div class="b" style={{ background: '#050b18' }}><i style={{ width: `${x.v}%`, background: 'linear-gradient(90deg,#5e4ec0,#8d7bf0)' }} /></div><b class="num">{x.v}</b>{x.p !== null && <span class="xs t3 d">前の10回より {x.v! - x.p >= 0 ? '+' : '−'}{Math.abs(x.v! - x.p)}</span>}</div>)}</div>{weak && <p class="sm t2"><b class="gold">伸びしろは「{weak.n}」。</b>{TIP[weak.n]}</p>}</>}</div>

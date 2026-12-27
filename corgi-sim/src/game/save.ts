@@ -10,8 +10,10 @@ import { signal } from '@preact/signals';
 
 export type Experience = 'new' | 'some' | 'pro';
 /** 進行中のバトル。me と foe は、終わった日の点数 */
-export interface BattleRun { key: BattleKey; id: string; me: DayPoints[]; foe: DayPoints[] }
-export interface BattleBook { cur: BattleRun | null; win: Partial<Record<BattleKey, number>>; lose: Partial<Record<BattleKey, number>>; seen: boolean }
+/** v は勝負の決まりの版。2 から、フランク先生より上は損益だけの勝負 */
+export interface BattleRun { key: BattleKey; id: string; me: DayPoints[]; foe: DayPoints[]; v?: number }
+export const RULES = 2;
+export interface BattleBook { cur: BattleRun | null; win: Partial<Record<BattleKey, number>>; lose: Partial<Record<BattleKey, number>>; seen: boolean; /** ダニエレをはじめて越えた日と、合計のもうけ（円） */ crown?: { d: string; me: number; foe: number } }
 /** bgm は音量（0〜100、0で鳴らさない） */
 export interface Settings { sound: boolean; bgm: number; haptics: boolean; colors: 'jp' | 'us'; pauseOnOrder: boolean; oneTap: boolean; coach: boolean; speed: number; motion: boolean; rivals: boolean; /** はじめるときに全画面にする */ full: boolean }
 export interface PatternStat { n: number; tb: number; bt: number; sumJ: number; pnl: number; drills: number; hits: number }
@@ -69,6 +71,8 @@ export function migrate(x: unknown): SaveData | null {
   for (const k of Object.keys(f)) { const a = f[k], b = x[k]; if (b === undefined) continue; if (a === null || (k === 'active' || k === 'env' || k === 'last')) out[k] = b; else if (Array.isArray(a)) { if (Array.isArray(b)) out[k] = b; } else if (isObj(a)) { if (isObj(b)) out[k] = { ...a, ...b }; } else if (typeof a === typeof b && (typeof b !== 'number' || Number.isFinite(b))) out[k] = b; }
   const s = out as unknown as SaveData; if (x.top === undefined) s.top = s.exp; s.xp = Math.max(0, s.xp); s.bones = Math.max(0, Math.round(s.bones)); if (s.active && (!isObj(s.active) || !Array.isArray(s.active.log))) s.active = null; if (s.last && (!isObj(s.last) || !isObj(s.last.s) || !isObj(s.last.out))) s.last = null;
   const R = s.battle.cur; if (R && (!isObj(R) || typeof R.id !== 'string' || !BATTLES.some(b => b.key === R.key) || !Array.isArray(R.me) || !Array.isArray(R.foe) || R.me.length !== R.foe.length)) s.battle = { ...s.battle, cur: null };
+  // 決まりが変わった相手との途中の勝負は、負けにせずに取り消す
+  const C = s.battle.cur; if (C && C.v !== RULES && BATTLES.findIndex(b => b.key === C.key) >= 2) { s.battle = { ...s.battle, cur: null }; if (s.active?.init?.battle) s.active = null; }
   if (![0.5, 1, 2, 4, 8].includes(s.settings.speed)) s.settings = { ...s.settings, speed: s.settings.speed < 0.5 ? 0.5 : 1 }; delete (s.settings as unknown as Record<string, unknown>)['music']; return s;
 }
 let mem: string | null = null; // localStorage が使えない環境用

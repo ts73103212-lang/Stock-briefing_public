@@ -46,10 +46,10 @@ export const charName = (id: CharId) => NAMES[id];
 export const shortName = (id: CharId) => NAMES[id].replace(/先生|ちゃん|先輩|さん/, '');
 export const MODE_NAME: Record<string, string> = { free: 'フリー', daily: '今日の相場', replay: '復習', battle: 'バトル', stage: '授業' };
 /** 丸い顔アイコン。先生は着せ替えがそのまま反映される */
-export function Face({ who, mood, size = 52, talk }: { who: CharId; mood?: string; size?: number; talk?: boolean }) {
+export function Face({ who, mood, size = 52, talk, oni }: { who: CharId; mood?: string; size?: number; talk?: boolean; /** 「鬼」の先生 */ oni?: boolean }) {
   return (
     <div class="face" style={{ width: size, height: size }} role="img" aria-label={NAMES[who]}>
-      {who === 'frank' ? <div style={{ position: 'absolute', width: '152%', left: '-29%', top: '5%' }}><Rig mood={(mood ?? 'smile') as FrankMood} live={false} talk={talk} /></div> : <img src={src(`chars/${who}_${mood ?? 'normal'}.webp`)} alt="" />}
+      {who === 'frank' && oni ? <img src={src('frank/oni.webp')} alt="" /> : who === 'frank' ? <div style={{ position: 'absolute', width: '152%', left: '-29%', top: '5%' }}><Rig mood={(mood ?? 'smile') as FrankMood} live={false} talk={talk} /></div> : <img src={src(`chars/${who}_${mood ?? 'normal'}.webp`)} alt="" />}
     </div>
   );
 }
@@ -60,6 +60,6 @@ export function Typed({ text, speed = 26, onDone, skip }: { text: string; speed?
   useEffect(() => { if (skip) { setN(999); if (!done.current) { done.current = true; onDone?.(); } } }, [skip]);
   return <span aria-label={text}><span aria-hidden="true">{text.slice(0, n)}<span style={{ opacity: 0 }}>{text.slice(n)}</span></span></span>;
 }
-export function Say({ who, mood, text, size = 48, me }: { who: CharId; mood?: string; text: string; size?: number; me?: boolean }) {
-  return <div class={`talk ${me ? 'me' : ''}`}><Face who={who} mood={mood} size={size} /><div class={`say grow ${me ? '' : 'tail-l'}`}><b class="who">{NAMES[who]}</b>{text}</div></div>;
+export function Say({ who, mood, text, size = 48, me, oni }: { who: CharId; mood?: string; text: string; size?: number; me?: boolean; oni?: boolean }) {
+  return <div class={`talk ${me ? 'me' : ''}`}><Face who={who} mood={mood} size={size} oni={oni} /><div class={`say grow ${me ? '' : 'tail-l'}`}><b class="who">{NAMES[who]}</b>{text}</div></div>;
 }
