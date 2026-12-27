@@ -48,7 +48,7 @@
 /* 待っている注文。保有があるときも見えて、押すと取り消せる */
 .pend { flex: none; gap: 6px; padding: 2px 12px; overflow-x: auto; scrollbar-width: none; } .pend .chip { flex: none; min-height: 34px; } .desk .pend { padding: 0 0 6px; }
 /* 横向きの画面では、注文ボタンを列の下に貼り付けて常に押せるようにする */
-.desk .order .btn.wide { position: sticky; bottom: 0; z-index: 2; } @media (min-width: 620px) and (max-height: 520px) { .desk .order .cashrow { position: sticky; bottom: 46px; z-index: 2; margin-inline: -8px; padding: 1px 10px; background: #0f1e3b; } }
+.desk .order .btn.wide { position: sticky; bottom: 0; z-index: 2; } @media (min-width: 620px) and (max-height: 520px) { .desk .order .cashrow { position: sticky; bottom: 44px; z-index: 1; margin-inline: -8px; padding: 1px 10px; background: #0f1e3b; box-shadow: 0 10px #0f1e3b; } }
 @media (prefers-reduced-motion: reduce) { .flash:not(.news) { animation: none !important; opacity: 1; } }
 
 /* ── スマホの取引画面 ── */

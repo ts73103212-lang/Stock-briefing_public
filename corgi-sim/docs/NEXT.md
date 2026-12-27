@@ -68,6 +68,7 @@
 | `cd tools/check/device && node hidpi.cjs` | 画素密度1〜3倍で、コインや紙吹雪の位置と、着せ替えの先生の横ずれ。ほかの道具は1倍で見ているので、画面に重ねる演出を直したら必ず回す |
 | `node tools/check/v130.cjs 幅 高さ 名前 dist-embed 部品`（t k b o 5 c。l は dist-lab で） | 1.3.0 の画面。t=表紙と案内 k=控え b=バトル一覧 o=注文票 5=5銘柄 c=差金決済 l=確認用の道具。先に組み立てておく |
 | `node tools/check/v140.cjs 幅 高さ 名前 部品 [出力先]`（f n d w c m q r l k） | 特別な場面とバトルの画面。f=先生の手紙 n=鬼の登場 d=ダニエレの登場 w=鬼に勝った直後からダニエレの登場まで c=戴冠 m・q=お金の表示（フランク・ダニエレ） r=相手の売り買い l=バトルの一覧 k=称号。先に `npx vite --mode lab --port 5201` を立てておく |
+| `node tools/check/v150.cjs 幅 高さ 名前 [部品] [出力先]`（a s t c x） | 1.5.0 の売買画面のお金と利確。a=買い s=空売り t=利確の値段 c=持ち越しの勝負 x=お金が足りない・上限・特別気配など。5200番 |
 | `cd tools/check/device && node pwa.cjs`、`node emb.cjs "allow-scripts allow-same-origin" 名前` | オフラインと更新、埋め込み版。先に `npm run build` と `npx vite build --mode embed --outDir dist-embed` |
 
 フォントの元は `raw.githubusercontent.com/google/fonts/main/ofl/` から取れる（ファイル名は `tools/fonts.py` の先頭。`fonttools` と `brotli` が要る）。
