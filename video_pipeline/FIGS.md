@@ -71,7 +71,7 @@ scenes:
 | fork | 分かれ道 | from, items: [[条件,結果]]×2 | 2つ |
 | scale | てんびん（期待と実績） | l/r: {t,img,c}, tilt: -1〜1（正＝右が重い）, note | 右、傾き、note |
 | time | 日付の順 | items: [[日付,文,色]]×2〜5 | 2つ目から |
-| cal | カレンダー | y, m, band: [始,終,文字], marks: {日: [文字,色]}, off: [日] | band、marks |
+| cal | カレンダー | y, m, band: [始,終,文字], marks: {日: [4文字まで,色]}, off: [日] | band、marks |
 | obj / pic | 小物を並べる／絵1枚 | items: [[小物,文字]] ／ img | 2つ目から／なし |
 | word | 言葉の意味 | small, big, sub | sub |
 | quiz | 3択 | q, items: [3つ], ans: 番号（0から） | 答え（前に wait: 1.4 ほど） |
