@@ -282,3 +282,32 @@ def test_track_default_applies_and_request_overrides(monkeypatch):
 def test_rejects_bad_model_or_effort(extra):
     with pytest.raises(ValueError):
         _note(**extra)
+
+
+# --- 動画の部品（track video / aspect raw、2026-12-28 試作） ---
+
+def _video(mutate=lambda r: None):
+    r = {"date": "2026-12-28", "run_id": "r1", "track": "video", "aspect": "raw", "slot": "bg",
+         "panels": [{"n": 1, "prompt": "Background art only.", "refs": []},
+                    {"n": 2, "prompt": "Waist-up shot.", "refs": ["kuro"]}]}
+    mutate(r)
+    return json.dumps(r)
+
+
+def test_video_request_ok_and_subdir():
+    req = load_request(_video())
+    assert str(out_subdir(req)) == "manga/video/2026-12-28/bg"
+    jobs = build_jobs(req, REPO)
+    assert [j["aspect"] for j in jobs] == ["raw", "raw"]
+    assert jobs[0]["prompt"].startswith("Japanese anime style")
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda r: r.update(aspect="wide"),
+    lambda r: r.update(track="note"),
+    lambda r: r.pop("slot"),
+    lambda r: r.update(slot="../x"),
+])
+def test_video_rejects(mutate):
+    with pytest.raises(ValueError):
+        load_request(_video(mutate))
