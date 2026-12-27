@@ -16,11 +16,11 @@
 
 ## アーティファクトの道具
 
-`Artifact` ツールか `mcp__claude-artifacts__*` のうち、使えるほうを使う（見当たらなければ ToolSearch で探す）。ページの `index.html` を読むのは read / read_artifact、ほかのファイルを読むのは read_file、ファイルの一覧は list_files、複数のファイルを送るのは publish / publish_files。大きいページは、ツールが保存したファイルを使い、本文を自分で書き写さない。
+`mcp__claude-artifacts__*`（`read_file`・`list_files`・`get_artifact`・`publish_files`。2026-12-28 の点検で使えた）。無ければ `Artifact` ツール。見当たらなければ ToolSearch で探す。ページの `index.html` を読むのは read / read_artifact、ほかのファイルを読むのは read_file、ファイルの一覧は list_files、複数のファイルを送るのは publish / publish_files。大きいページは、ツールが保存したファイルを使い、本文を自分で書き写さない。
 
 ## 手順
 
-0. **動く日か確かめる**: `python3 -m venv /tmp/m && /tmp/m/bin/pip install -q jpholiday && /tmp/m/bin/python -m note_pipeline.market`（リポジトリのルートで）。今日が 2027-01-04 以降、または定期タスクの本文の「動く日」と合わなければ、何もせず終了（通知なし）
+0. **動く日か確かめる**: `python3 -m venv /tmp/m && /tmp/m/bin/pip install -q jpholiday && TZ=Asia/Tokyo /tmp/m/bin/python -m note_pipeline.market`（リポジトリのルートで）。今日が 2027-01-04 以降、または定期タスクの本文の「動く日」と合わなければ、何もせず終了（通知なし）
 1. **題材を選ぶ**: `<DELIVERY_URL>` と `<PAID_DELIVERY_URL>` の `index.html` を保存し、`python3 -I video_pipeline/article.py <index.html>` で一覧を見る（番号の頭8けたが日付）。**今日の日付の記事だけ**を使う。1本も無ければ、何もせず終了（通知なし）
    - 縦長（30〜60秒、`key: V1`）: 今日の通常記事から1本。選ぶ順は ①意外な答えがある ②1つの図で見せられる ③会社や言葉を知らない人にも伝わる
    - 横長（60〜180秒、`key: H1`）: 今日の長文記事があれば1本。目安は、話の山が3つなら90秒、5つなら150秒
