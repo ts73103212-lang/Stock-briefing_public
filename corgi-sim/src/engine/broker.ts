@@ -14,7 +14,7 @@ export const TAG_NAME: Record<ReasonTag, string> = { breakout: 'ブレイク', p
 export const CAP_NAME = (c: number) => (c === 0.5 ? '持ち金の半分' : `持ち金の${Math.round(1 / c)}分の1`);
 
 export interface Fill { m: number; price: number; qty: number }
-export interface Entry extends Fill { feat: Features; pUp: number; add: boolean; losing: boolean; tag: ReasonTag | null; stop: number | null; target: number | null; equity: number; /** 待って約定した指値か / 入った時点で見えていた、次の節目までの距離 */ limit: boolean; room: number }
+export interface Entry extends Fill { feat: Features; pUp: number; add: boolean; losing: boolean; tag: ReasonTag | null; stop: number | null; target: number | null; equity: number; /** 注文を出した時刻（分）。寄り付き前は -1 */ at: number; /** 待って約定した指値か / 入った時点で見えていた、次の節目までの距離 */ limit: boolean; room: number }
 export interface Exit extends Fill { why: ExitWhy; feat: Features; pnl: number }
 export interface Trade {
   id: number; stock: number; side: Side; entries: Entry[]; exits: Exit[];
@@ -23,7 +23,7 @@ export interface Trade {
   pnl: number; best: number; worst: number; bestM: number; worstM: number; maxQty: number; open: boolean; limitEntry: boolean;
 }
 export interface Position { stock: number; side: Side; qty: number; avg: number; stop: number | null; target: number | null; trade: Trade }
-export interface Pending { id: number; stock: number; side: Side; qty: number; price: number | null; stop: number | null; target: number | null; tag: ReasonTag | null; m: number; /** 注文を出したときの値段 / 約定まで待ったか */ ref: number; waited?: boolean }
+export interface Pending { id: number; stock: number; side: Side; qty: number; price: number | null; stop: number | null; target: number | null; tag: ReasonTag | null; m: number; /** 寄り付き前に出した注文 */ pre?: boolean; /** 注文を出したときの値段 / 約定まで待ったか */ ref: number; waited?: boolean }
 export interface OrderReq { stock: number; side: Side; qty: number; price?: number | null; stop?: number | null; target?: number | null; tag?: ReasonTag | null }
 export type BrokerEvent =
   | { type: 'entry'; trade: Trade; entry: Entry; limit: boolean }
@@ -73,7 +73,7 @@ export class Broker {
 
   order(r: OrderReq): boolean {
     const s = this.st(r.stock); if (this.sim.closed || r.qty <= 0) return false;
-    const o: Pending = { id: this.nid++, stock: r.stock, side: r.side, qty: Math.floor(r.qty / LOT) * LOT, price: r.price ?? null, stop: r.stop ?? null, target: r.target ?? null, tag: r.tag ?? null, m: this.m, ref: r.side > 0 ? s.ask : s.bid }; if (o.price !== null && (this.sim.minute < 0 || s.quoting || o.side * (o.price - o.ref) < 0)) o.ref = o.price;
+    const o: Pending = { id: this.nid++, stock: r.stock, side: r.side, qty: Math.floor(r.qty / LOT) * LOT, price: r.price ?? null, stop: r.stop ?? null, target: r.target ?? null, tag: r.tag ?? null, m: this.m, ...(this.sim.minute < 0 ? { pre: true } : {}), ref: r.side > 0 ? s.ask : s.bid }; if (o.price !== null && (this.sim.minute < 0 || s.quoting || o.side * (o.price - o.ref) < 0)) o.ref = o.price;
     if (!o.qty) return false;
     if (!this.reduces(o) && o.qty > this.maxQty(o.stock, o.side, o.price ?? undefined)) { this.events.push({ type: 'reject', stock: r.stock, why: o.side > 0 && this.lockedOf(o.stock) > 0 ? '今日この銘柄を売ったお金は、今日はもう同じ銘柄に使えないんだ。別の銘柄になら使えるよ' : this.capLeft(o.stock) < this.power ? `この勝負では、1つの銘柄に使えるのは${CAP_NAME(this.rule.cap!)}までだよ` : '買付余力が足りません' }); return false; }
     const waiting = this.sim.minute < 0 || s.quoting || (o.side > 0 ? s.lockedUp : s.lockedDown);
@@ -108,7 +108,7 @@ export class Broker {
   private exec(o: Pending, price: number, limit: boolean) {
     const p = this.pos.get(o.stock); if (p && p.side !== o.side) { this.reduce(p, Math.min(p.qty, o.qty), price, 'manual'); return; }
     const risk0 = o.stop === null ? null : Math.abs(o.ref - o.stop); this.shift(o, price); const s = this.st(o.stock), feat = s.features(), losing = !!p && p.side * (price - p.avg) < 0;
-    const e: Entry = { m: this.m, price, qty: o.qty, feat, pUp: this.probe(feat), add: !!p, losing, tag: o.tag, stop: o.stop ?? p?.stop ?? null, target: o.target ?? p?.target ?? null, equity: this.equity, limit, room: roomOf(s, o.side, price, this.m) };
+    const e: Entry = { m: this.m, price, qty: o.qty, feat, pUp: this.probe(feat), add: !!p, losing, tag: o.tag, stop: o.stop ?? p?.stop ?? null, target: o.target ?? p?.target ?? null, equity: this.equity, at: o.pre ? -1 : o.m, limit, room: roomOf(s, o.side, price, this.m) };
     let trade: Trade;
     if (p) { p.avg = (p.avg * p.qty + price * o.qty) / (p.qty + o.qty); p.qty += o.qty; if (o.stop !== null && o.stop !== p.stop) { p.trade.stopMoves.push({ m: this.m, from: p.stop, to: o.stop, worse: p.stop !== null && p.side * (o.stop - p.stop) < -1e-9 }); p.stop = o.stop; if (p.trade.stop0 === null) { p.trade.stop0 = o.stop; p.trade.risk0 = Math.abs(p.avg - o.stop); } } if (o.target !== null) p.target = o.target; trade = p.trade; trade.entries.push(e); trade.maxQty = Math.max(trade.maxQty, p.qty); }
     else {

@@ -6,6 +6,7 @@ import './styles/trade.css';
 import './styles/result.css';
 import './styles/battle.css';
 import './styles/cine.css';
+import './styles/preopen.css';
 import './styles/keep.css';
 import { App, updateReady } from './ui/App';
 import { homeGap } from './ui/screens/Home';

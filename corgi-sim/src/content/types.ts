@@ -96,6 +96,8 @@ export type Goal =
   | { id: 'wait'; minutes: number; text: string }           // 寄り付きから minutes 分は新規をしない
   | { id: 'flat_by_close'; text: string }                   // 強制決済される前に自分で手じまう
   | { id: 'use_limit'; text: string }                       // 指値注文を使う
+  | { id: 'use_target'; text: string }                      // すべての新規注文に利確を付ける
+  | { id: 'pre_order'; text: string }                       // 寄り付き前に注文を出す
   | { id: 'use_short'; text: string }                       // 空売りを使う
   | { id: 'beat'; rival: 'mirai' | 'daisuke' | 'kuro'; text: string }; // 判断点でライバルを上回る
 
@@ -105,8 +107,8 @@ export type Difficulty = 1 | 2 | 3 | 4 | 5; // 見習い・一人前・熟練・
 export type FeatureId = 'limit' | 'short' | 'board' | 'indicators' | 'margin' | 'multi' | 'daily' | 'dojo' | 'free' | 'oni';
 
 export interface Stage {
-  id: string;              // '1-1' 〜 '6-5'
-  chapter: 1 | 2 | 3 | 4 | 5 | 6;
+  id: string;              // '0-1' 〜 '6-5'
+  chapter: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   title: string;           // 12字以内
   teach: string;           // このステージで学ぶこと（30字以内）
   scenario: PatternId;
@@ -116,11 +118,12 @@ export interface Stage {
   goals: [Goal, Goal, Goal]; // ★1〜3
   outro: Line[];           // 2〜4個。結果に触れない（勝敗どちらでも通る内容）
   unlock?: FeatureId;      // 初クリアで解放
+  cash?: true;             // 信用取引が開いていても、この授業は現物だけの口座
   terms: string[];         // 関連する用語ID 1〜3個
 }
 
 export interface Chapter {
-  no: 1 | 2 | 3 | 4 | 5 | 6;
+  no: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   title: string;
   subtitle: string;
   synopsis: string;        // 2文

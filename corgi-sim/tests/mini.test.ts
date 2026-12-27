@@ -21,7 +21,7 @@ describe('短い控え', () => {
   it('挑めるようになった相手は、控えから戻しても閉じない。前の版の控えは、そのころの条件で開いておく', () => {
     expect(readMini(miniCode(some()))!.battle).toMatchObject({ open: ['daisuke', 'kuro'], met: true }); const s = freshSave(); s.battle.win = { mirai: 1, daisuke: 1 }; const b = readMini(miniCode(s))!; expect(b.battle.open).toEqual([]); expect(b.battle.met).toBeFalsy(); expect(readMini(GOLD)!.battle.open).toEqual(['daisuke']);
   });
-  it('どれだけ遊んでも、アドレスに入る128文字に収まり、使える文字だけでできている', () => { const c = miniCode(full()); expect(c.length).toBeLessThanOrEqual(128); expect('#' + c).toMatch(/^#[A-Za-z0-9._:~-]{1,128}$/); const b = readMini(c)!; expect(b.owned).toHaveLength(ITEMS.length); expect(Object.keys(b.stages)).toHaveLength(30); expect(b.settings.full).toBe(true); });
+  it('どれだけ遊んでも、アドレスに入る128文字に収まり、使える文字だけでできている', () => { const c = miniCode(full()); expect(c.length).toBeLessThanOrEqual(128); expect('#' + c).toMatch(/^#[A-Za-z0-9._:~-]{1,128}$/); const b = readMini(c)!; expect(b.owned).toHaveLength(ITEMS.length); expect(Object.keys(b.stages)).toHaveLength(STAGES.length); expect(b.settings.full).toBe(true); });
   it('写し間違い、途中で切れたもの、別の文字列は受け付けない。アドレスごと貼っても読める', () => {
     const c = miniCode(some()); expect(readMini(`https://example.com/x/y#${c}`)?.xp).toBe(4321); expect(readMini(` ${c.slice(0, 40)}\n${c.slice(40)} `)?.xp).toBe(4321); expect(readMini(c.slice(0, -1))).toBeNull(); const i = 30, z = c[i] === 'B' ? 'C' : 'B'; expect(readMini(c.slice(0, i) + z + c.slice(i + 1))).toBeNull(); for (const t of ['', '#', 'k1', 'CORGI1.a.b', 'section-2', '#top']) expect(readMini(t)).toBeNull();
   });

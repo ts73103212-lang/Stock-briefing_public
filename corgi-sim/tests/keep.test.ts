@@ -21,7 +21,7 @@ describe('記録が消えない', () => {
     a.update(s => { s.xp = 300; }, true); expect(sv.storageOk.value).toBe(false); a.update(s => { s.xp += 1; }, true); expect(a.save.value.xp).toBe(301); w.mockRestore(); a.update(s => { s.xp += 1; }, true); expect(sv.storageOk.value).toBe(true); expect(JSON.parse(disk.get('corgi-sim/save')!).xp).toBe(302);
   });
   it('経験を下げても、開いた章は閉じない。記録を消すと最初に戻る', async () => {
-    const a = await tab(), { STAGES } = await import('../src/content/stages'), last = STAGES[STAGES.length - 1]!; a.onboard('pro'); expect(a.stageOpen(a.save.value, last)).toBe(true); a.onboard('new'); expect(a.stageOpen(a.save.value, last)).toBe(true); expect(a.save.value.exp).toBe('new'); a.resetAll(); expect(a.stageOpen(a.save.value, last)).toBe(false);
+    const a = await tab(), { stageById } = await import('../src/content/stages'), ch3 = stageById('3-5')!, prep = () => a.update(s => { for (const n of [1, 2, 3, 4]) s.stages = { ...s.stages, [`0-${n}`]: { stars: [true, false, false], best: 50, plays: 1 } }; }); a.onboard('pro'); prep(); expect(a.stageOpen(a.save.value, ch3)).toBe(true); a.onboard('new'); expect(a.stageOpen(a.save.value, ch3)).toBe(true); expect(a.save.value.exp).toBe('new'); a.resetAll(); a.onboard('new'); prep(); expect(a.stageOpen(a.save.value, ch3)).toBe(false);
   });
 });
 

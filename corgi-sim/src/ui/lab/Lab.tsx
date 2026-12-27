@@ -4,13 +4,13 @@ import { BATTLES, battleOf, type BattleKey } from '../../content/battles';
 import { GLOSSARY } from '../../content/glossary';
 import { ITEMS } from '../../content/items';
 import { PROVERBS } from '../../content/proverbs';
-import { STAGES } from '../../content/stages';
-import { BOND_STORIES, OPENING } from '../../content/stories';
+import { stageById, STAGES } from '../../content/stages';
+import { BOND_STORIES, OPENING, SEATED } from '../../content/stories';
 import { PATTERN_IDS, type FeatureId, type Line, type PatternId } from '../../content/types';
 import type { DayPoints } from '../../engine/battle';
 import { Session } from '../../engine/session';
 import { DIFF_NAME } from '../../game/economy';
-import { battleInit, beginSession, checkAch, finishSession, freeInit, newCode, notify, resetAll, save, startBattle, toasts, today, update, visit } from '../../game/store';
+import { battleInit, beginSession, checkAch, finishSession, freeInit, newCode, notify, resetAll, save, stageInit, startBattle, toasts, today, update, visit } from '../../game/store';
 import { Btn, Icon, Sheet } from '../components/ui';
 import { startSession } from '../game';
 import { sfx } from '../lib/audio';
@@ -49,6 +49,10 @@ const out = (k: BattleKey, end: 'win' | 'lose', first: boolean) => finale({ key:
 const cine = (k: CineKey) => go({ n: 'cine', k, then: back, back });
 /** 1日分をその場で最後まで進めて、成績の画面を開く。君は一度も売買しない */
 function skipDay(k: BattleKey) { if (!save.value.onboarded) unlockAll(); rich(); startBattle(k); const x = new Session(battleInit()!); beginSession(x.init); while (!x.sim.closed) x.tick(); x.drain(); play.s = x; play.out = finishSession(x); go({ n: 'result' }); }
+/** 授業を、はじめの会話から */
+function lesson(id: string) { if (!save.value.onboarded) unlockAll(); const st = stageById(id)!; go({ n: 'story', title: `${st.id} ${st.title}`, lines: st.intro, then: () => startSession(stageInit(st), () => stageInit(st)), back }); }
+/** 新しく始めた人のアカデミーの開き方。遊んだ記録は変わるので、最後に「全機能を開放」で戻す */
+function academy(exp: 'new' | 'some' | 'pro', zero: boolean) { update(s => { s.onboarded = s.must = true; s.exp = s.top = exp; s.openCh = { new: 0, some: 2, pro: 3 }[exp]; s.stages = zero ? Object.fromEntries(['0-1', '0-2', '0-3', '0-4'].map(i => [i, { stars: [true, true, true] as [boolean, boolean, boolean], best: 90, plays: 1 }])) : {}; }, true); go({ n: 'academy' }); }
 function day(code: string, d: 1 | 2 | 3 | 4 | 5, pat: PatternId) { const i = freeInit(code, d, 1, pat); startSession({ ...i, mode: 'free', assisted: false }, null); }
 
 const Row = ({ t, children }: { t: string; children: preact.ComponentChildren }) => <div class="row" style={{ flexWrap: 'wrap', gap: 6, padding: '6px 0', borderTop: '1px solid var(--line)' }}><b class="sm" style={{ width: 96, flex: 'none' }}>{t}</b><div class="row grow" style={{ flexWrap: 'wrap', gap: 6 }}>{children}</div></div>;
@@ -62,6 +66,10 @@ export function LabButton() {
       <Row t="特別な場面"><B n="先生からの手紙" on={() => cine('frank')} /><B n="鬼の登場" on={() => cine('oni')} /><B n="ダニエレの登場" on={() => cine('daniele')} /><B n="戴冠" on={() => { if (!save.value.battle.crown) update(z => { z.battle = { ...z.battle, crown: { d: today(), me: 4_321_000, foe: 3_987_000 } }; }); cine('crown'); }} /></Row>
       <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>バトルの一覧の見え方</h2><Row t="どこまで勝ったか">{(['はじめたばかり', 'クロに勝った', 'フランクに勝った', '鬼に勝った', '全員に勝った'] as const).map((n, i) => <B key={n} n={n} on={() => { if (!save.value.onboarded) unlockAll(); update(z => { z.battle = { ...z.battle, cur: null, seen: true, win: wins([0, 3, 4, 5, 6][i]!), lose: {}, open: [], met: i > 2 }; }, true); go({ n: 'battle' }); }} />)}</Row>
       <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>ストップ高・ストップ安の日</h2><p class="xs t3" style={{ marginBottom: 6 }}>どの日に起きるか分かっている相場です。早送りで確かめられます。</p>{(['up', 'down'] as const).map(k => <Row key={k} t={k === 'up' ? 'ストップ高' : 'ストップ安'}>{SAMPLES.filter(x => x.k === k).map(x => <B key={x.code} n={`${x.t}（${DIFF_NAME[x.d - 1]}）`} on={() => { if (!save.value.onboarded) unlockAll(); day(x.code, x.d, x.pat); }} />)}</Row>)}
+      <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>寄り付き前と授業</h2><Row t="寄り付き前"><B n="1銘柄" on={() => { if (!save.value.onboarded) unlockAll(); startSession(freeInit(newCode(), 3, 1), null); }} /><B n="3銘柄" on={() => { if (!save.value.onboarded) unlockAll(); startSession(freeInit(newCode(), 3, 3), null); }} /></Row>
+      <Row t="新しい授業">{STAGES.slice(30).map(x => <B key={x.id} n={`${x.id} ${x.title}`} on={() => lesson(x.id)} />)}</Row>
+      <Row t="席に座った後"><B n="株は初めて" on={() => scene('君の席', SEATED.new)} /><B n="少しやったことがある" on={() => scene('君の席', SEATED.some)} /><B n="ふだんから取引" on={() => scene('君の席', SEATED.pro)} /></Row>
+      <Row t="章の開き方"><B n="初めて・0章の前" on={() => academy('new', false)} /><B n="初めて・0章の後" on={() => academy('new', true)} /><B n="少し・0章の後" on={() => academy('some', true)} /><B n="ふだんから・0章の後" on={() => academy('pro', true)} /></Row>
       <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>物語</h2><Row t="はじまり"><B n="オープニング" on={() => scene('相場アカデミーへ', OPENING)} /></Row><Row t="先生との絆">{BOND_STORIES.map(b => <B key={b.bond} n={b.title} on={() => scene(b.title, b.lines, 'room_study')} />)}</Row>
       <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>そのほか</h2><Row t="お知らせ"><B n="昇級証書" on={() => { go({ n: 'home' }); notify({ t: 'level', from: 9, to: 10 }); }} /><B n="新しい機能" on={() => { go({ n: 'home' }); notify({ t: 'feature', f: 'margin' }); }} /><B n="特別な品" on={() => { go({ n: 'home' }); notify({ t: 'item', i: ITEMS.find(i => i.id === 'body_silver')! }); }} /></Row>
       <Row t="数字"><B n="骨コイン+10,000" on={() => update(z => { z.bones += 10_000; }, true)} /><B n="口座を1,000万円に" on={() => update(z => { z.account = 10_000_000; }, true)} /><B n="口座を80万円に（再起）" on={() => update(z => { z.account = 800_000; }, true)} /></Row>

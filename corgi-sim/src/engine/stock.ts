@@ -48,14 +48,20 @@ export class StockSim {
     this.news = [...(s.news ?? [])]; this.openAt = s.quoteDelay ?? 0; this.quoting = this.openAt > 0;
     this.u = this.quoting ? Math.sign(s.gap) * 0.3 : s.gap; this.sprd = spec.large ? 1 : spec.company.cap === 'mid' ? 1 : 2;
     this.att += Math.abs(s.gap) * 0.35 + (s.news?.length ? 0.5 : 0);
-    this.last = this.bid = this.ask = this.px(this.u); this.quote();
+    this.last = this.bid = this.ask = this.px(this.u); this.quote(); this.preQuote();
+  }
+  /** 寄り付き前の気配。本当の寄り値とは少しずれる（ずれ方は値動きと関係がなく、手がかりにならない）。相場の乱数には触れない */
+  private guideU = 0;
+  private preQuote() {
+    const S = this.spec, r = new Rng(`guide|${S.prevClose}|${S.dayVolume}|${S.setup.gap}`); this.guideU = S.setup.gap * (1 + 0.1 * r.normal()) + 0.09 * r.normal();
+    const p = Math.max(this.limitDown, Math.min(this.limitUp, this.px(this.guideU))); this.last = this.bid = this.ask = p; this.guideU = this.toU(p);
   }
   setRng(r: Rng) { this.rng = r; }
   px(u: number) { return roundTick(this.spec.prevClose * Math.exp(u * this.spec.sigma), this.spec.large); }
   toU(p: number) { return Math.log(p / this.spec.prevClose) / this.spec.sigma; }
   get tickYen() { return tickSize(this.last, this.spec.large); }
   /** 寄り付き前の気配（前日比%）。実際の寄り値とは少しずれる */
-  get setupGapPct() { return Math.round(this.spec.setup.gap * this.spec.sigma * 1000) / 10; }
+  get setupGapPct() { return Math.round(this.guideU * this.spec.sigma * 1000) / 10; }
   /** n分前からの動き */
   ret(n: number) { const h = this.uHist; return h.length ? this.u - h[Math.max(0, h.length - 1 - n)]! : 0; }
   get dayHigh() { return this.toU(Math.max(...this.bars.h.slice(this.openAt))); }

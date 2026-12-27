@@ -46,7 +46,7 @@ export const ACHIEVEMENTS: Achievement[] = [
 
   // 学ぶ
   { id: 'stages_15', name: '折り返しの旗', desc: 'アカデミーを15話クリア', stat: 'stagesCleared', need: 15, bones: 300, tier: 2 },
-  { id: 'stages_30', name: '全課程、修了', desc: 'アカデミーを30話すべてクリア', stat: 'stagesCleared', need: 30, bones: 1000, tier: 4 },
+  { id: 'stages_30', name: '全課程、修了', desc: 'アカデミーを30話クリア', stat: 'stagesCleared', need: 30, bones: 1000, tier: 4 },
   { id: 'stars_30', name: '星をひろう犬', desc: 'ステージの星を30個集める', stat: 'stars', need: 30, bones: 250, tier: 2 },
   { id: 'stars_90', name: '満天の星', desc: 'ステージの星を90個集める', stat: 'stars', need: 90, bones: 1000, tier: 4 },
   { id: 'patterns_10', name: '図鑑、はじめました', desc: '相場図鑑に10種類のせる', stat: 'patternsSeen', need: 10, bones: 120, tier: 1 },

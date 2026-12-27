@@ -81,12 +81,12 @@ export class Game {
     if (x.by !== undefined || (n.by !== 'fix' && x.qty === undefined && (x.stop !== undefined || x.limit !== undefined))) n.qty = qtyOf(this.s, this.stock, n); this.draft.value = n;
   }
   cancelDraft() { this.draft.value = null; }
-  submit(d = this.draft.value, now = false) { if (!d || this.done || (!now && this.locked)) return; this.lock(); const s = this.stock, px = entryPx(s, d), qty = Math.min(d.qty, maxOf(this.s.broker, s.idx, d)); if (!qty) { sfx('warn'); return; } this.s.act({ k: 'order', o: { stock: s.idx, side: d.side, qty, price: d.limit, stop: d.stop, target: targetOf(s, d, px), tag: d.tag } }); this.draft.value = null; if (d.limit !== null) sfx('paper'); this.afterAct(); }
+  submit(d = this.draft.value, now = false) { if (!d || this.done || (!now && this.locked)) return; this.lock(); const s = this.stock, px = entryPx(s, d), qty = Math.min(d.qty, maxOf(this.s.broker, s.idx, d)); if (!qty) { sfx('warn'); return; } this.s.act({ k: 'order', o: { stock: s.idx, side: d.side, qty, price: d.limit, stop: d.stop, target: targetOf(s, d, px), tag: d.tag } }); this.draft.value = null; if (d.limit !== null || s.minute < 0) sfx('paper'); this.afterAct(); }
   close(part?: 'half') { const s = this.stock, p = this.s.broker.pos.get(s.idx); if (!p || this.locked || this.done) return; this.lock(); const q = part ? halfOf(p.qty) : undefined; this.s.act({ k: 'close', i: s.idx, ...(q ? { q } : {}) }); this.afterAct(); }
   move(k: 'stop' | 'target', p: number | null) { this.s.act({ k, i: this.stock.idx, p } as never); sfx('tap'); this.afterAct(); }
 }
-/** 値が付くのを待っているか（特別気配や、買い手・売り手のいないストップ高安） */
-export const waiting = (s: StockSim, side: Side) => s.quoting || (side > 0 ? s.lockedUp : s.lockedDown);
+/** 値が付くのを待っているか（寄り付き前、特別気配や、買い手・売り手のいないストップ高安） */
+export const waiting = (s: StockSim, side: Side) => s.minute < 0 || s.quoting || (side > 0 ? s.lockedUp : s.lockedDown);
 /** 入る値段の見当。今より不利な指値は、すぐに今の値段で約定する */
 export const entryPx = (s: StockSim, d: DraftOrder) => { const now = d.side > 0 ? s.ask : s.bid; return d.limit === null || (!waiting(s, d.side) && d.side * (d.limit - now) >= 0) ? now : d.limit; };
 /** 利確の「1倍」にあたる値幅。損切りがなければ標準の幅を使う */

@@ -2,10 +2,10 @@ import { ACHIEVEMENTS } from '../content/achievements';
 import { BATTLES } from '../content/battles';
 import { ITEMS, type Slot } from '../content/items';
 import { PROVERBS } from '../content/proverbs';
-import { STAGES } from '../content/stages';
+import { FIRST, STAGES } from '../content/stages';
 import { BOND_STORIES } from '../content/stories';
 import { PATTERN_IDS, type FeatureId, type StatKey } from '../content/types';
-import { freshSave, openedBefore, type Experience, type SaveData } from './save';
+import { freshSave, openChBefore, openedBefore, type Experience, type SaveData } from './save';
 
 /**
  * 短い控え（続きのコード）。記録の要点だけを128文字までに詰める。
@@ -29,7 +29,8 @@ function layout(s: SaveData, p: Port) {
   p.n(() => EXP.indexOf(s.exp), v => { s.exp = EXP[v] ?? 'new'; }, 3); p.n(() => EXP.indexOf(s.top), v => { s.top = EXP[v] ?? 'new'; }, 3); p.n(() => Number(s.tutorial), v => { s.tutorial = !!v; }, 2);
   p.n(() => s.xp, v => { s.xp = v; }, 2 ** 20); p.n(() => s.bones, v => { s.bones = v; }, 2 ** 17); p.n(() => s.bond, v => { s.bond = v; }, 4096); p.n(() => Math.round(s.account / 1000), v => { s.account = v * 1000; }, 2 ** 22); p.n(() => s.restarts, v => { s.restarts = v; }, 16);
   p.bits(10, i => s.features.includes(FEAT[i]!), i => { s.features = [...s.features, FEAT[i]!]; });
-  for (let i = 0; i < 30; i++) p.n(() => { const x = s.stages[STAGES[i]!.id]; return x ? 1 + (x.stars[0] ? 1 : 0) + (x.stars[1] ? 2 : 0) + (x.stars[2] ? 4 : 0) : 0; }, v => { if (v) s.stages = { ...s.stages, [STAGES[i]!.id]: { stars: [!!((v - 1) & 1), !!((v - 1) & 2), !!((v - 1) & 4)], best: 0, plays: 1 } }; }, 9);
+  const stage = (i: number) => p.n(() => { const x = STAGES[i] && s.stages[STAGES[i]!.id]; return x ? 1 + (x.stars[0] ? 1 : 0) + (x.stars[1] ? 2 : 0) + (x.stars[2] ? 4 : 0) : 0; }, v => { if (v && STAGES[i]) s.stages = { ...s.stages, [STAGES[i]!.id]: { stars: [!!((v - 1) & 1), !!((v - 1) & 2), !!((v - 1) & 4)], best: 0, plays: 1 } }; }, 9);
+  for (let i = 0; i < FIRST; i++) stage(i);
   p.bits(48, i => !!ITEMS[i] && s.owned.includes(ITEMS[i]!.id), i => { if (ITEMS[i]) s.owned = [...new Set([...s.owned, ITEMS[i]!.id])]; });
   for (const k of SLOTS) p.n(() => 1 + ITEMS.findIndex(x => x.id === s.equip[k]), v => { s.equip = { ...s.equip, [k]: ITEMS[v - 1]?.slot === k ? ITEMS[v - 1]!.id : k === 'room' ? 'room_study' : null }; }, 49);
   for (let i = 0; i < 6; i++) for (const w of ['win', 'lose'] as const) p.n(() => s.battle[w][BATTLES[i]!.key] ?? 0, v => { if (v) s.battle = { ...s.battle, [w]: { ...s.battle[w], [BATTLES[i]!.key]: v } }; }, 8);
@@ -46,6 +47,8 @@ function layout(s: SaveData, p: Port) {
   p.n(() => Number(s.battle.seen), v => { s.battle = { ...s.battle, seen: !!v }; }, 2); p.n(() => Number(s.asked), v => { s.asked = !!v; }, 2); p.n(() => Number(s.guided), v => { s.guided = !!v; }, 2);
   // 1.5.0 から。古いコードでは印が 0 なので、そのころの条件で、挑めた相手を開いておく
   p.n(() => 1, v => { s.battle = { ...s.battle, open: v ? [] : openedBefore(s.battle.win) }; }, 2); p.bits(6, i => s.battle.open.includes(BATTLES[i]!.key), i => { s.battle = { ...s.battle, open: [...new Set([...s.battle.open, BATTLES[i]!.key])] }; }); p.n(() => Number(!!s.battle.met), v => { if (v) s.battle = { ...s.battle, met: true }; }, 2);
+  // 1.6.0 から。0 は古いコード（そのころの条件で開いていた章を、そのまま開いておく）。足した授業は7話分の欄を取ってある
+  p.n(() => s.openCh + 1, v => { s.openCh = v ? v - 1 : openChBefore(s.top); }, 8); p.n(() => Number(s.must), v => { s.must = !!v; }, 2); for (let i = FIRST; i < FIRST + 7; i++) stage(i);
 }
 const dayOf = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** 同じ人の記録かを見分ける、短い番号。作った時刻から決まり、短い控えから戻しても変わらない */

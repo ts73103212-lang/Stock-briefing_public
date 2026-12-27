@@ -3,7 +3,7 @@ import { ACHIEVEMENTS, MISSIONS } from '../content/achievements';
 import { BATTLES, battleOf, type BattleKey } from '../content/battles';
 import { itemById, type Item, type Slot } from '../content/items';
 import { PROVERBS } from '../content/proverbs';
-import { stageById, STAGES } from '../content/stages';
+import { FIRST, LATER, PATH, stageById, STAGES } from '../content/stages';
 import { PATTERN_IDS, type Achievement, type FeatureId, type Goal, type Mission, type MissionKind, type PatternId, type Proverb, type Stage, type StatKey } from '../content/types';
 import { battlePoints, matchOf, sumPoints, type DayPoints } from '../engine/battle';
 import { PATTERN_POOL } from '../engine/day';
@@ -14,7 +14,7 @@ import type { Trade } from '../engine/broker';
 import type { Session, SessionInit } from '../engine/session';
 import { levelOf, sessionReward, type Reward } from './economy';
 import { cameFrom, forget, mirror, offer, recover } from './keep';
-import { freshSave, loadSave, newerSave, RULES, START_ACCOUNT, wipeSave, writeSave, type Experience, type SaveData, type SessionRecord, type Settings } from './save';
+import { freshSave, loadSave, newerSave, RULES, SKIP, START_ACCOUNT, wipeSave, writeSave, type Experience, type SaveData, type SessionRecord, type Settings } from './save';
 
 export const save = signal<SaveData>(loadSave());
 let timer = 0, dirty = false;
@@ -58,14 +58,23 @@ const EXP: Experience[] = ['new', 'some', 'pro'];
 export function onboard(exp: Experience) {
   offer.value = null;
   update(s => {
-    s.exp = exp; if (EXP.indexOf(exp) > EXP.indexOf(s.top)) s.top = exp; s.onboarded = true; const F: FeatureId[] = exp === 'new' ? [] : exp === 'some' ? ['free', 'daily', 'limit', 'indicators', 'dojo'] : ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi']; for (const f of F) unlock(s, f, true);
+    if (!s.onboarded) s.must = true; s.openCh = Math.max(s.openCh, SKIP[exp]); s.exp = exp; if (EXP.indexOf(exp) > EXP.indexOf(s.top)) s.top = exp; s.onboarded = true; const F: FeatureId[] = exp === 'new' ? [] : exp === 'some' ? ['free', 'daily', 'limit', 'indicators', 'dojo'] : ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi']; for (const f of F) unlock(s, f, true);
     s.assets = [{ d: today(), v: s.account }];
   }, true);
   visit();
 }
-/** 章の開放。経験者は最初から先の章を選べる */
-export function stageOpen(s: SaveData, st: Stage): boolean { const i = STAGES.indexOf(st); if (i === 0) return true; const skip = s.top === 'pro' ? 6 : s.top === 'some' ? 3 : 0; if (st.chapter <= skip) return true; return !!s.stages[STAGES[i - 1]!.id]; }
-export const nextStage = computed(() => STAGES.find(x => !save.value.stages[x.id] && stageOpen(save.value, x)) ?? null);
+/** 0章の準備運動が終わったか */
+export const prepped = (s: SaveData) => PATH.every(x => x.chapter > 0 || s.stages[x.id]);
+/** 話の開放。0章 → 経験に合わせて始める章 → その先は1話ずつ。飛ばした章は、0章が終われば好きに選べる。
+ *  前から遊んでいる人（must でない）は、0章も足した話も好きなときに。足した話で、先への道はふさがない */
+export function stageOpen(s: SaveData, st: Stage): boolean {
+  if (s.stages[st.id]) return true; const after = (L: Stage[]) => { const i = L.indexOf(st); return i < 1 || !!s.stages[L[i - 1]!.id]; };
+  if (!st.chapter) return !s.must || after(PATH.filter(x => !x.chapter)); if (s.must && !prepped(s)) return false;
+  return st.chapter <= s.openCh || after(PATH.filter(x => x.chapter > s.openCh && (s.must || x === st || !LATER.has(x.id))));
+}
+/** その人にすすめる順番 */
+export const courseOf = (s: SaveData): Stage[] => (s.must ? [...PATH.filter(x => !x.chapter), ...PATH.filter(x => x.chapter > s.openCh), ...PATH.filter(x => x.chapter && x.chapter <= s.openCh)] : [...STAGES.slice(0, FIRST), ...PATH.filter(x => x.chapter && LATER.has(x.id)), ...PATH.filter(x => !x.chapter)]);
+export const nextStage = computed(() => courseOf(save.value).find(x => !save.value.stages[x.id] && stageOpen(save.value, x)) ?? null);
 
 /** 1日1回の来訪処理。間が空いても責めない（連続は1日までなら途切れない） */
 export function visit(): { days: number; bonus: number } | null {
@@ -102,7 +111,7 @@ const dailyDone = (): SessionInit | null => { const c = save.value.daily.cfg; re
 export function dailyInit(d: SessionInit['cfg']['difficulty']): SessionInit { const was = dailyDone(); if (was) return was; const t = today(), code = 'DAY-' + t; const r = new Rng(code + d); return { cfg: { code, difficulty: d, patterns: [r.pick(PATTERN_POOL[d])], env: env.value, capital: START_ACCOUNT }, mode: 'daily', leverage: 1, coach: save.value.settings.coach, assisted: !dailyOpen(), ...cashOf(save.value) }; }
 /** 今日の相場にまだ挑んでいないか（始めた時点で、その日の本番は使ったことになる） */
 export const dailyOpen = () => { const t = today(), d = save.value.daily; return d.date !== t && d.started !== t; };
-export function stageInit(st: Stage): SessionInit { const n = save.value.tries[st.id] ?? 0; return { cfg: { code: `ST${st.id}-${makeCode(new Rng(`${st.id}|${n}|${save.value.created}`))}`, difficulty: st.difficulty, patterns: [st.scenario], env: internalEnv('stage' + st.id), capital: START_ACCOUNT, lesson: true }, mode: 'stage', stageId: st.id, leverage: 1, coach: save.value.settings.coach, ...cashOf(save.value) }; }
+export function stageInit(st: Stage): SessionInit { const n = save.value.tries[st.id] ?? 0; return { cfg: { code: `ST${st.id}-${makeCode(new Rng(`${st.id}|${n}|${save.value.created}`))}`, difficulty: st.difficulty, patterns: [st.scenario], env: internalEnv('stage' + st.id), capital: START_ACCOUNT, lesson: true }, mode: 'stage', stageId: st.id, leverage: 1, coach: save.value.settings.coach, ...(st.cash ? { cash: true } : cashOf(save.value)) }; }
 // ───────── バトル ─────────
 /** 授業の全部の話で、★を1つ以上取ったか */
 export const starsAll = (s: SaveData) => STAGES.every(x => s.stages[x.id]?.stars.some(Boolean));
@@ -160,12 +169,12 @@ export function judgeGoal(g: Goal, x: Session): boolean {
     case 'finish': return true; case 'score': return s.judgement >= g.min; case 'profit': return s.pnl > 0; case 'max_loss_pct': return s.pnlPct >= -g.pct;
     case 'min_trades': return T.length >= g.n; case 'max_trades': return T.length <= g.n; case 'use_stop': return T.length > 0 && E.every(e => e.stop !== null); case 'risk_under': return T.length > 0 && R.every(r => r.entry.riskPct <= g.pct + 0.05);
     case 'no_chase': return T.length > 0 && R.every(r => !r.entry.chase); case 'no_nanpin': return T.length > 0 && R.every(r => !r.adds.some(a => a.nanpin)); case 'win_r': return T.some(t => wonR(t) >= g.r); case 'tag_all': return T.length > 0 && T.every(t => t.tag && t.tag !== 'none');
-    case 'wait': return T.every(t => t.entries[0]!.m >= g.minutes); case 'flat_by_close': return T.length > 0 && T.every(t => t.exits.every(e => e.why !== 'close')); case 'use_limit': return x.log.some(l => l.a.k === 'order' && l.a.o.price != null); case 'use_short': return T.some(t => t.side < 0);
+    case 'wait': return T.every(t => Math.min(t.entries[0]!.m, t.entries[0]!.at) >= g.minutes); /* 寄り付き前や早い時間に出した注文は、あとで約定しても数える */ case 'use_target': return T.length > 0 && T.every(t => t.target0 !== null); case 'pre_order': return x.log.some(l => l.a.k === 'order' && l.t === 0); case 'flat_by_close': return T.length > 0 && T.every(t => t.exits.every(e => e.why !== 'close')); case 'use_limit': return x.log.some(l => l.a.k === 'order' && l.a.o.price != null); case 'use_short': return T.some(t => t.side < 0);
     case 'beat': return s.judgement > (x.rivalScores().find(r => r.id === g.rival)?.score.judgement ?? 0);
   }
 }
 /** 一度も売買しなかった日には、達成にならない目標 */
-const NEED_TRADE: Goal['id'][] = ['no_chase', 'no_nanpin', 'use_stop', 'risk_under', 'tag_all', 'flat_by_close'];
+const NEED_TRADE: Goal['id'][] = ['no_chase', 'no_nanpin', 'use_stop', 'use_target', 'risk_under', 'tag_all', 'flat_by_close'];
 export interface Outcome { reward: Reward; goals: { text: string; ok: boolean; fresh: boolean }[] | null; firstClear: boolean; proverb: Proverb | null; stamps: { id: PatternId; tb: boolean; fresh: boolean }[]; xpFrom: number; rescued: boolean; rivals: ReturnType<Session['rivalScores']>; battle?: BattleOut }
 
 /** 清算は1つの取引につき1回だけ。もう一度呼ばれても、前の結果を返す */

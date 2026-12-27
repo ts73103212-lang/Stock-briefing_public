@@ -3,9 +3,9 @@ import { ACHIEVEMENTS } from '../../content/achievements';
 import { GLOSSARY } from '../../content/glossary';
 import { PATTERNS } from '../../content/patterns';
 import { PROVERBS } from '../../content/proverbs';
-import { CHAPTERS, STAGES } from '../../content/stages';
+import { chapterOf, CHAPTERS, PATH, STAGES } from '../../content/stages';
 import { PATTERN_IDS, type GlossaryCategory, type PatternCategory, type PatternId, type Stage } from '../../content/types';
-import { freeInit, newCode, save, stageInit, stageOpen } from '../../game/store';
+import { freeInit, newCode, nextStage, prepped, save, stageInit, stageOpen } from '../../game/store';
 import { FEATURE_NAME } from '../../game/store';
 import { Say } from '../components/Frank';
 import { Btn, Confirm, Guilloche, Header, Icon, Meter, Pic, Sheet, Stars, type Ask } from '../components/ui';
@@ -18,17 +18,19 @@ export function Learn() {
   const s = save.value, stars = Object.values(s.stages).reduce((a, x) => a + x.stars.filter(Boolean).length, 0), seen = PATTERN_IDS.filter(p => (s.patterns[p]?.tb ?? 0) + (s.patterns[p]?.bt ?? 0) > 0).length, dojo = s.features.includes('dojo');
   const hub = ({ n, t, d, on, v, lock }: { n: Parameters<typeof Pic>[0]['n']; t: string; d: string; on: () => void; v?: string; lock?: boolean }) => <button type="button" class="card hub" onClick={() => { sfx('tap'); on(); }} style={lock ? { opacity: 0.6 } : {}}><div class="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}><Pic n={n} />{lock ? <Icon n="lock" cls="t3" /> : v && <span class="num gold" style={{ fontWeight: 600 }}>{v}</span>}</div><h2>{t}</h2><span class="xs t2">{d}</span></button>;
   return <div class="screen"><Header title="学ぶ" back={false} /><div class="scroll"><div class="wrap">
-    <button type="button" class="chap" style={{ textAlign: 'left' }} onClick={() => { sfx('tap'); go({ n: 'academy' }); }}><Guilloche size={210} style={{ right: -50, top: -50, color: '#d9b45b' }} /><span class="no">相場アカデミー</span><h2>全6章・30の授業</h2><p class="sm t2">物語を読みながら、30種類の値動きを1つずつ体験します。</p><div class="row" style={{ marginTop: 10 }}><Meter v={(stars / 90) * 100} style={{ flex: 1 }} /><span class="num gold">★ {stars}/90</span></div></button>
+    <button type="button" class="chap" style={{ textAlign: 'left' }} onClick={() => { sfx('tap'); go({ n: 'academy' }); }}><Guilloche size={210} style={{ right: -50, top: -50, color: '#d9b45b' }} /><span class="no">相場アカデミー</span><h2>準備運動と全6章・{STAGES.length}の授業</h2><p class="sm t2">物語を読みながら、30種類の値動きを1つずつ体験します。</p><div class="row" style={{ marginTop: 10 }}><Meter v={(stars / STAGES.length / 3) * 100} style={{ flex: 1 }} /><span class="num gold">★ {stars}/{STAGES.length * 3}</span></div></button>
+    {!s.must && !prepped(s) && <button type="button" class="card row" onClick={() => { sfx('tap'); go({ n: 'academy', chapter: 0 }); }}><Pic n="ticket" s={44} /><div class="grow"><b>0章「準備運動」が増えました</b><div class="xs t2">画面の見方と注文の出し方を、手を動かしておさらいできます。必修ではありません</div></div><Icon n="next" cls="t3" /></button>}
     <div class="grid2">{hub({ n: 'swords', t: '先読み道場', d: dojo ? '分かれ道の見込みを当てる。苦手な型の復習にも' : 'アカデミー 2-5 で開きます', v: `${s.stats.drillHits ?? 0}問的中`, lock: !dojo, on: () => dojo && go({ n: 'dojo' }) })}{hub({ n: 'book', t: '相場図鑑', d: '値動きの型と、その裏にある理由', v: `${seen}/30`, on: () => go({ n: 'book' }) })}{hub({ n: 'scrollCard', t: '格言カード', d: '相場の知恵と、クロさんのひとこと', v: `${s.proverbs.length}/${PROVERBS.length}`, on: () => go({ n: 'proverbs' }) })}{hub({ n: 'target', t: '用語辞典', d: '困ったときに、すぐ引ける', v: `${s.terms.length}/${GLOSSARY.length}`, on: () => go({ n: 'terms' }) })}</div>
     <button type="button" class="card row" onClick={() => { sfx('tap'); go({ n: 'achievements' }); }}><Pic n="chest" s={44} /><div class="grow"><b>実績</b><div class="xs t2">{Object.keys(s.achievements).length}/{ACHIEVEMENTS.length} 達成</div></div><Icon n="next" cls="t3" /></button>
   </div></div></div>;
 }
 
 export function Academy({ chapter }: { chapter?: number }) {
-  const s = save.value, [ch, setCh] = useState(chapter ?? STAGES.find(x => !s.stages[x.id])?.chapter ?? 1), [ask, setAsk] = useState<Ask | null>(null), C = CHAPTERS[ch - 1]!, L = STAGES.filter(x => x.chapter === ch), next = STAGES.find(x => !s.stages[x.id] && stageOpen(s, x));
+  const s = save.value, [ch, setCh] = useState(chapter ?? nextStage.value?.chapter ?? 1), [ask, setAsk] = useState<Ask | null>(null), C = chapterOf(ch), L = PATH.filter(x => x.chapter === ch), next = nextStage.value;
+  const shut = L.every(x => !stageOpen(s, x)), note = !ch ? (s.must ? '' : 'すでに遊んでいる人は、好きなときにどうぞ。') : s.must && !prepped(s) ? '0章の4話を終えると開きます。' : shut ? '1つ前の章を最後まで終えると開きます。' : s.must && ch <= s.openCh ? '飛ばした章です。好きな話から、いつでも読めます。' : '';
   const begin = (st: Stage) => { const f = () => go({ n: 'story', title: `${st.id} ${st.title}`, lines: st.intro, then: () => startSession(stageInit(st), () => stageInit(st)) }); if (s.active) setAsk({ title: '中断中の相場があります', text: dropText(), ok: '授業を始める', cancel: '戻る', on: f }); else f(); };
   return <div class="screen"><Header title="相場アカデミー" /><div class="slots">{CHAPTERS.map(c => <button type="button" key={c.no} aria-pressed={c.no === ch} onClick={() => { sfx('tab'); setCh(c.no); }}>{c.no}章</button>)}</div><div class="scroll"><div class="wrap" key={ch} style={{ animation: 'enter .25s var(--ease)' }}>
-    <div class="chap"><Guilloche size={230} lobes={8 + ch * 2} style={{ right: -60, top: -40, color: '#d9b45b' }} /><span class="no">第{ch}章</span><h2>{C.title}</h2><p class="gold sm">{C.subtitle}</p><p class="sm t2" style={{ marginTop: 6 }}>{C.synopsis}</p></div>
+    <div class="chap"><Guilloche size={230} lobes={8 + ch * 2} style={{ right: -60, top: -40, color: '#d9b45b' }} /><span class="no">第{ch}章</span><h2>{C.title}</h2><p class="gold sm">{C.subtitle}</p><p class="sm t2" style={{ marginTop: 6 }}>{C.synopsis}</p>{note && <p class="xs row" style={{ marginTop: 8, gap: 5, color: 'var(--gold-hi)' }}><Icon n={shut ? 'lock' : 'info'} />{note}</p>}</div>
     <div class="path">{L.map(st => { const r = s.stages[st.id], open = stageOpen(s, st), now = next?.id === st.id; return <button type="button" key={st.id} class={`stg ${now ? 'now' : ''} ${r ? 'did' : ''}`} disabled={!open} onClick={() => { sfx('tap'); begin(st); }}><span class="n">{open ? st.id : <Icon n="lock" />}</span><span class="grow"><b>{st.title}</b><span class="xs t2" style={{ display: 'block' }}>{st.teach}</span>{st.unlock && !r && <span class="chip gold" style={{ marginTop: 4 }}><Icon n="gift" />{FEATURE_NAME[st.unlock].name}</span>}</span><span class="col" style={{ alignItems: 'flex-end', gap: 2 }}><Stars s={r?.stars ?? [false, false, false]} />{r && <span class="num xs t3">最高 {r.best}</span>}</span></button>; })}</div>
   </div></div>{ask && <Confirm a={ask} close={() => setAsk(null)} />}</div>;
 }
