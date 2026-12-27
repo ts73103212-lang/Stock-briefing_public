@@ -11,7 +11,7 @@ const X: number[][] = [], Y: number[] = [], D: number[] = []; const r = new Rng(
 for (let k = 0; k < N; k++) {
   const d = (1 + (k % 5)) as Difficulty; const day = new DaySim({ code: `CAL${k}`, difficulty: d, patterns: [r.pick(PATTERN_POOL[d])], env: internalEnv('c' + k), capital: 3e6 }); const s = day.stocks[0]!;
   const at = new Set(Array.from({ length: 6 }, () => r.int(6, 285))); const snap: [number, number[], number][] = [];
-  day.runTo(999, () => { if (day.sub === 5 && at.has(day.minute) && !s.quoting) { const f = s.features(); snap.push([day.minute, [...FEATURES.map(k2 => f[k2]), f.market * f.ma, f.gap], s.toU(s.last)]); } });
+  day.runTo(999, () => { if (day.sub === 5 && at.has(day.minute) && !s.quoting) { const f = s.features(); const w = 1 - f.due; /* 決算を待つ銘柄は、tape.ts と同じように手がかりを割り引く */ snap.push([day.minute, [...FEATURES.map(k2 => f[k2] * w), f.market * f.ma * w, f.gap * w], s.toU(s.last)]); } });
   for (const [m, x, u0] of snap) {
     let y = -1; const end = Math.min(325, m + H);
     for (let i = m + 1; i <= end; i++) { const hi = s.toU(s.bars.h[i]!), lo = s.toU(s.bars.l[i]!); if (hi >= u0 + B && lo > u0 - B) { y = 1; break; } if (lo <= u0 - B && hi < u0 + B) { y = 0; break; } }

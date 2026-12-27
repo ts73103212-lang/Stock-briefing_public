@@ -1,6 +1,7 @@
 import type { Difficulty } from '../content/types';
+import { dueIn } from './scenarios/report';
 import type { StockSim } from './stock';
-import { AM, CONT } from './tse';
+import { AM, clock, CONT } from './tse';
 
 export type CoachMood = 'smile' | 'teach' | 'worry' | 'wonder' | 'laugh';
 export interface CoachSay { mood: CoachMood; text: string; term?: string }
@@ -16,6 +17,11 @@ export class Coach {
   onMinute(holding: 0 | 1 | -1): CoachSay | null {
     const s = this.s, m = s.minute; if (this.diff >= 4 || m < s.openAt) return null;
     const f = s.features(), vw = s.vwap[m]!, above = s.last > vw, c = (k: string, gap: number, say: CoachSay, wait = 9): CoachSay | null => { if (!this.can(k, m, gap)) return null; this.said.set(k, m); this.next = m + wait; return say; };
+    // 決算の予定。先生も中身は知らない。時刻と、またぐときの考え方だけを話す
+    const d = dueIn(s), r = s.report?.res;
+    if (d !== null && m <= s.openAt + 3 && this.can('rp0', m, 999)) return c('rp0', 999, { mood: 'teach', text: `今日は${clock(s.report!.minute)}に決算が出る銘柄だよ。中身は、ぼくにも分からない。`, term: 'earnings_straddle' });
+    if (d !== null && d <= 12 && this.can('rp1', m, 999)) return c('rp1', 999, holding ? { mood: 'worry', text: `あと${d}分で決算。上と下は五分五分。飛んでも困らない株数かな？`, term: 'earnings_straddle' } : { mood: 'teach', text: `あと${d}分で決算。値が飛ぶと、損切りは決めた値段では約定しないよ。`, term: 'earnings_straddle' }, 14);
+    if (r && m >= r.open + 2 && this.can('rp2', m, 999)) return c('rp2', 999, { mood: r.good === r.dir > 0 ? 'teach' : 'wonder', text: r.good === r.dir > 0 ? '決算が出たね。読んで当てられる人はいない。落ち着いてから考えよう。' : r.good ? '良い数字なのに売られた。市場は、もっと上を期待していたんだね。' : '悪い数字なのに買われた。もっと悪い話を心配していたんだね。', term: r.good === r.dir > 0 ? 'consensus' : 'sell_the_news' }, 12);
     const crossed = this.wasAbove !== null && above !== this.wasAbove; if (m > 10) this.wasAbove = above;
     if (m === CONT - 25) return c('end', 999, { mood: 'teach', text: '15時だよ。自分で売れるのは15時25分まで。持ち越せない決まりだから、出口を考え始めよう。', term: 'closing_auction' });
     if (m === AM - 5 && this.diff <= 2) return c('lunch', 999, { mood: 'smile', text: 'もうすぐ昼休み。後場は空気が変わることもあるよ。', term: 'lunch_break' });

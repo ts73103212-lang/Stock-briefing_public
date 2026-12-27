@@ -1,4 +1,4 @@
-import type { Company, Difficulty, PatternId, SectorId } from '../content/types';
+import type { Company, Difficulty, MacroKey, PatternId, React, SectorId } from '../content/types';
 
 /** 価格を動かす参加者。種明かしで公開する */
 export const ACTORS = ['inst', 'momo', 'contra', 'shorts', 'profit', 'herd', 'market'] as const;
@@ -23,7 +23,8 @@ export const FEATURES = [
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export type EvidenceKey = Feature | 'rvol' | 'tests' | 'late' | 'gap';
-export type Features = Record<Feature, number> & { rvol: number; rvolX: number; late: number; gap: number };
+/** due は、決算の前後の「読みの効かなさ」（0=ふだんどおり〜1=発表の直前）。中身は五分五分なので、近づくほど、どの手がかりも役に立たなくなる。発表のあとも10分ほどは残る */
+export type Features = Record<Feature, number> & { rvol: number; rvolX: number; late: number; gap: number; due: number };
 
 export interface Evidence { key: EvidenceKey; v: number; w: number; note?: string }
 
@@ -35,6 +36,10 @@ export interface News {
   surprise: number;        // -1..1 市場予想との差（本文から読み取れる）
   kind: 'earnings' | 'revision' | 'offering' | 'rumor' | 'denial' | 'order' | 'buyback' | 'rating' | 'market' | 'sector' | 'other';
   scope: 'stock' | 'market' | 'sector';
+  /** 予定の決まっていた決算か。true=朝から時刻が分かっていた / false=予定より早い、予告なしの発表（「好決算の急騰」の型） */
+  planned?: boolean;
+  /** 取引中の急な知らせが、どの外の条件（為替・金利・原油・米国株）の、どちら向きの話か */
+  macro?: [MacroKey, 1 | -1];
 }
 
 /** 脚本の分岐点。成功確率と根拠を必ず残す */
@@ -64,6 +69,17 @@ export interface LimitEvent {
   lock: number; peel: number; // 張り付いた分・はがれた分（なければ -1）
 }
 
+/** 取引時間中の決算。時刻（minute）は寄り付き前から分かる。中身（res）は発表の瞬間に決まり、それまでは null */
+export interface Report { minute: number; res: ReportResult | null }
+export interface ReportResult {
+  good: boolean;           // 数字が市場予想より良かったか
+  dir: 1 | -1;             // 値が飛んだ向き。良い数字でも下、悪い数字でも上のことがある
+  title: string; why: string; // 見出しと、その向きになった理由（本文に書いてあること）
+  from: number;            // 発表の直前の値段
+  to: number | null;       // 飛んだ先の値段。特別気配のあいだは、まだ付いていないので null
+  open: number;            // 値が付く分。特別気配になったときは、発表より数分あと
+}
+
 export type DailyShape = 'up' | 'down' | 'box' | 'base' | 'runup' | 'slump' | 'peak' | 'flat';
 
 export interface ScenarioSetup {
@@ -83,6 +99,8 @@ export interface Weights { momo: number; contra: number; herd: number; profit: n
 export interface StockSpec {
   company: Company; pattern: PatternId; difficulty: Difficulty; setup: ScenarioSetup;
   prevClose: number; sigma: number; beta: number; dayVolume: number; large: boolean;
+  /** 業種ごとの反応（授業では、どの業種もふつう=1）。wind は、同じ業種の中でこの会社だけがちがう分の流れ（1日の値幅の割合） */
+  react: React; wind: number;
 }
 
 export interface MarketEnv {
@@ -101,7 +119,9 @@ export interface DayConfig {
   patterns: PatternId[];       // 銘柄ごとの脚本。プレイヤーには終了まで見せない
   env: MarketEnv;
   capital: number;
-  lesson?: boolean;            // ステージ用（外乱を減らす）
+  lesson?: boolean;            // ステージ用（外乱を減らす。業種ごとの反応・場中決算・グロースの銘柄も出ない）
+  report?: boolean;            // 場中決算を必ず入れる（true）・入れない（false）。省略すると、ふだんのまれさで決まる
+  growth?: boolean;            // 1つめの銘柄をグロースにする（true）・グロースを混ぜない（false）。省略すると難易度で決まる
   reseedAt?: number;           // パラレル相場用: この分から先の乱数を差し替える
   reseed?: string;
 }

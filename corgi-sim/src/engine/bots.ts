@@ -1,11 +1,18 @@
+import { dueIn } from './scenarios/report';
 import type { Session } from './session';
 import { probUp } from './tape';
 import { LOT } from './tse';
 
 /** バランス確認用のボット。攻略法として何が効率的かを大量対戦で確かめる */
-export type BotId = 'yolo' | 'chaser' | 'nanpin' | 'random' | 'churn' | 'watcher' | 'textbook' | 'patient' | 'randomStop' | 'skilled' | 'ace' | 'allin' | 'spread';
-export const BOTS: Record<BotId, string> = { yolo: '寄りで全力買い・放置', chaser: '急騰に全力で飛び乗り', nanpin: '下がったら買い増し', random: 'でたらめ・損切りなし', churn: '1日中回転売買', watcher: '何もしない', textbook: '手がかり6割で1%リスク', patient: '好機だけ待つ', randomStop: 'でたらめ・損切りあり', skilled: '上手な人（見落としと読み違いあり）', ace: '達人（見落としなし）', allin: '上限まで一度だけ張って放置', spread: '全銘柄に分けて張って放置' };
+export type BotId = 'yolo' | 'chaser' | 'nanpin' | 'random' | 'churn' | 'watcher' | 'textbook' | 'patient' | 'randomStop' | 'skilled' | 'ace' | 'allin' | 'spread' | 'event' | 'straddle';
+export const BOTS: Record<BotId, string> = { yolo: '寄りで全力買い・放置', chaser: '急騰に全力で飛び乗り', nanpin: '下がったら買い増し', random: 'でたらめ・損切りなし', churn: '1日中回転売買', watcher: '何もしない', textbook: '手がかり6割で1%リスク', patient: '好機だけ待つ', randomStop: 'でたらめ・損切りあり', skilled: '上手な人（見落としと読み違いあり）', ace: '達人（見落としなし）', allin: '上限まで一度だけ張って放置', spread: '全銘柄に分けて張って放置', event: '上手な人＋決算の直前に上限まで張ってまたぐ', straddle: '決算の直前に上限まで張ってまたぐだけ' };
 export function botThink(id: BotId, x: Session, k = 0) {
+  if (id === 'event' || id === 'straddle') { // 発表の3分前にほかを全部手じまい、2分前に上限まで。発表のあとは30分だけ持つ
+    const i = x.sim.stocks.findIndex(z => z.report), z = x.sim.stocks[i], d = z ? dueIn(z) : null, r = z?.report?.res, t = x.sim.minute, q = i < 0 ? undefined : x.broker.pos.get(i);
+    if (d !== null && d <= 3) { if (d === 3) { if (x.broker.pos.has(k)) x.act({ k: 'close', i: k }); } else if (k === i && d === 2 && !z!.quoting) { const side = probUp(z!.features()) >= 0.5 ? 1 : -1, n = Math.min(x.broker.maxQty(i, side), Math.floor((x.broker.equity * x.broker.leverage * (x.broker.rule.cap ?? 1) * 0.98) / z!.last / LOT) * LOT); if (n >= LOT) x.act({ k: 'order', o: { stock: i, side, qty: n, tag: null } }); } return; }
+    if (r && k === i && q && q.trade.entries[0]!.m < z!.report!.minute) { if (t >= r.open + 30) x.act({ k: 'close', i }); return; }
+    if (id === 'straddle') return; id = 'skilled';
+  }
   const m = x.sim.minute, s = x.sim.stocks[k]!, b = x.broker, p = b.pos.get(k), n = x.sim.stocks.length, share = n > 1 ? 0.6 : 1; if (s.quoting || m < 1 || m > 318) return;
   const h = (Math.abs(Math.sin(m * 91.7 + s.spec.prevClose) * 1e4) % 1);
   const go = (side: 1 | -1, frac: number, stopU?: number, tgtU?: number, risk?: number) => {
@@ -34,5 +41,5 @@ export function botThink(id: BotId, x: Session, k = 0) {
   }
 }
 /** 何銘柄あっても、全部を見て売買するボット */
-const EVERY: BotId[] = ['textbook', 'patient', 'skilled', 'ace', 'allin', 'spread'];
+const EVERY: BotId[] = ['textbook', 'patient', 'skilled', 'ace', 'allin', 'spread', 'event', 'straddle'];
 export function playBot(id: BotId, x: Session) { while (!x.sim.closed) { const i = x.tick(); if (i.minuteEnd && !i.closed) for (let k = 0; k < (EVERY.includes(id) ? x.sim.stocks.length : 1); k++) botThink(id, x, k); x.events.length = 0; } return x.result(); }

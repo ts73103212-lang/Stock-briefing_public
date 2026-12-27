@@ -11,8 +11,15 @@ export interface View {
   shortInterest: number; openAt: number;
   index: number[]; indexSigma: number; indexPrev: number;   // 指数の1分足終値
   sector: number[];            // セクターの指数に対する強さ（対数・累積）
+  mkt: number;                 // その業種が、指数につられる強さ（1がふつう）
+  report: number | null;       // 予定されている決算の時刻（分）。朝から分かっている
+  reopen: number | null;       // 決算のあと、値段が付いた分（まだ出ていなければ null）
 }
 
+/** 決算の発表まであと何分で、手がかりの効き目がおよそ3分の1になるか。ふだんの値動きが損切りか利確に届くまでの時間に合わせてある（測定は tools/market-check.ts） */
+const DUE = 50;
+/** 発表のあと、値段が付いてからおよそ何分、ふだんの手がかりが当てにならないか（飛んだ直後は、VWAPからの離れ方も出来高も、意味を持たない） */
+const SETTLE = 10;
 const tanh = Math.tanh, clamp = (x: number, a = -1, b = 1) => Math.max(a, Math.min(b, x));
 
 function ema(v: View, n: number, t: number): number {
@@ -51,13 +58,14 @@ export function observe(v: View, t = v.t): Features {
     vwap: tanh(dv / 0.35), slope: tanh(d(vw, v.vwap[Math.max(0, t - 20)]!) / 0.12),
     ma: tanh(d(ema(v, 8, t), ema(v, 25, t)) / 0.15), mom: tanh(d(c, at(20)) / 0.45),
     burst: tanh(d(c, at(5)) / 0.2) * clamp(rvol, 0, 1),
-    market: 0.6 * tanh(im / 0.3) + 0.4 * tanh(io / 0.7), sector: tanh(sec / 0.35),
+    market: (0.6 * tanh(im / 0.3) + 0.4 * tanh(io / 0.7)) * v.mkt, sector: tanh(sec / 0.35),
     daily: 0.5 * tanh(d(m25, m25p) / 0.5) + 0.5 * tanh(d(dc[n - 1]!, m25) / 1.5),
     room: tanh((up - dn) / 0.6), ext: -tanh(Math.max(0, Math.abs(dv) - 0.8) / 0.5) * Math.sign(dv),
     wick: rng15 > 0 ? clamp((((c - lo) - (hi - c)) / (hi - lo)) * Math.min(1, rng15 / 0.35)) : 0,
     news, priced: news > 0.05 ? -Math.max(0, run10) : news < -0.05 ? Math.max(0, -run10) : 0,
     squeeze: v.shortInterest * Math.max(0, tanh(upDay / 0.6)), levelBreak: brk,
     rvol, rvolX, late: t / CONT, gap: tanh(d(O, v.prevClose) / 1.5),
+    due: v.report === null ? 0 : t < v.report ? Math.exp(-(v.report - 1 - t) / DUE) : t < (v.reopen ?? CONT) ? 1 : 0.9 * Math.exp(-(((t - v.reopen!) / SETTLE) ** 2)),
   };
 }
 

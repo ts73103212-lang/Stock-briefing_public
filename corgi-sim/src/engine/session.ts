@@ -17,7 +17,7 @@ export type SessionMode = 'free' | 'daily' | 'stage' | 'replay' | 'battle';
 export interface BattleDay { foe: RivalId; day: number; days: number; key: string; short: boolean; /** 損益だけの勝負か */ money?: boolean; rule?: HouseRule; /** 相手は、リードされると本気を出すか */ chase?: boolean; /** 前の日までに、君が先に行っている金額（円） */ lead?: number; /** 日ごとの損益を、次の日の持ち金に持ち越すか */ carry?: boolean; /** 持ち越しの勝負での、今日の相手の持ち金 */ foeCapital?: number }
 export interface SessionInit { cfg: DayConfig; mode: SessionMode; stageId?: string; leverage: number; coach: boolean; assisted?: boolean; battle?: BattleDay; /** 現物だけの相場。同じ日に売ったお金は、同じ銘柄の買いに使えない（信用取引が開くと外れる） */ cash?: boolean }
 /** 相場の作り方が変わる変更（乱数の使い方・係数・シナリオの分岐など）をしたら1つ増やす。中断データは再計算で復元するため、版が違うと別の展開になる */
-export const ENGINE = 3;
+export const ENGINE = 4;
 export interface SavedSession { init: SessionInit; ticks: number; log: LoggedAction[]; at: number; v?: number }
 
 export type SessionEvent =
@@ -35,7 +35,7 @@ export class Session {
     this.broker = new Broker(this.sim, init.cfg.capital, init.leverage, probUp, !!init.cash, init.battle?.rule); this.peak = init.cfg.capital;
     this.rivals = (init.battle ? [init.battle.foe] : REGULARS).map(id => new Rival(id, this.sim, init.battle?.foeCapital ?? init.cfg.capital, !!init.cash, { oni: init.battle?.key === 'oni', ...init.battle?.rule, chase: init.battle?.chase, you: this.broker, lead: () => { const r = this.rivals[0]!.broker; return (init.battle?.lead ?? 0) + this.broker.equity - this.broker.capital - (r.equity - r.capital); } }));
     this.coaches = this.sim.stocks.map(s => new Coach(s, (init.coach ? init.cfg.difficulty : 5) as Difficulty));
-    for (const s of this.sim.stocks) for (const n of s.news) this.seen.add(n);
+    for (const s of this.sim.stocks) for (const n of s.news) this.seen.add(n); for (const n of this.sim.market.news) this.seen.add(n); // 寄り付き前に出ていた知らせは、速報として流さない
   }
   get calmValue() { return calmTotal(this.calm); }
 
@@ -66,7 +66,7 @@ export class Session {
     if (a.k === 'order') b.order(a.o); else if (a.k === 'close') b.close(a.i, a.q); else if (a.k === 'cancel') b.cancel(a.id);
     else if (a.k === 'target') b.setTarget(a.i, a.p);
     else { const t = b.pos.get(a.i)?.trade, n = t?.stopMoves.length ?? 0; b.setStop(a.i, a.p); const mv = t?.stopMoves[n]; if (mv?.worse && !this.calm.some(c => c.key === 'loosen' && c.m === mv.m)) { const e = calmOnLoosen(mv.m); this.calm.push(e); this.events.push({ type: 'calm', e }); } }
-    this.collect();
+    this.collect(); for (const r of this.rivals) r.onAct();
   }
   drain() { const e = this.events; this.events = []; return e; }
   result(): Score { return (this.score ??= evaluate(this.broker, this.calm, this.sim.stocks, this.maxDd)); }

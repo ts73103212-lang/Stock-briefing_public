@@ -635,4 +635,34 @@ export const GLOSSARY: GlossaryTerm[] = [
     long: '一日に良い場面が1回しか来ない日もあれば、一度も来ない日もある。釣り人は、竿を上げ下げする回数を自慢したりしない。待っている間は暇に見えて、実は資金を守るという仕事をしているんだよ。',
     related: ['edge', 'fomo', 'scenario'],
   },
+  {
+    id: 'earnings_straddle', term: '決算またぎ', reading: 'けっさんまたぎ', category: 'news',
+    short: '株を持ったまま、決算の発表を迎えること。',
+    long: '発表の瞬間に値段が飛ぶので、損切りを置いていても、決めた値段では約定しないことがある。目をつぶって川を飛びこえるようなもので、向こう岸が近いか遠いかは、飛ぶまで分からない。またぐなら、逆へ飛んでも困らない株数にしておこう。',
+    related: ['earnings', 'position_size', 'slippage'],
+  },
+  {
+    id: 'prime_market', term: 'プライム市場', reading: 'ぷらいむしじょう', category: 'basic',
+    short: '大きくて、売買の多い会社が集まる市場。',
+    long: '株主の数や売買の多さ、情報の出し方に、いちばん厳しい条件がある市場。人通りの多い大通りのように、買いたい人も売りたい人もたくさんいるので、思った値段で売買しやすい。ただし、大きな会社なら下がらない、という意味ではないよ。',
+    related: ['growth_market', 'liquidity', 'market_cap'],
+  },
+  {
+    id: 'growth_market', term: 'グロース市場', reading: 'ぐろーすしじょう', category: 'basic',
+    short: 'これから伸びることを目指す、若い会社の市場。',
+    long: 'まだ利益が小さく、将来への期待で値段が付いている会社が多い。小さな舟のように、同じ波でも大きく揺れるし、乗り降りする桟橋もせまい。板が薄くて値段が飛びやすいので、株数はいつもより少なめから始めよう。',
+    related: ['prime_market', 'volatility', 'liquidity'],
+  },
+  {
+    id: 'exchange_rate', term: '円安・円高', reading: 'えんやす・えんだか', category: 'news',
+    short: '円の値打ちが下がるのが円安、上がるのが円高。',
+    long: '円安になると、海外で稼ぐ自動車や機械の会社は、同じ1ドルの売上がより多くの円になる。逆に、材料を海外から買う食品や小売の会社は、仕入れが高くなる。追い風と向かい風が、業種で入れかわるんだ。どれも傾きで、必ずそう動くわけではないよ。',
+    related: ['sector', 'market_mood', 'interest_rate'],
+  },
+  {
+    id: 'interest_rate', term: '金利', reading: 'きんり', category: 'news',
+    short: 'お金を借りるときの値段。',
+    long: '金利が上がると、お金を貸す銀行は利ざやが増えやすく、借りて建物を買う不動産の会社は負担が重くなる。シーソーのように、片方が上がると片方が下がりやすい。遠い将来の利益で買われている会社も、金利が上がると売られやすいよ。',
+    related: ['sector', 'exchange_rate', 'market_mood'],
+  },
 ];

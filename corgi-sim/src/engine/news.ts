@@ -17,6 +17,19 @@ export function earnings(r: Rng, c: Company, surprise: number, minute: number, y
     body: `営業利益は${act.toLocaleString()}億円（前年同期比${pct(yoy)}）。市場予想の${cons.toLocaleString()}億円${word}着地（予想比${pct(diff)}）。`,
   };
 }
+/** 予定より早く、予告なしに出た決算。朝から時刻が出ていた決算（reportNews）とは別物だと、見出しで分かるようにする */
+export const early = (n: News): News => ({ ...n, planned: false, title: `【予告なし】${n.title}`, body: `決算の発表は来週の予定だったが、早めて公表した。${n.body}` });
+const REASONS: Record<'gu' | 'gd' | 'bd' | 'bu', readonly (readonly [body: string, why: string])[]> = {
+  gu: [['通期の予想も引き上げた。', '数字が予想を超え、通期の見通しも上がった。'], ['来期ぶんの注文も、前の年を超えていると説明した。', '数字が予想を超え、先の注文も増えていた。'], ['年間の配当を増やすことも、あわせて決めた。', '数字が予想を超え、配当も増えることになった。']],
+  gd: [['ただし、通期の予想は据え置いた。', '数字は予想を超えたのに、通期の見通しは変わらなかった。「もっと上」を期待していた人が売った。'], ['ただし、利益の多くは土地を売った一度きりのもの。', '数字は予想を超えたが、続かない利益だった。本業の伸びを期待していた人が売った。'], ['ただし、次の四半期は伸びが鈍ると説明した。', '数字は予想を超えたが、会社が先行きに慎重だった。株価は、これからの利益を先に見る。']],
+  bd: [['通期の予想も引き下げた。', '数字が予想に届かず、通期の見通しも下がった。'], ['回復には時間がかかると説明した。', '数字が予想に届かず、会社も先行きに慎重だった。'], ['年間の配当を減らすことも、あわせて決めた。', '数字が予想に届かず、配当も減ることになった。']],
+  bu: [['ただし、通期の予想は据え置き、遅れは取り返せると説明した。', '数字は予想に届かなかったのに、通期の見通しは変わらなかった。もっと悪い話を心配していた人が買い戻した。'], ['ただし、赤字だった事業をやめることも決めた。', '数字は予想に届かなかったが、赤字のもとがなくなる。株価は、これからの利益を先に見る。'], ['ただし、自社の株を買い戻すことも決めた。', '数字は予想に届かなかったが、会社が自分の株を買うことになった。空売りしていた人が買い戻した。']],
+};
+/** 予定の決まっていた決算。数字の良し悪し（good）と、値段が動く向き（dir）は別。食い違うときは、その理由が本文に書いてある。surprise は、数字と先の見通しを合わせた受け止め */
+export function reportNews(r: Rng, c: Company, good: boolean, dir: 1 | -1, str: number, minute: number): { news: News; why: string } {
+  const gap = good ? r.range(0.25, 0.95) : -r.range(0.25, 0.85), n = earnings(r, c, gap, minute, good ? r.range(8, 45) : -r.range(6, 38)), [body, why] = r.pick(REASONS[good ? (dir > 0 ? 'gu' : 'gd') : dir > 0 ? 'bu' : 'bd']);
+  return { news: { ...n, surprise: dir * str, body: n.body + body, planned: true }, why };
+}
 export function revisionUp(r: Rng, c: Company, surprise: number, minute: number): News {
   const old = Math.round(c.cap === 'large' ? r.range(800, 3000) : c.cap === 'mid' ? r.range(100, 400) : r.range(10, 60));
   const up = r.range(16, 32); const nw = Math.round(old * (1 + up / 100)); const cons = Math.round(nw / (1 + surprise * 0.24));
@@ -61,10 +74,10 @@ export function sectorNews(sector: string, up: boolean, minute: number): News {
   return { minute, kind: 'sector', scope: 'sector', surprise: up ? 0.4 : -0.4, tone: up ? 1 : -1, title: `${sector}に${up ? '買い' : '売り'}広がる`, body: up ? '業界大手の好調な数字を受け、関連銘柄に資金が向かっている。' : '業界大手の慎重な見通しを受け、関連銘柄が軒並み安い。' };
 }
 export function marketNews(r: Rng, up: boolean, minute: number): News {
-  const t = up
-    ? r.pick(['米株先物が急反発、売り方が買い戻し', '中央銀行が緩和継続を示唆、指数が急伸', '通商交渉が前進との報道、幅広く買い'])
-    : r.pick(['米株先物が急落、リスク回避の売り広がる', '為替が急変、輸出株を中心に売り', '海外で地政学リスク高まる、指数が急落', '要人発言を受け長期金利が急上昇、株式に売り']);
-  return { minute, kind: 'market', scope: 'market', surprise: up ? 0.6 : -0.6, tone: up ? 2 : -2, title: t, body: up ? '売り方の買い戻しも巻き込み、指数は急速に値を上げている。' : '個別の材料に関係なく、全面安の展開。' };
+  const [title, macro] = r.pick<[string, News['macro']?]>(up
+    ? [['米株先物が急反発、売り方が買い戻し', ['us', 1]], ['中央銀行が緩和継続を示唆、指数が急伸', ['rate', -1]], ['通商交渉が前進との報道、幅広く買い']]
+    : [['米株先物が急落、リスク回避の売り広がる', ['us', -1]], ['為替が急変、輸出株を中心に売り', ['fx', -1]], ['海外で地政学リスク高まる、指数が急落'], ['要人発言を受け長期金利が急上昇、株式に売り', ['rate', 1]]]);
+  return { minute, kind: 'market', scope: 'market', surprise: up ? 0.6 : -0.6, tone: up ? 2 : -2, title, ...(macro ? { macro } : {}), body: up ? '売り方の買い戻しも巻き込み、指数は急速に値を上げている。' : '個別の材料に関係なく、全面安の展開。' };
 }
 
 /** 値幅制限をねらうほどの突発のIR。str は「張り付きが続く」ほうへの重み、note はその理由（本文から読み取れること）、direct は一度も寄らずに制限まで行く割合 */

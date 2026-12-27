@@ -10,9 +10,11 @@ import { tail } from './common';
  * 値幅制限いっぱいまで走る一大事。1日に多くて1回、銘柄が何本あっても同じ割合で起きる。
  * 元の相場とは別の乱数で決めるので、起きない日の値動きは1円も変わらない。授業では呼ばない。
  */
-const IR_RATE = [0.01, 0.067, 0.133, 0.15, 0.165] as const, UP_SHARE = 0.47;
+const IR_RATE = [0.01, 0.066, 0.13, 0.146, 0.158] as const, UP_SHARE = 0.47;
 /** 小さい会社ほど、一つの発表で会社の値段が変わる */
 const CAP = { small: 1, mid: 0.9, large: 0.45 } as const;
+/** 1日あたりの頻度は、市場の区別や決算が増えても変えない。グロースは一大事がなくても制限に届くことがあるので、その分をここで引く */
+const heft = (c: Director) => { const x = c.s.spec.company; return CAP[x.cap] * (x.market === 'growth' ? 0.7 : 1); };
 const [FIRST, LAST] = [12, 282];
 
 /** 型の値動きが止まらなくなる連鎖。その分かれ道が「強い側」に決着した日だけ、まれに起きる */
@@ -28,12 +30,12 @@ const CHAIN: Record<string, { ok: boolean; dir: 1 | -1; p: number; actor: Actor;
 
 export interface LimitPlan { r: Rng; ir: { k: number; at: number; dir: 1 | -1 } | null; seen: number[]; next: { k: number; at: number; id: string } | null }
 export function planLimit(r: Rng, d: Difficulty, cs: Director[], from = 0): LimitPlan {
-  const k = r.weighted(cs.map((_, i) => i), i => CAP[cs[i]!.s.spec.company.cap]), s = cs[k]!.s, on = r.next() < IR_RATE[d - 1]! * CAP[s.spec.company.cap], dir = r.next() < UP_SHARE ? 1 : -1, x = r.next(), at = x < 0.1 ? AM : Math.max(s.openAt + FIRST, Math.round(FIRST + (LAST - FIRST) * r.next()));
+  const k = r.weighted(cs.map((_, i) => i), i => (cs[i]!.s.report ? 0 : heft(cs[i]!))), s = cs[k]!.s, on = r.next() < IR_RATE[d - 1]! * heft(cs[k]!) && !s.report, dir = r.next() < UP_SHARE ? 1 : -1, x = r.next(), at = x < 0.1 ? AM : Math.max(s.openAt + FIRST, Math.round(FIRST + (LAST - FIRST) * r.next()));
   return { r, ir: on && at > from ? { k, at, dir } : null, seen: cs.map(c => c.s.decisions.length), next: null };
 }
 /** 毎分の頭に銘柄ごとに呼ぶ。一大事が始まる分だけ、それまでの脚本に代わる新しい脚本を返す */
 export function takeOver(p: LimitPlan, c: Director, k: number): Script | null {
-  const q = p.ir, n = p.next, ds = c.s.decisions;
+  const q = p.ir, n = p.next, ds = c.s.decisions; if (c.s.report) return null; // 決算を待つ銘柄には、もう一つの一大事を重ねない
   if (q && q.k === k && c.m === q.at) return ir(c, q.dir);
   if (n && n.k === k && c.m >= n.at) return chain(c, n.id);
   if (ds.length > p.seen[k]!) { p.seen[k] = ds.length; const d = ds[ds.length - 1]!, t = CHAIN[d.id]; if (!n && t && d.ok === t.ok && c.left > 60 && Math.abs(edge(c, t.dir) - c.u) < 7 && p.r.chance(t.p)) p.next = { k, at: c.m + p.r.int(3, 7), id: d.id }; }

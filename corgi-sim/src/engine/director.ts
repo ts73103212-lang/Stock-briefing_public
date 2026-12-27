@@ -29,6 +29,8 @@ export class Director {
   get m() { return this.s.minute; }
   get u() { return this.s.u; }
   get open() { return this.s.openU; }
+  /** 個別の材料で飛ぶ大きさ。業種ごとにちがう（1がふつう。医薬は大きく、食品は小さい） */
+  get own() { return this.s.spec.react.own; }
   dayHighU() { return this.s.dayHigh; }
   get left() { return CONT - this.m; }
   f() { return this.s.features(); }
