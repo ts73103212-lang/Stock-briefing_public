@@ -41,4 +41,4 @@ if __name__ == "__main__":
         if b is None:
             sys.exit("その番号の記事がない: " + sys.argv[2])
         open(sys.argv[3], "w", encoding="utf-8").write(text(b))
-        print(len(text(b)), "字", *images(b, page, sys.argv[2]), sep="\n")
+        print(f"{len(text(b))}字", *images(b, page, sys.argv[2]), sep="\n")
