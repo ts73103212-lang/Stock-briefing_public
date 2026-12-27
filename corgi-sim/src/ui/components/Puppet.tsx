@@ -20,9 +20,9 @@ const ok = (i: HTMLImageElement) => i.complete && i.naturalWidth > 0;
 export const preload = (ns: string[]) => { for (const n of new Set(ns)) { pic(n); const d = META[n]; if (d) { for (const k of Object.keys(d.parts ?? {})) pic(`${n}_${k}`); if (d.watch) pic(`${n}_w`); } if (n === 'oni_aura') pic('oni_eyes'); } };
 
 /** 動く絵は全部、同じ時計で毎秒30コマほど描く */
-const subs = new Set<(t: number) => void>(); let raf = 0, last = 0;
-const beat = (n: number) => { raf = requestAnimationFrame(beat); if (n - last < 30) return; last = n; subs.forEach(f => f(n / 1000)); };
-function run(f: (t: number) => void) { subs.add(f); if (!raf) raf = requestAnimationFrame(beat); return () => { subs.delete(f); if (!subs.size) { cancelAnimationFrame(raf); raf = 0; } }; }
+const subs = new Set<(t: number) => void>(); let raf = 0, last = 0, prev = 0, avg = 16, gap = 30;
+const beat = (n: number) => { raf = requestAnimationFrame(beat); avg += (Math.min(200, n - prev) - avg) * 0.04; prev = n; if (avg > 45) gap = 64; /* 遅い端末では、描く回数を半分にする */ if (n - last < gap) return; last = n; subs.forEach(f => f(n / 1000)); };
+function run(f: (t: number) => void) { subs.add(f); if (!raf) { prev = performance.now(); avg = 16; gap = 30; raf = requestAnimationFrame(beat); } return () => { subs.delete(f); if (!subs.size) { cancelAnimationFrame(raf); raf = 0; } }; }
 const sin = Math.sin, clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v)), soft = (v: number) => { const x = clamp(v); return x * x * (3 - 2 * x); };
 
 /** 絵 S を (x,y,w,h) に、帯に分けて描く。src は「上から何割の所に、絵のどこを写すか」、dx は横ずれ、sx は横幅の倍率 */
@@ -30,9 +30,9 @@ function ribbon(c: CanvasRenderingContext2D, S: HTMLCanvasElement | HTMLImageEle
   const W = S.width, H = S.height; for (let i = -Math.ceil(top / step) * step; i < h; i += step) { const u0 = src(i / h), u1 = src((i + step) / h), a = Math.max(0, u0), b = Math.min(1, u1); if (b <= a) continue; const f = step / (u1 - u0), k = sx(i / h), ww = w * k; c.drawImage(S, 0, a * H, W, (b - a) * H, x + (w - ww) / 2 + dx(i / h), y + i + (a - u0) * f, ww, (b - a) * f); }
 }
 /** 画面の大きさに合わせて canvas の画素数を決め、変わったら描き直す */
-function useCanvas(draw: () => void) {
+function useCanvas(draw: () => void, max = 2) {
   const el = useRef<HTMLCanvasElement>(null), size = useRef({ w: 0, h: 0 }), d = useRef(draw); d.current = draw;
-  useEffect(() => { const c = el.current!, fit = () => { const r = Math.min(2, devicePixelRatio || 1), w = Math.round(c.clientWidth * r), h = Math.round(c.clientHeight * r); if (!w || (w === c.width && h === c.height)) return; c.width = w; c.height = h; size.current = { w, h }; d.current(); }, o = new ResizeObserver(fit), re = () => d.current(); o.observe(c); fit(); wake.add(re); return () => { o.disconnect(); wake.delete(re); }; }, []);
+  useEffect(() => { const c = el.current!, fit = () => { const r = Math.min(max, devicePixelRatio || 1), w = Math.round(c.clientWidth * r), h = Math.round(c.clientHeight * r); if (!w || (w === c.width && h === c.height)) return; c.width = w; c.height = h; size.current = { w, h }; d.current(); }, o = new ResizeObserver(fit), re = () => d.current(); o.observe(c); fit(); wake.add(re); return () => { o.disconnect(); wake.delete(re); }; }, []);
   return [el, size] as const;
 }
 
@@ -89,7 +89,7 @@ export function Aura({ power = 1, open = 1, rate = 3, cls = '' }: { power?: numb
     c.globalAlpha = Math.min(1, s.p * 1.15); if (live) ribbon(c, A, x, 0, w, h, Math.max(2, Math.round(CH / 240)), v => v + gone * 0.24 * (1 - v) + 0.004 * sin(v * 17 + now * 2.1), dx, v => 1 + gone * 0.3 * (1 - v)); else c.drawImage(A, x, 0, w, h);
     if (ok(E) && s.o > 0.01) { const v = 428 / 1900, eh = (h * 144) / 1900; c.globalAlpha = s.p * (live ? 0.86 + 0.14 * sin(now * 2.6) : 1); c.drawImage(E, x + (w * 352) / 1000 + dx(v), h * v - (eh / 2) * s.o, (w * 332) / 1000, eh * s.o); } c.globalAlpha = 1;
   };
-  const [el, size] = useCanvas(() => paint(performance.now() / 1000, motionOK()));
+  const [el, size] = useCanvas(() => paint(performance.now() / 1000, motionOK()), 1.25); // 煙はぼけた絵なので、粗くてよい。その分、軽い
   useEffect(() => { if (motionOK()) return run(t => paint(t, true)); paint(0, false); return undefined; });
   return <div class={`aura ${cls}`} aria-hidden="true"><canvas ref={el} /></div>;
 }

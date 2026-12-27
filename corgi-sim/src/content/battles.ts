@@ -91,7 +91,7 @@ export const BATTLES: Battle[] = [
     behind: [frank('teach', '差は気にしないで。今日の一回目の売買だけを考えよう'), frank('smile', '先生が少し前にいるね。あわてなくて大丈夫だよ')],
   },
   {
-    key: 'oni', foe: 'frank', name: 'フランク先生「鬼」', title: '本気モード', style: '信用2倍で、見込みの強い所に上限近くまで張ってくる。君が前に出ると、本気で追ってくる', days: 5, d: 5, short: true, leverage: 2, stocks: 3, money: { capital: 10_000_000, cap: 0.5, chase: true, carry: true, fee: 100_000 }, bones: 700, need: 3, item: 'hat_silver', gifts: ['hat_oni', 'body_oni', 'room_oni'],
+    key: 'oni', foe: 'frank', name: 'フランク先生「鬼」', title: '本気モード', style: '信用2倍で、見込みの強い所に厚く張ってくる。君が前に出ると、上限いっぱいで追ってくる', days: 5, d: 5, short: true, leverage: 2, stocks: 3, money: { capital: 10_000_000, cap: 0.5, chase: true, carry: true, fee: 100_000 }, bones: 700, need: 3, item: 'hat_silver', gifts: ['hat_oni', 'body_oni', 'room_oni'],
     intro: [
       oni('glare', '…来たね。今日は、笑わないよ'),
       daisuke('panic', 'ネクタイ、腕に巻いてるっしょ…！ 影にツノ生えてるっしょ…！？'),
