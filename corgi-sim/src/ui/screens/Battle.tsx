@@ -8,7 +8,7 @@ import { Face, Say } from '../components/Frank';
 import { Btn, Confirm, Header, Icon, Pic, Sheet, type Ask } from '../components/ui';
 import { guardStart, resumeSession, startSession } from '../game';
 import { sfx } from '../lib/audio';
-import { pct, pick, tone, yen } from '../lib/fmt';
+import { pct, pick, tone, yen, signed } from '../lib/fmt';
 import { FoeBook } from '../components/FoeBook';
 import { go, play, type CineKey } from '../nav';
 
@@ -28,9 +28,9 @@ function begin(B: Def) { const w = save.value.battle, first = !w.win[B.key] && !
 export const finale = (b: BattleOut, then = list) => { const B = battleOf(b.key); go({ n: 'story', title: '勝負あり', lines: b.end !== 'win' ? B.lose : b.first || b.crown ? B.win : (B.again ?? B.win.slice(0, 2)), room: HALL(B.key), bgm: B.key === 'daniele' ? 'daniele' : 'talk', then: b.crown ? () => go({ n: 'cine', k: 'crown', then, back: then }) : then, back: then }); };
 
 /** 損益だけの勝負の、短い書き方（万円）。+123,400 → +12.3 */
-const manS = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${(Math.abs(n) / 1e4).toFixed(1)}`;
-/** 合計の書き方。点の勝負は「312」、損益の勝負は「+12.3万円」 */
-export const tally = (k: BattleKey, v: number) => (battleOf(k).money ? `${manS(v)}万円` : String(v));
+const manS = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n) >= 1e6 ? Math.round(Math.abs(n) / 1e4).toLocaleString() : (Math.abs(n) / 1e4).toFixed(1)}`;
+/** 合計の書き方。点の勝負は「312」、損益の勝負は「+123,400円」 */
+export const tally = (k: BattleKey, v: number) => (battleOf(k).money ? `${signed(v)}円` : String(v));
 
 /** 日ごとの点を並べた表。右端が合計 */
 export function Points({ me, foe, days, k, now }: { me: DayPoints[]; foe: DayPoints[]; days: number; k: BattleKey; now?: number }) {
@@ -44,8 +44,8 @@ export function BattleReport({ b, next }: { b: BattleOut; next: () => void }) {
   return <div class={`card gilt bt-rep ${b.end ?? ''}`}><div class="row"><h2 class="grow" style={{ fontSize: 18 }}>{B.name}とのバトル</h2><span class="chip gold num">{i + 1}日目 / {b.days}日</span></div>
     {b.end && <div class="verdict"><Pic n={b.end === 'win' ? 'rankS' : 'pawCalm'} s={58} /><div><b>{b.end === 'win' ? '君の勝ち！' : `${B.name}の勝ち`}</b><span class="num">{tally(b.key, a)} 対 {tally(b.key, c)}</span>{a === c && <span class="xs t2" style={{ display: 'block' }}>同点は、挑んだ側の勝ち</span>}</div></div>}
     <div class="vs"><div><Me size={46} />{side(m)}</div><i>対</i><div><Face who={B.foe} mood={B.foe === 'daisuke' ? (f.pct < 0 ? 'panic' : 'hype') : B.foe === 'mirai' ? (f.total >= m.total ? 'happy' : 'think') : B.foe === 'daniele' ? (f.total >= m.total ? 'sneer' : 'glare') : undefined} size={46} oni={b.key === 'oni'} />{side(f)}</div></div>
-    <Points me={b.me} foe={b.foe} days={b.days} k={b.key} now={i} /><p class="xs t3">{$ ? `もうけた金額だけの勝負です。${b.days}日分の合計で決まります。` : '小さい数字は「損益点＋判断点」。損益点は±0%で50点、1%ごとに20点動きます。'}</p>
-    {play.s?.init.battle && <Btn wide kind="sub" icon="eye" onClick={() => setBook(true)}>{foe}の売り買いを見る</Btn>}
+    <Points me={b.me} foe={b.foe} days={b.days} k={b.key} now={i} /><p class="xs t3">{$ ? `もうけた金額だけの勝負です。${b.days}日分の合計で決まり、下の「判断点」は勝敗に入りません。` : '小さい数字は「損益点＋判断点」。損益点は±0%で50点、1%ごとに20点動きます。'}</p>
+    {play.s?.init.battle && <Btn wide kind="sub" cls="see" icon="eye" onClick={() => setBook(true)}>{foe}の売り買いを見る</Btn>}
     {!b.end && <Say who={line.who} mood={line.mood} text={line.text} size={48} oni={!!line.skin} />}
     <Btn wide icon={b.end ? 'next' : 'play'} onClick={next}>{b.end ? '決着の場面へ' : `${i + 2}日目へ進む`}</Btn>{book && <FoeBook name={foe} close={() => setBook(false)} />}</div>;
 }
