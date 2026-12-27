@@ -1,4 +1,4 @@
-"""台本ファイル（show.yaml）→ 検査 → 声・時刻表・場面。使い方: python build.py <show.yaml> [--lint] [--article 記事.txt] [--past 最近の型.json]"""
+"""台本ファイル（show.yaml）→ 検査 → 声・時刻表・場面。使い方: python build.py <show.yaml> [--lint] [--article 記事.txt] [--past 前回の videos.json]"""
 import sys,os,re,json,argparse
 import rules
 B=os.path.dirname(os.path.abspath(__file__))
@@ -72,7 +72,7 @@ def main():
     if art and os.path.exists(art):
         for w,n in rules.check_numbers(S,open(art,encoding='utf-8').read()): W.append(f'記事に見当たらない数字: {n}（{w}）')
     else: W.append('記事の本文がないので、数字の照合をしていない')
-    if a.past and os.path.exists(a.past): W+=rules.similar(S,json.load(open(a.past)))
+    if a.past and os.path.exists(a.past): W+=rules.similar(S,[v.get('shape',v) for v in json.load(open(a.past)) if v.get('shape') or 'figs' in v])
     sz=S['size']; img=lambda n:next((f'{n}.{x}' for x in('webp','png','jpg') if os.path.exists(f'img/{n}.{x}')),None); I=set()
     def use(n,why):
         f=img(n)

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>動画の納品</title>
+<meta name="claude:search" content="できあがった動画を日付ごとに並べた納品ページ。動画を再生・保存し、題・説明欄・コメントをコピーして投稿に使う。サムネイルと投稿前の設定の一覧もある。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&display=swap">
+<style>
+:root{color-scheme:light dark;--sky:light-dark(#ffb84d,#3a2408);--bg:light-dark(#fffdf8,#17130d);--ink:light-dark(#1b2430,#f3ece0);--sub:light-dark(#5b6470,#b9ad9a);--line:light-dark(#e7dcc6,#3d3324);--card:light-dark(#fff,#211b12);--go:light-dark(#c8321f,#ff8a73);--ongo:light-dark(#fff,#2a0d07);--soft:light-dark(#fff1d6,#2f2616)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Meiryo UI",Meiryo,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
+header{background:var(--sky);overflow:hidden}
+header>div,main{max-width:1120px;margin:auto;padding:0 20px}
+header>div{display:flex;justify-content:space-between;align-items:end;gap:16px;min-height:190px}
+h1{font:400 clamp(32px,7vw,48px)/1.1 "Dela Gothic One","Meiryo UI",sans-serif;margin:28px 0 8px}
+header p{margin:0 0 26px;max-width:32em}header img{height:200px;margin-bottom:-8px;flex:none}
+h2{font:400 24px/1.2 "Dela Gothic One","Meiryo UI",sans-serif;margin:36px 0 14px}
+article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:22px}
+video{width:100%;max-height:640px;background:#000;border-radius:12px;display:block}
+h3{font-size:20px;line-height:1.4;margin:0 0 6px;text-wrap:balance}
+.meta{color:var(--sub);font-size:14px;margin:0 0 16px}
+button{font:inherit;font-weight:700;min-height:46px;padding:9px 16px;border-radius:12px;border:2px solid var(--ink);background:none;color:inherit;cursor:pointer}
+button.go{background:var(--go);border-color:var(--go);color:var(--ongo)}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--go);outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}
+label{display:block;font-size:14px;font-weight:700;margin:16px 0 14px}
+input[type=url]{display:block;width:100%;font:16px "Meiryo UI",sans-serif;padding:11px 12px;margin-top:4px;border:1px solid var(--sub);border-radius:10px;background:var(--bg);color:inherit}
+details{border-top:1px solid var(--line);padding:10px 0}summary{cursor:pointer;font-weight:700;min-height:32px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.7 "Meiryo UI",sans-serif;background:var(--soft);padding:12px 14px;border-radius:10px;margin:8px 0 0}
+ul{margin:8px 0 0;padding-left:1.3em}.say{min-height:1.6em;font-size:14px;font-weight:700;color:var(--go);margin:0}
+@media(max-width:760px){article{grid-template-columns:minmax(0,1fr);padding:16px;gap:16px}header img{height:150px}header>div{min-height:150px}video{max-height:70vh}}
+</style></head><body>
+<header><div><div><h1>動画の納品</h1><p>再生して確かめ、保存してYouTubeへ。題と説明欄は、コピーして貼るだけです。</p></div><img src="v/corgi.webp" alt="胸を張るコーギー先生"></div></header>
+<main id="list"><p>読み込んでいます…</p></main>
+<script>{
+const $=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e},main=document.getElementById('list');
+const mem={get:k=>{try{return localStorage.getItem(k)||''}catch{return''}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+const day=d=>{const[y,m,n]=d.split('-').map(Number);return`${m}月${n}日（${'日月火水木金土'[new Date(y,m-1,n).getDay()]}）`};
+let dl=null;const ready=(async()=>{try{dl=await window.claude?.use?.('downloads')}catch{}return dl})();
+function card(v){
+ const say=$('p',{className:'say',role:'status'}),url=$('input',{type:'url',id:'u-'+v.id,placeholder:'https://note.com/…',value:mem.get('u-'+v.id)}),fill=s=>url.value.trim()?s.replaceAll('【noteのURL】',url.value.trim()):s;
+ const copy=(n,s)=>$('button',{type:'button',textContent:n+'をコピー',onclick:async()=>{try{await navigator.clipboard.writeText(fill(s));say.textContent=n+'をコピーしました'+(fill(s).includes('【noteのURL】')?'（noteのURLがまだ入っていません）':'')}catch{say.textContent='コピーできませんでした。下の文を長押しで選んでください'}}});
+ const save=(n,f,name,go)=>$('button',{type:'button',className:go?'go':'',textContent:n+'を保存',onclick:async e=>{const b=e.currentTarget;b.disabled=true;say.textContent=n+'を準備しています…';try{const r=await fetch(f);if(!r.ok)throw 0;const N=v.mb*1e6,R=r.body.getReader(),C=[];let g=0;for(;;){const{done,value}=await R.read();if(done)break;C.push(value);g+=value.length;if(go)say.textContent=`準備しています ${Math.min(99,Math.round(g/N*100))}%`}const d=await ready;if(!d)throw{code:'unavailable'};await d.save({filename:name,data:new Blob(C)});say.textContent=n+'を保存しました'}catch(x){say.textContent=x?.code==='declined'?'保存をやめました':x?.code?'この画面では保存できません。ブラウザかパソコンで開いてください':'読み込めませんでした。もう一度押してください'}b.disabled=false}});
+ url.oninput=()=>{mem.set('u-'+v.id,url.value);des.textContent=fill(v.desc);com.textContent=fill(v.comment)};
+ const des=$('pre',{textContent:fill(v.desc)}),com=$('pre',{textContent:fill(v.comment)}),base=v.date+'_'+v.key,film=$('video',{controls:true,preload:'metadata',playsInline:true,poster:v.thumb,src:v.file});film.setAttribute('aria-label',v.title);
+ return $('article',{id:v.id},$('div',{},film),$('div',{},$('h3',{textContent:v.title}),$('p',{className:'meta',textContent:`${v.size==='v'?'縦長（ショート）':'横長（本編）'}　${Math.round(v.sec)}秒　${v.mb}MB${v.from?'　元の記事：'+v.from:''}`}),$('div',{className:'row'},save('動画',v.file,base+'.mp4',1),save('サムネイル',v.thumb,base+'.jpg')),$('label',{},'公開した記事のURL（入れると、説明欄とコメントに入ります）',url),$('div',{className:'row'},copy('題',v.title),copy('説明欄',v.desc),copy('コメント',v.comment)),say,$('details',{},$('summary',{textContent:'説明欄とコメントを見る'}),des,com),$('details',{open:true},$('summary',{textContent:'投稿するときの設定'}),$('ul',{},...v.todo.map(s=>$('li',{textContent:s}))))));
+}
+fetch('videos.json').then(r=>r.json()).then(L=>{const D=[...new Set(L.filter(v=>v.file).map(v=>v.date))].sort().reverse();main.replaceChildren(...D.flatMap(d=>[$('h2',{textContent:day(d)}),...L.filter(v=>v.date===d&&v.file).map(card)]));if(!D.length)main.textContent='まだ動画がありません。'}).catch(()=>{main.textContent='一覧を読み込めませんでした。開き直してください。'});
+}</script></body></html>

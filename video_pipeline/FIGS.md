@@ -9,7 +9,7 @@ open: クイズ            # 入り方: 勘違い 問い 数字 場面 クイズ
 view: この動画だけの見方を1行で        # 記事の言い直しだけにしない
 tag: 左上に出る短い題
 bg: market              # ふだんの背景。場面ごとに bg: で変えられる。"#FFD98A" なら水玉の無地
-yomi: {掉尾: とうび}    # 読みの直し（声だけに効く）
+yomi: {掉尾: ちょうび}   # 読みの直し（声だけに効く）
 thumb: {text: "2行まで\n{強調}", sub: 小さい札, face: M.confused, bg: newyear}
 post: {title: 題, lead: 1〜2文, points: [要点,要点], tags: [語,語], ask: コメントでの問いかけ, src: 出典}
 scenes:
