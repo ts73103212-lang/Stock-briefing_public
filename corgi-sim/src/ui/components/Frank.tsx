@@ -1,7 +1,7 @@
 import { memo } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Slot } from '../../content/items';
-import type { CharId, FrankMood } from '../../content/types';
+import type { CharId, FrankMood, OniPose } from '../../content/types';
 import { save } from '../../game/store';
 import rig from '../../../public/art/frank/rig.json';
 import items from '../../../public/art/items/index.json';
@@ -41,15 +41,19 @@ export const Rig = memo(function Rig({ mood = 'smile', equip, live = true, talk 
 });
 
 const NAMES: Record<CharId, string> = { frank: 'フランク先生', mirai: 'ミライちゃん', daisuke: 'ダイスケ先輩', kuro: 'クロさん', daniele: 'ダニエレ' };
+/** 鬼の構えで話すときの名前 */
+export const ONI_NAME = 'フランク先生「鬼」';
 export const charName = (id: CharId) => NAMES[id];
 /** 敬称を外した短い名前 */
 export const shortName = (id: CharId) => NAMES[id].replace(/先生|ちゃん|先輩|さん/, '');
 export const MODE_NAME: Record<string, string> = { free: 'フリー', daily: '今日の相場', replay: '復習', battle: 'バトル', stage: '授業' };
+/** ふだんの表情を、「鬼」の構えに読みかえる */
+const ONI: Record<string, OniPose> = { smile: 'guard', laugh: 'guard', teach: 'glare', worry: 'glare', wonder: 'shout' };
 /** 丸い顔アイコン。先生は着せ替えがそのまま反映される */
-export function Face({ who, mood, size = 52, talk }: { who: CharId; mood?: string; size?: number; talk?: boolean }) {
+export function Face({ who, mood, size = 52, talk, oni }: { who: CharId; mood?: string; size?: number; talk?: boolean; /** 「鬼」の先生。構えも選べる */ oni?: boolean | OniPose }) {
   return (
-    <div class="face" style={{ width: size, height: size }} role="img" aria-label={NAMES[who]}>
-      {who === 'frank' ? <div style={{ position: 'absolute', width: '152%', left: '-29%', top: '5%' }}><Rig mood={(mood ?? 'smile') as FrankMood} live={false} talk={talk} /></div> : <img src={src(`chars/${who}_${mood ?? 'normal'}.webp`)} alt="" />}
+    <div class={`face ${who === 'frank' && oni ? 'oni' : ''}`} style={{ width: size, height: size }} role="img" aria-label={who === 'frank' && oni ? ONI_NAME : NAMES[who]}>
+      {who === 'frank' && oni ? <img src={src(`chars/oni_${typeof oni === 'string' ? oni : ONI[mood ?? ''] ?? 'glare'}.webp`)} alt="" /> : who === 'frank' ? <div style={{ position: 'absolute', width: '152%', left: '-29%', top: '5%' }}><Rig mood={(mood ?? 'smile') as FrankMood} live={false} talk={talk} /></div> : <img src={src(`chars/${who}_${mood ?? 'normal'}.webp`)} alt="" />}
     </div>
   );
 }
@@ -60,6 +64,6 @@ export function Typed({ text, speed = 26, onDone, skip }: { text: string; speed?
   useEffect(() => { if (skip) { setN(999); if (!done.current) { done.current = true; onDone?.(); } } }, [skip]);
   return <span aria-label={text}><span aria-hidden="true">{text.slice(0, n)}<span style={{ opacity: 0 }}>{text.slice(n)}</span></span></span>;
 }
-export function Say({ who, mood, text, size = 48, me }: { who: CharId; mood?: string; text: string; size?: number; me?: boolean }) {
-  return <div class={`talk ${me ? 'me' : ''}`}><Face who={who} mood={mood} size={size} /><div class={`say grow ${me ? '' : 'tail-l'}`}><b class="who">{NAMES[who]}</b>{text}</div></div>;
+export function Say({ who, mood, text, size = 48, me, oni }: { who: CharId; mood?: string; text: string; size?: number; me?: boolean; oni?: boolean | OniPose }) {
+  return <div class={`talk ${me ? 'me' : ''}`}><Face who={who} mood={mood} size={size} oni={oni} /><div class={`say grow ${me ? '' : 'tail-l'}`}><b class="who">{who === 'frank' && oni ? ONI_NAME : NAMES[who]}</b>{text}</div></div>;
 }

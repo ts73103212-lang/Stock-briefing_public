@@ -10,13 +10,24 @@ import { signal } from '@preact/signals';
 
 export type Experience = 'new' | 'some' | 'pro';
 /** 進行中のバトル。me と foe は、終わった日の点数 */
-export interface BattleRun { key: BattleKey; id: string; me: DayPoints[]; foe: DayPoints[] }
-export interface BattleBook { cur: BattleRun | null; win: Partial<Record<BattleKey, number>>; lose: Partial<Record<BattleKey, number>>; seen: boolean }
+/** v は勝負の決まりの版。2 から、フランク先生より上は損益だけの勝負 */
+export interface BattleRun { key: BattleKey; id: string; me: DayPoints[]; foe: DayPoints[]; v?: number }
+/** 3 から、フランク先生は5日、鬼は5日・ダニエレは7日で持ち越しあり、持ち時間なし */
+export const RULES = 4;
+export interface BattleBook { cur: BattleRun | null; win: Partial<Record<BattleKey, number>>; lose: Partial<Record<BattleKey, number>>; seen: boolean;
+  /** 解放の条件が今より易しかったころに、もう挑めるようになっていた相手。あとから閉じない */ open: BattleKey[];
+  /** ダニエレの登場の場面を見たか */ met?: boolean; /** ダニエレをはじめて越えた日と、合計のもうけ（円） */ crown?: { d: string; me: number; foe: number; days?: number } }
+/** 1.4.0 までの条件（1つ前の相手に1勝）で、もう挑めた相手 */
+export const openedBefore = (w: BattleBook['win']): BattleKey[] => BATTLES.filter((b, i) => i > 0 && !!w[BATTLES[i - 1]!.key]).map(b => b.key);
+/** 1.5.0 までの決まりで、経験に合わせて最初から開いていた章 */
+export const openChBefore = (e: Experience) => (e === 'pro' ? 6 : e === 'some' ? 3 : 0);
+/** はじめる章の1つ前まで。飛ばした章は開いておく */
+export const SKIP: Record<Experience, number> = { new: 0, some: 2, pro: 3 };
 /** bgm は音量（0〜100、0で鳴らさない） */
 export interface Settings { sound: boolean; bgm: number; haptics: boolean; colors: 'jp' | 'us'; pauseOnOrder: boolean; oneTap: boolean; coach: boolean; speed: number; motion: boolean; rivals: boolean; /** はじめるときに全画面にする */ full: boolean }
 export interface PatternStat { n: number; tb: number; bt: number; sumJ: number; pnl: number; drills: number; hits: number }
 export interface SessionRecord {
-  at: number; code: string; d: 1 | 2 | 3 | 4 | 5; pat: PatternId; name: string; mode: string; stage?: string; pnl: number; pct: number; cap: number;
+  at: number; /** 相場の作り方の版。1.6.0 までの記録には入っていない */ e?: number; code: string; d: 1 | 2 | 3 | 4 | 5; pat: PatternId; name: string; mode: string; stage?: string; pnl: number; pct: number; cap: number;
   j: number; ax: [number, number, number, number]; rank: Rank; q: Quadrant | 'watch'; n: number; watch: boolean;
   /** 同じ一日を作り直すための条件 */
   pats?: PatternId[]; env?: MarketEnv; lesson?: boolean;
@@ -29,6 +40,8 @@ export interface SaveData {
   stats: Partial<Record<StatKey, number>>;
   owned: string[]; equip: Partial<Record<Slot, string | null>>;
   stages: Record<string, { stars: [boolean, boolean, boolean]; best: number; plays: number }>;
+  /** ここまでの章は、順番に関係なく開いている（飛ばした章） */ openCh: number;
+  /** 0章から始める人。1.5.0 までに始めた人は false で、0章は案内だけ */ must: boolean;
   features: FeatureId[];
   patterns: Partial<Record<PatternId, PatternStat>>;
   achievements: Record<string, number>;
@@ -56,8 +69,8 @@ export const freshSave = (): SaveData => ({
   settings: { sound: true, bgm: 35, haptics: true, colors: 'jp', pauseOnOrder: true, oneTap: false, coach: true, speed: 1, motion: true, rivals: true, full: false },
   xp: 0, bones: 120, bond: 0, account: START_ACCOUNT, restarts: 0, stats: {},
   owned: ['hat_top', 'neck_tie', 'hand_pointer', 'room_study'], equip: { hat: 'hat_top', neck: 'neck_tie', hand: 'hand_pointer', room: 'room_study' },
-  stages: {}, features: [], patterns: {}, achievements: {}, missions: { date: '', ids: [], prog: {}, claimed: [], bonus: false }, daily: { date: '', best: 0, days: [] },
-  login: { last: '', streak: 0 }, pet: { date: '', n: 0 }, terms: [], proverbs: [], stories: [], seenItems: [], records: [], assets: [], active: null, env: null, tries: {}, last: null, battle: { cur: null, win: {}, lose: {}, seen: false }, asked: false, guided: false,
+  stages: {}, openCh: 0, must: true, features: [], patterns: {}, achievements: {}, missions: { date: '', ids: [], prog: {}, claimed: [], bonus: false }, daily: { date: '', best: 0, days: [] },
+  login: { last: '', streak: 0 }, pet: { date: '', n: 0 }, terms: [], proverbs: [], stories: [], seenItems: [], records: [], assets: [], active: null, env: null, tries: {}, last: null, battle: { cur: null, win: {}, lose: {}, seen: false, open: [] }, asked: false, guided: false,
 });
 
 const KEY = 'corgi-sim/save', BAK = 'corgi-sim/save-prev';
@@ -67,8 +80,13 @@ const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
 export function migrate(x: unknown): SaveData | null {
   if (!isObj(x) || x.v !== 1 || typeof x.xp !== 'number') return null; const f = freshSave() as unknown as Record<string, unknown>, out: Record<string, unknown> = { ...f };
   for (const k of Object.keys(f)) { const a = f[k], b = x[k]; if (b === undefined) continue; if (a === null || (k === 'active' || k === 'env' || k === 'last')) out[k] = b; else if (Array.isArray(a)) { if (Array.isArray(b)) out[k] = b; } else if (isObj(a)) { if (isObj(b)) out[k] = { ...a, ...b }; } else if (typeof a === typeof b && (typeof b !== 'number' || Number.isFinite(b))) out[k] = b; }
-  const s = out as unknown as SaveData; if (x.top === undefined) s.top = s.exp; s.xp = Math.max(0, s.xp); s.bones = Math.max(0, Math.round(s.bones)); if (s.active && (!isObj(s.active) || !Array.isArray(s.active.log))) s.active = null; if (s.last && (!isObj(s.last) || !isObj(s.last.s) || !isObj(s.last.out))) s.last = null;
+  const s = out as unknown as SaveData; if (x.top === undefined) s.top = s.exp; if (typeof x.openCh !== 'number') { s.openCh = openChBefore(s.top); s.must = !s.onboarded; } s.xp = Math.max(0, s.xp); s.bones = Math.max(0, Math.round(s.bones)); if (s.active && (!isObj(s.active) || !Array.isArray(s.active.log))) s.active = null; if (s.last && (!isObj(s.last) || !isObj(s.last.s) || !isObj(s.last.out))) s.last = null;
   const R = s.battle.cur; if (R && (!isObj(R) || typeof R.id !== 'string' || !BATTLES.some(b => b.key === R.key) || !Array.isArray(R.me) || !Array.isArray(R.foe) || R.me.length !== R.foe.length)) s.battle = { ...s.battle, cur: null };
+  // 決まりが変わった相手との途中の勝負は、負けにせずに取り消す
+  const C = s.battle.cur; if (C && C.v !== RULES && BATTLES.findIndex(b => b.key === C.key) >= 2) { s.battle = { ...s.battle, cur: null }; if (s.active?.init?.battle) s.active = null; }
+  if (!isObj(x.battle) || !Array.isArray(x.battle.open)) s.battle = { ...s.battle, open: openedBefore(s.battle.win) };
+  // 前の版で「鬼」に勝っている人にも、あとから足した品を渡す
+  if (s.battle.win.oni) s.owned = [...new Set([...s.owned, ...(BATTLES.find(b => b.key === 'oni')!.gifts ?? [])])];
   if (![0.5, 1, 2, 4, 8].includes(s.settings.speed)) s.settings = { ...s.settings, speed: s.settings.speed < 0.5 ? 0.5 : 1 }; delete (s.settings as unknown as Record<string, unknown>)['music']; return s;
 }
 let mem: string | null = null; // localStorage が使えない環境用

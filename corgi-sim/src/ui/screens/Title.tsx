@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { OPENING } from '../../content/stories';
+import { OPENING, SEATED } from '../../content/stories';
 import type { Experience } from '../../game/save';
 import { onboard, save, visit } from '../../game/store';
 import { offer } from '../../game/keep';
@@ -21,11 +21,11 @@ export function Title() {
       <p class="xs t2" style={{ textAlign: 'center' }}>仮想のお金と架空の会社で遊ぶゲームです。<br />投資の勧誘や助言ではありません。</p></div></div>
     {w === 'home' && <HomeGuide close={() => setW('')} />}{w === 'in' && <RestoreSheet close={() => setW('')} />}{!w && !s.onboarded && offer.value && <OfferSheet />}</>;
 }
-const OPT: { v: Experience; icon: IconName; t: string; d: string }[] = [{ v: 'new', icon: 'paw', t: '株は初めて', d: 'ローソク足の読み方から、一歩ずつ。使える機能も少しずつ増えます。' }, { v: 'some', icon: 'candles', t: '少しやったことがある', d: 'フリートレード、指値、分析ツールを最初から使えます。' }, { v: 'pro', icon: 'crown', t: 'ふだんから取引している', d: '空売りや信用2倍、板、3銘柄同時も最初から。全章を選べます。' }];
+const OPT: { v: Experience; icon: IconName; t: string; d: string }[] = [{ v: 'new', icon: 'paw', t: '株は初めて', d: 'ローソク足の読み方から、一歩ずつ。使える機能も少しずつ増えます。' }, { v: 'some', icon: 'candles', t: '少しやったことがある', d: 'フリートレード、指値、分析ツールを最初から使えます。' }, { v: 'pro', icon: 'crown', t: 'ふだんから取引している', d: '空売りや信用2倍、板、3銘柄同時も最初から使えます。' }];
 export function Onboard() {
   const [v, setV] = useState<Experience>('new');
   return <div class="screen"><img class="bg" src="./art/rooms/room_study_evening.webp" alt="" style={{ opacity: 0.28 }} /><div class="scroll" style={{ position: 'relative' }}><div class="wrap onb"><div class="onbrig"><div style={{ height: '100%', aspectRatio: '4/5' }}><Rig mood="wonder" /></div></div><Say who="frank" mood="wonder" text="君に合わせた席を用意するよ。株の経験はどのくらい？" />
     <div class="opts">{OPT.map(o => <button type="button" key={o.v} class={`card ${v === o.v ? 'gilt' : ''}`} style={v === o.v ? { boxShadow: '0 0 0 2px var(--gold)' } : {}} aria-pressed={v === o.v} onClick={() => { sfx('tab'); setV(o.v); }}><div class="row" style={{ gap: 14 }}><span class="gold" style={{ fontSize: 24 }}><Icon n={o.icon} /></span><div class="grow"><b style={{ fontSize: 17 }}>{o.t}</b><div class="sm t2">{o.d}</div></div>{v === o.v && <Icon n="check" cls="gold" />}</div></button>)}</div>
-    <p class="xs t3">あとから設定で変えることもできます。どれを選んでも、アカデミーは第1章から楽しめます。</p></div></div>
-    {/* 小さい画面でも必ず見えるよう、決定は下に固定する */}<div class="foot"><Btn wide onClick={() => { onboard(v); go({ n: 'home' }); }}>この席にすわる</Btn></div></div>;
+    <p class="xs t3">あとから設定で変えることもできます。どれを選んでも、はじめに短い準備運動（0章）があります。</p></div></div>
+    {/* 小さい画面でも必ず見えるよう、決定は下に固定する */}<div class="foot"><Btn wide onClick={() => { onboard(v); go({ n: 'story', title: '君の席', lines: SEATED[v], room: 'room_study_evening', then: () => go({ n: 'home' }), back: () => go({ n: 'home' }) }); }}>この席にすわる</Btn></div></div>;
 }

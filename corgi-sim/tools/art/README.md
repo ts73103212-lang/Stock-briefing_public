@@ -42,3 +42,22 @@
 `python tools/art/build_frank.py [--x4 4倍に拡大した設定画.png]`（numpy, opencv-python, pillow, skia-python）
 元絵は `../assets/manga/corgi_sensei_sheet.png`。今の画像は realesrgan-x4plus-anime で4倍にした設定画から作った。
 `--x4` を省くと Lanczos 拡大になり、線が少し甘くなる。
+
+## ダニエレと「鬼」のフランク先生（動く絵）
+
+`python tools/art/build_foe.py 拡大した絵を置いた所 [途中の画像を置く所]`（numpy, scipy, opencv-python-headless, pillow）
+
+元絵は、利用者が用意した設定画3枚（`src/foe1.webp`＝鬼、`src/foe2.webp`＝ダニエレの立ち絵と顔、`src/foe3.webp`＝ダニエレの表情5つ）。
+realesrgan-x4plus-anime で4倍（6144×4096）にして `s1.png` `s2.png` `s3.png` と名付けて置く。出てくるもの:
+- `public/art/foe/{dan,oni}_*.webp` … 背景を抜いた絵。立ち絵（front, q34, side）は高さ1200、胸から上は高さ900
+- `…_b` `…_1` `…_2` … まばたきと、口の動きの差分（絵の一部だけ）。`dan_front_w` は手に持つ時計、`dan_watch` は幕開けで大きく見せる時計
+- `oni_aura` `oni_eyes` … 鬼が背負う影と、光る目。設定画の白地から、半透明の煙として取り出したもの
+- `src/content/foe.json` … 絵の大きさと、差分を重ねる場所（高さ900の絵の上の座標）
+- `public/art/chars/{daniele,oni}_*.webp` … 丸い顔アイコン
+
+動かすのは `src/ui/components/Puppet.tsx`。絵を横の細い帯に分け、帯ごとに横ずれと縦の伸びを変えて描くので、頭と体を切り分けなくても、首のゆれ・息・笑い・ふるえが出る。
+新しい表情を足すときは、`BOX`（設定画の切り出し位置）、`EYES`（目の形）、`MOUTH`（口の線）に座標を書く。
+
+## 部屋「鬼の間」
+
+`node tools/art/build_room_oni.mjs [出力先.webp]` … `rooms/room_oni.webp`（1600×1200）。一点透視で、`F`（床）`C`（天井）`W`（左右の壁）に奥行きを渡すと画面の位置が出る。兜・面・紋は着せ替えの部品（`hat_kabuto` `oniMask` `oniMon`）を使い回す。まんなかの下は先生が立つので空けておく。

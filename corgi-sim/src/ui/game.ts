@@ -1,8 +1,9 @@
 import { signal } from '@preact/signals';
-import { REACTIONS, RIVAL_LINES } from '../content/lines';
+import { CUTS, JEERS, REACTIONS, RIVAL_LINES } from '../content/lines';
 import { stageById } from '../content/stages';
 import type { CharId, Line } from '../content/types';
-import type { ReasonTag, Side } from '../engine/broker';
+import type { Broker, ReasonTag, Side } from '../engine/broker';
+import { dueIn, overLunch } from '../engine/scenarios/report';
 import { ENGINE, Session, type SavedSession, type SessionEvent, type SessionInit } from '../engine/session';
 import type { StockSim } from '../engine/stock';
 import { clock, CONT, LOT, roundTick, SUB } from '../engine/tse';
@@ -13,7 +14,8 @@ import { pick, signed } from './lib/fmt';
 import { go, play, route, sheetOpen } from './nav';
 
 export interface Feed { m: number; who: CharId; mood: string; text: string; term?: string; hot?: boolean }
-const RIVAL_MOOD: Record<string, Record<string, string>> = { mirai: { buy: 'think', short: 'think', win: 'happy', lose: 'worry', stop: 'worry' }, daisuke: { buy: 'hype', short: 'cool', win: 'hype', lose: 'panic', stop: 'sorry' }, kuro: { buy: 'loupe', short: 'doubt', win: 'smile', lose: 'doubt' }, frank: { buy: 'teach', short: 'teach', win: 'laugh', lose: 'worry', stop: 'worry', idle: 'smile', sell: 'smile', cover: 'smile' }, daniele: { buy: 'sharp', short: 'sharp', win: 'closed', idle: 'closed' } };
+const RIVAL_MOOD: Record<string, Record<string, string>> = { mirai: { buy: 'think', short: 'think', win: 'happy', lose: 'worry', stop: 'worry', flat: 'think', across: 'worry', after: 'normal' }, daisuke: { buy: 'hype', short: 'cool', win: 'hype', lose: 'panic', stop: 'sorry', flat: 'panic', across: 'hype', after: 'rush' }, kuro: { buy: 'loupe', short: 'doubt', win: 'smile', lose: 'doubt', flat: 'doubt', across: 'loupe', after: 'loupe' }, frank: { buy: 'teach', short: 'teach', win: 'laugh', lose: 'worry', stop: 'worry', idle: 'smile', sell: 'smile', cover: 'smile', flat: 'smile', across: 'teach', after: 'teach' }, daniele: { buy: 'normal', short: 'sneer', win: 'laugh', lose: 'rage', stop: 'aside', idle: 'sneer', flat: 'aside', across: 'sneer', after: 'normal' } };
+const JEER_MOOD: Record<string, string> = { big_win: 'rage', take_profit: 'aside', stop_hit: 'laugh', patience: 'normal', limit_hit: 'aside', no_stop: 'shout' };
 export const SPEEDS = [0.5, 1, 2, 4, 8] as const;
 export type QtyBy = 'fix' | 'risk' | 'half' | 'max';
 /** rr は損切り幅の何倍で利確するか。tp は値段を直接決めたとき */
@@ -23,6 +25,7 @@ export interface DraftOrder { side: Side; qty: number; limit: number | null; sto
 export class Game {
   readonly frame = signal(0); readonly paused = signal(true); readonly cur = signal(0); readonly feed = signal<Feed[]>([]); readonly draft = signal<DraftOrder | null>(null);
   readonly flash = signal<{ kind: 'bell' | 'lunch' | 'news' | 'close'; title: string; text?: string; id: number } | null>(null); readonly fast = signal(false); readonly alert = signal<number[]>([]);
+  /** 「鬼」とダニエレの割り込み。前に出たとき・抜かれたときに、一日に1回ずつまで */ readonly cut = signal<{ pose: string; text: string; id: number } | null>(null);
   private raf = 0; private last = 0; private acc = 0; private quietUntil = 0; private saved = 0; private fid = 0; private cool = new Map<string, number>(); done = false; at: (() => { x: number; y: number }) | null = null;
   constructor(readonly s: Session) { this.done = s.sim.closed; }
   /** 注文の直後は、同じ場所に別のボタンが現れる。二度押しで反対の注文が出ないよう、少しの間だけ受け付けない */
@@ -41,11 +44,20 @@ export class Game {
   private loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop); const dt = Math.min(0.25, (now - this.last) / 1000); this.last = now; if (this.paused.value || this.done || this.frozen) return;
     this.acc += this.fast.value ? Math.min(140, dt * 1560) : dt * SUB * this.speed; let n = Math.floor(this.acc); if (!n) return; this.acc -= n;
-    while (n-- > 0 && !this.done) { this.s.tick(); this.handle(this.s.drain()); if (this.s.sim.closed) { this.finish(); break; } }
+    while (n-- > 0 && !this.done) { this.s.tick(); this.beforeReport(); this.handle(this.s.drain()); this.rally(); if (this.paused.value) break; if (this.s.sim.closed) { this.finish(); break; } }
     this.frame.value++; if (now - this.saved > 6000) this.persist();
   };
+  /** 前の日までの差も入れて、どちらが前にいるか。null=まだ並んでいる */
+  private side: boolean | null | undefined; private cuts = new Set<string>();
+  private rally() {
+    const b = this.s.init.battle, k = b?.key; if ((k !== 'oni' && k !== 'daniele') || this.s.sim.sub || this.s.sim.minute < 0) return; const me = this.s.broker, foe = this.s.rivals[0]!.broker, lead = b!.lead ?? 0, gap = lead + me.equity - me.capital - foe.equity + foe.capital, edge = this.s.init.cfg.capital * 0.003;
+    if (this.side === undefined) this.side = lead ? lead < 0 : this.s.sim.minute > 5 ? gap < 0 : null; const up = gap < -edge ? true : gap > edge ? false : this.side; if (up === this.side || up === null) return; this.side = up; const n = up ? 'up' : 'down'; if (this.fast.value || this.cuts.has(n) || this.flash.value || this.draft.value) return;
+    this.cuts.add(n); const id = ++this.fid; this.cut.value = { ...pick(CUTS[k][n]), id }; sfx('taiko'); buzz([20, 30, 40]); this.quietUntil = performance.now() + 2600; setTimeout(() => { if (this.cut.value?.id === id) this.cut.value = null; }, 2600);
+  }
+  /** 株や注文を持ったまま早送りしているときは、決算の5分前に時間を止める。普段の速さに戻すだけでは、考える間がない */
+  private beforeReport() { if (!this.fast.value || this.s.sim.sub) return; const B = this.s.broker, x = this.s.sim.stocks.find(s => dueIn(s) === 5 && (B.pos.has(s.idx) || B.pending.some(o => o.stock === s.idx))); if (!x) return; this.fast.value = false; this.acc = 0; this.toggle(true); if (x.idx !== this.cur.value) this.alert.value = [...new Set([...this.alert.value, x.idx])]; sfx('bell'); this.show('news', `${overLunch(x) ? '昼休みのあと、' : 'あと5分で'}${x.spec.company.name}の決算`, `${clock(x.report!.minute)}に発表の予定。${overLunch(x) ? '前場は、あと5分です。' : ''}時間を止めました。またぐか、手じまうかを決めたら、再開を押してください。`); }
   private say(l: Line | Feed, m = this.s.sim.minute) { const f: Feed = 'm' in l ? l : { m, who: l.who, mood: l.mood, text: l.text }; this.feed.value = [...this.feed.value.slice(-59), f]; }
-  private react(k: string, gap = 0) { const foe = this.s.init.battle?.foe, L = foe ? REACTIONS[k]?.filter(l => l.who === foe) : REACTIONS[k]; if (!L?.length) return; const m = this.s.sim.minute; if (gap && m - (this.cool.get(k) ?? -999) < gap) return; this.cool.set(k, m); this.say(pick(L)); this.quietUntil = performance.now() + 2600; }
+  private react(k: string, gap = 0) { const foe = this.s.init.battle?.foe, L: Line[] | undefined = foe === 'daniele' ? JEERS[k]?.map(text => ({ who: 'daniele', mood: JEER_MOOD[k] ?? 'sneer', text }) as Line) : foe ? REACTIONS[k]?.filter(l => l.who === foe) : REACTIONS[k]; if (!L?.length) return; const m = this.s.sim.minute; if (gap && m - (this.cool.get(k) ?? -999) < gap) return; this.cool.set(k, m); this.say(pick(L)); this.quietUntil = performance.now() + 2600; }
   private show(kind: 'bell' | 'lunch' | 'news' | 'close', title: string, text?: string) { const id = ++this.fid; this.flash.value = { kind, title, ...(text ? { text } : {}), id }; setTimeout(() => { if (this.flash.value?.id === id) this.flash.value = null; }, kind === 'news' ? 5200 : 2000); }
   private xy() { return this.at?.() ?? { x: innerWidth / 2, y: innerHeight * 0.4 }; }
   afterAct() { this.handle(this.s.drain()); this.frame.value++; this.persist(); }
@@ -58,7 +70,7 @@ export class Game {
       else if (e.type === 'afternoon') this.react('afternoon');
       else if (e.type === 'news') { sfx('news'); heat(7000); buzz([20, 60, 20]); if (this.s.broker.pos.size || this.s.broker.pending.length) this.fast.value = false; /* 保有や注文があるときだけ、考える時間を渡す */ if (e.stock >= 0 && e.stock !== this.cur.value) this.alert.value = [...new Set([...this.alert.value, e.stock])]; this.show('news', e.n.title, e.n.body); }
       else if (e.type === 'coach') { if (this.fast.value || performance.now() < this.quietUntil || e.stock !== this.cur.value) continue; this.say({ m, who: 'frank', mood: e.say.mood, text: e.say.text, ...(e.say.term ? { term: e.say.term } : {}) }); }
-      else if (e.type === 'rival') { if (this.fast.value || (!save.value.settings.rivals && !this.s.init.battle) || performance.now() < this.quietUntil) continue; const L = RIVAL_LINES[e.who][e.act as 'buy']; if (L?.length && Math.random() < 0.75) this.say({ m, who: e.who, mood: RIVAL_MOOD[e.who][e.act] ?? 'normal', text: pick(L) }); }
+      else if (e.type === 'rival') { if (this.fast.value || (!save.value.settings.rivals && !this.s.init.battle) || performance.now() < this.quietUntil) continue; if (this.s.init.battle?.money) { if (m - (this.cool.get('foe') ?? -99) < 12) continue; this.cool.set('foe', m); } /* 上の3人は何度も売り買いするので、つぶやきは間をあける */ const L = RIVAL_LINES[e.who][e.act as 'buy']; if (L?.length && Math.random() < 0.75) this.say({ m, who: e.who, mood: RIVAL_MOOD[e.who][e.act] ?? 'normal', text: pick(L) }); }
       else if (e.type === 'calm') { const c = e.e; if (c.delta < 0) { sfx('down'); buzz([30, 40, 30]); const k = ({ chase: 'chase', nanpin: 'nanpin', revenge: 'revenge', overtrade: 'overtrade', nostop: 'no_stop' } as Record<string, string>)[c.key]; if (k) this.react(k); } else if (c.key === 'patience') this.react('patience'); if (this.s.calmValue < 35) this.react('calm_low', 40); }
       else if (e.type === 'broker') {
         const b = e.e, p = this.xy();
@@ -80,12 +92,12 @@ export class Game {
     if (x.by !== undefined || (n.by !== 'fix' && x.qty === undefined && (x.stop !== undefined || x.limit !== undefined))) n.qty = qtyOf(this.s, this.stock, n); this.draft.value = n;
   }
   cancelDraft() { this.draft.value = null; }
-  submit(d = this.draft.value, now = false) { if (!d || this.done || (!now && this.locked)) return; this.lock(); const s = this.stock, px = entryPx(s, d), qty = Math.min(d.qty, this.s.broker.maxQty(s.idx, d.side, d.limit ?? undefined)); if (!qty) { sfx('warn'); return; } this.s.act({ k: 'order', o: { stock: s.idx, side: d.side, qty, price: d.limit, stop: d.stop, target: targetOf(s, d, px), tag: d.tag } }); this.draft.value = null; if (d.limit !== null) sfx('paper'); this.afterAct(); }
-  close(part?: 'half') { const s = this.stock, p = this.s.broker.pos.get(s.idx); if (!p || this.locked || this.done) return; this.lock(); const q = part ? Math.max(LOT, Math.floor(p.qty / 2 / LOT) * LOT) : undefined; this.s.act({ k: 'close', i: s.idx, ...(q ? { q } : {}) }); this.afterAct(); }
+  submit(d = this.draft.value, now = false) { if (!d || this.done || (!now && this.locked)) return; this.lock(); const s = this.stock, px = entryPx(s, d), qty = Math.min(d.qty, maxOf(this.s.broker, s.idx, d)); if (!qty) { sfx('warn'); return; } this.s.act({ k: 'order', o: { stock: s.idx, side: d.side, qty, price: d.limit, stop: d.stop, target: targetOf(s, d, px), tag: d.tag } }); this.draft.value = null; if (d.limit !== null || s.minute < 0) sfx('paper'); this.afterAct(); }
+  close(part?: 'half') { const s = this.stock, p = this.s.broker.pos.get(s.idx); if (!p || this.locked || this.done) return; this.lock(); const q = part ? halfOf(p.qty) : undefined; this.s.act({ k: 'close', i: s.idx, ...(q ? { q } : {}) }); this.afterAct(); }
   move(k: 'stop' | 'target', p: number | null) { this.s.act({ k, i: this.stock.idx, p } as never); sfx('tap'); this.afterAct(); }
 }
-/** 値が付くのを待っているか（特別気配や、買い手・売り手のいないストップ高安） */
-export const waiting = (s: StockSim, side: Side) => s.quoting || (side > 0 ? s.lockedUp : s.lockedDown);
+/** 値が付くのを待っているか（寄り付き前、特別気配や、買い手・売り手のいないストップ高安） */
+export const waiting = (s: StockSim, side: Side) => s.minute < 0 || s.quoting || (side > 0 ? s.lockedUp : s.lockedDown);
 /** 入る値段の見当。今より不利な指値は、すぐに今の値段で約定する */
 export const entryPx = (s: StockSim, d: DraftOrder) => { const now = d.side > 0 ? s.ask : s.bid; return d.limit === null || (!waiting(s, d.side) && d.side * (d.limit - now) >= 0) ? now : d.limit; };
 /** 利確の「1倍」にあたる値幅。損切りがなければ標準の幅を使う */
@@ -95,9 +107,25 @@ export const targetOf = (s: StockSim, d: DraftOrder, px: number): number | null 
 export const stopRoom = (s: StockSim, side: Side, px: number, v: number): number | null => { const x = roundTick(Math.max(s.limitDown, Math.min(s.limitUp, v)), s.spec.large); return side * (px - x) > 0 ? x : null; };
 /** 直近の安値（高値）の少し外側。近すぎず遠すぎない範囲に収める */
 export function suggestStop(s: StockSim, side: Side): number { const n = s.bars.c.length, px = s.last, sg = s.spec.sigma * px; let ext = px; for (let i = Math.max(s.openAt, n - 20); i < n; i++) ext = side > 0 ? Math.min(ext, s.bars.l[i]!) : Math.max(ext, s.bars.h[i]!); const d = Math.max(0.3 * sg, Math.min(0.7 * sg, side * (px - ext) + 0.06 * sg)); return roundTick(Math.max(s.limitDown, Math.min(s.limitUp, px - side * d)), s.spec.large, side > 0 ? 'down' : 'up'); }
+/** 「半分」で決済する株数 */
+export const halfOf = (qty: number) => Math.max(LOT, Math.floor(qty / 2 / LOT) * LOT);
+/** 注文票で選べるいちばん多い株数。反対売買（持っている株を減らす注文）は、持っている分まで */
+export const maxOf = (B: Broker, i: number, d: Pick<DraftOrder, 'side' | 'limit'>) => { const p = B.pos.get(i); return p && p.side !== d.side ? p.qty : B.maxQty(i, d.side, d.limit ?? undefined); };
+/** 手元のお金。信用取引の日は、借りられる分も入れた「使えるお金」 */
+export const purseOf = (B: Broker) => (B.leverage > 1 ? { name: '使えるお金', v: B.power } : { name: '手元のお金', v: B.wallet });
+/** amount=出ていくお金か、戻るお金。pnl=決済で決まる損益。before と after は、手元のお金（信用取引の日は使えるお金） */
+export interface CashPlan { out: boolean; qty: number; fill: number; amount: number; pnl: number; before: number; after: number }
+/** その株数で注文・決済すると、お金がどう動くか。Broker と同じ計算なので、値が動かなければ約定のあとと同じ額になる。
+ *  fill を渡すと、その値段で約定したものとして数える。wait は、約定を待つ注文（含み損益は、まだ動かない） */
+export function cashPlan(B: Broker, i: number, side: Side, qty: number, fill = B.quote(i, side, qty), wait = false): CashPlan {
+  const p = B.pos.get(i), s = B.sim.stocks[i]!, out = !p || p.side === side, q = out ? qty : Math.min(p.qty, qty), pnl = out ? 0 : Math.round(p.side * (fill - p.avg) * q), amount = out ? fill * q : p.avg * q + pnl;
+  const mark = (d: Side) => (d > 0 ? s.bid : s.ask), un = B.unrealized() + (out ? (wait ? 0 : side * (mark(side) - fill) * q) : -p.side * (mark(p.side) - p.avg) * q), base = B.capital + B.realized + pnl;
+  /* 逆向きの待ち注文は、株を持ったとたんに「減らす注文」に変わり、押さえていたお金が戻る */ const free = p || wait ? 0 : B.pending.reduce((a, o) => a + (o.stock === i && o.side !== side ? o.qty * (o.price ?? s.last) : 0), 0), use = B.exposure - free + (out ? amount : -p.avg * q);
+  return { out, qty: q, fill, amount, pnl, before: purseOf(B).v, after: Math.max(0, B.leverage > 1 ? (base + Math.min(0, un)) * B.leverage - use : base - use) };
+}
 /** 注文票に入れる株数。最初は100株。ボタンで、1%リスク・余力の半分・最大に変えられる */
-export function qtyOf(x: Session, s: StockSim, d: DraftOrder): number { const max = x.broker.maxQty(s.idx, d.side, d.limit ?? undefined); return d.by === 'risk' ? riskQty(x, s, d, 1) : d.by === 'max' ? max : d.by === 'half' ? Math.min(max, Math.max(LOT, Math.floor(max / 2 / LOT) * LOT)) : Math.min(max, d.qty || LOT); }
-export function riskQty(x: Session, s: StockSim, d: DraftOrder, pctRisk: number): number { const px = entryPx(s, d), r = d.stop === null ? px * s.spec.sigma * 1.1 : Math.max(s.tickYen, Math.abs(px - d.stop)); const q = Math.floor((x.broker.equity * pctRisk) / 100 / r / LOT) * LOT; return Math.max(0, Math.min(Math.max(LOT, q), x.broker.maxQty(s.idx, d.side, d.limit ?? undefined))); }
+export function qtyOf(x: Session, s: StockSim, d: DraftOrder): number { const max = maxOf(x.broker, s.idx, d); return d.by === 'risk' ? riskQty(x, s, d, 1) : d.by === 'max' ? max : d.by === 'half' ? Math.min(max, Math.max(LOT, Math.floor(max / 2 / LOT) * LOT)) : Math.min(max, d.qty || LOT); }
+export function riskQty(x: Session, s: StockSim, d: DraftOrder, pctRisk: number): number { const px = entryPx(s, d), r = d.stop === null ? px * s.spec.sigma * 1.1 : Math.max(s.tickYen, Math.abs(px - d.stop)); const q = Math.floor((x.broker.equity * pctRisk) / 100 / r / LOT) * LOT; return Math.max(0, Math.min(Math.max(LOT, q), maxOf(x.broker, s.idx, d))); }
 
 export function startSession(init: SessionInit, again: (() => SessionInit) | null) { beginSession(init); play.s = new Session(init); play.out = null; play.again = again; play.reviewed = play.outro = false; go({ n: 'trade' }); }
 const restore = (a: SavedSession) => { try { return (a.v ?? 1) === ENGINE ? Session.resume(a) : null; } catch { return null; } };

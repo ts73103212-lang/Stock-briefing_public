@@ -72,6 +72,10 @@ export const ITEMS: Item[] = [
   { id: 'room_onsen', slot: 'room', name: '雪見の露天風呂', desc: '休むも相場。', rarity: 3, price: 1500, level: 12 },
   { id: 'room_sky', slot: 'room', name: '天空の展望ラウンジ', desc: '雲の上から、地合いを見渡す。', rarity: 4, price: 3000, level: 16 },
   { id: 'room_sakura', slot: 'room', name: '桜の縁側', desc: '節分天井、彼岸底。春はのどかに。', rarity: 3, price: 1200, level: 6 },
+  // 「鬼」に勝ったごほうび（順番は記録の控えに使うので、新しい品はいつも末尾に足す）
+  { id: 'hat_oni', slot: 'hat', name: '額の鬼面', desc: '顔はかくさない。本気は、額に上げておく。', rarity: 4, price: 0, how: 'バトルでフランク先生「鬼」に勝つ', secret: true },
+  { id: 'body_oni', slot: 'body', name: '鬼の羽織', desc: 'すそは炎でも、頭の中は静かに。', rarity: 4, price: 0, how: 'バトルでフランク先生「鬼」に勝つ', secret: true },
+  { id: 'room_oni', slot: 'room', name: '鬼の間', desc: '勝った人だけが通される、先生の奥座敷。', rarity: 4, price: 0, how: 'バトルでフランク先生「鬼」に勝つ', secret: true },
 ];
 
 export const itemById = (id: string): Item | undefined => ITEMS.find(i => i.id === id);

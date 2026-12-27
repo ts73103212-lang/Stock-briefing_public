@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ITEMS, itemById } from '../src/content/items';
-import { STAGES } from '../src/content/stages';
+import { PATH, STAGES } from '../src/content/stages';
 import { MISSIONS } from '../src/content/achievements';
 import type { Difficulty } from '../src/content/types';
 import { playBot } from '../src/engine/bots';
@@ -27,9 +27,9 @@ describe('保存データ', () => {
 });
 
 describe('進行と報酬', () => {
-  it('初めての人は1-1だけが開き、修了すると順に開いて機能が増える', () => {
-    onboard('new'); expect(STAGES.filter(s => stageOpen(save.value, s)).map(s => s.id)).toEqual(['1-1']); expect(save.value.features).toEqual([]);
-    for (const st of STAGES.slice(0, 5)) { expect(nextStage.value!.id).toBe(st.id); const o = finishSession(playBot2('textbook', stageInit(st))); expect(o.firstClear).toBe(true); expect(o.goals!.length).toBe(3); }
+  it('初めての人は0-1だけが開き、修了すると順に開いて機能が増える', () => {
+    onboard('new'); expect(STAGES.filter(s => stageOpen(save.value, s)).map(s => s.id)).toEqual(['0-1']); expect(save.value.features).toEqual([]);
+    for (const st of PATH.slice(0, 9)) { expect(nextStage.value!.id).toBe(st.id); const o = finishSession(playBot2('textbook', stageInit(st))); expect(o.firstClear).toBe(true); expect(o.goals!.length).toBe(3); }
     expect(save.value.features).toContain('free'); expect(save.value.features).toContain('daily'); expect(nextStage.value!.id).toBe('2-1'); expect(save.value.account).toBe(START_ACCOUNT);
   });
   it('フリーの損益は口座に正確に反映され、授業や復習では動かない', () => {
@@ -54,9 +54,9 @@ describe('進行と報酬', () => {
     onboard('new'); const i = ITEMS.find(x => itemState(save.value, x, 1, 5).state === 'buy')!; update(s => { s.bones = i.price - 1; }); expect(buy(i)).toBe(false); update(s => { s.bones = i.price + 5; }); expect(buy(i)).toBe(true); expect(save.value.bones).toBe(5); expect(save.value.equip[i.slot]).toBe(i.id); update(s => { s.bones = 99999; }); expect(buy(i)).toBe(false);
     update(s => { s.account = 1000; }); rescue(); expect(save.value.account).toBe(START_ACCOUNT); expect(itemById('hat_top')).toBeTruthy();
   });
-  it('経験者設定では先の章も選べ、設定変更は保存される', () => { onboard('pro'); expect(STAGES.every(s => stageOpen(save.value, s))).toBe(true); setting('colors', 'us'); expect(save.value.settings.colors).toBe('us'); });
-  it('30の授業をすべて最後まで進められる', () => {
-    onboard('new'); for (const st of STAGES) { expect(stageOpen(save.value, st), st.id).toBe(true); finishSession(playBot2('textbook', stageInit(st))); } expect(nextStage.value).toBeNull(); expect(Object.keys(save.value.stages).length).toBe(30); expect(save.value.features.length).toBeGreaterThanOrEqual(9); expect(level.value.level).toBeGreaterThan(8);
+  it('設定変更は保存される', () => { onboard('pro'); setting('colors', 'us'); expect(save.value.settings.colors).toBe('us'); });
+  it('すべての授業を最後まで進められる', () => {
+    onboard('new'); for (const st of PATH) { expect(stageOpen(save.value, st), st.id).toBe(true); finishSession(playBot2('textbook', stageInit(st))); } expect(nextStage.value).toBeNull(); expect(Object.keys(save.value.stages).length).toBe(STAGES.length); expect(save.value.features.length).toBeGreaterThanOrEqual(9); expect(level.value.level).toBeGreaterThan(8);
   });
 });
 

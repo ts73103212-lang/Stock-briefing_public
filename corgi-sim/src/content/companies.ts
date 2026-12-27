@@ -1,4 +1,4 @@
-import type { Company, SectorId } from './types';
+import type { Company, React, SectorId } from './types';
 
 /** 業種。color は濃紺の背景で読める明るさにそろえてある。 */
 export const SECTORS: Record<SectorId, { name: string; short: string; color: string; note: string }> = {
@@ -18,7 +18,27 @@ export const SECTORS: Record<SectorId, { name: string; short: string; color: str
   chemical: { name: '素材・化学', short: '素材', color: '#9BDB63', note: '原料の値段と景気に連動。動き出しは遅め。' },
 };
 
-/** 架空の会社。code は実在しない 0 始まりの番号帯。 */
+/** 業種ごとの反応の大きさ。上の note と食い違わないこと。画面の文は engine/macro.ts が、ここから作る */
+const R = (fx: number, rate: number, oil: number, us: number, mkt: number, own: number): React => ({ fx, rate, oil, us, mkt, own });
+export const REACT: Record<SectorId, React> = {
+  //            円安  金利高 原油高 米国株高 指数 材料
+  semi:       R(0.3,  0,     0,     1,       1.3,  1.1),
+  tech:       R(0,    -0.4,  0,     0.6,     1.15, 1.15),
+  game:       R(0.3,  0,     0,     0.2,     0.8,  1.3),
+  auto:       R(1,    0,     -0.2,  0.3,     1.05, 0.9),
+  bank:       R(0,    1,     0,     0.2,     1,    0.8),
+  trading:    R(0.4,  0,     0.7,   0.1,     0.95, 0.85),
+  pharma:     R(0,    0,     0,     0,       0.45, 1.4),
+  retail:     R(-0.4, 0,     -0.3,  0,       0.8,  1),
+  food:       R(-0.4, 0,     -0.3,  0,       0.45, 0.75),
+  energy:     R(0,    0,     1,     0,       0.7,  0.9),
+  shipping:   R(0.4,  0,     0.7,   0.2,     1,    1),
+  realestate: R(0,    -1,    0,     0,       0.85, 0.85),
+  machinery:  R(0.6,  0,     0,     0.4,     1.1,  1),
+  chemical:   R(0.2,  0,     -0.7,  0.2,     0.9,  0.9),
+};
+
+/** 架空の会社。code は実在しない 0 始まりの番号帯。並び順は記録に使うので、足すときは必ず末尾に。先頭の70社がプライム、そのあとの20社がグロース */
 export const COMPANIES: Company[] = [
   // 半導体・電子部品
   { code: '0101', name: '北嶺セミコン', sector: 'semi', cap: 'large', desc: '半導体を作る装置で世界と競う。', quirk: '指数より先に動く。大口の売買が多く、朝の値幅が大きい。' },
@@ -53,7 +73,7 @@ export const COMPANIES: Company[] = [
   // 商社・卸
   { code: '0351', name: '帆影物産', sector: 'trading', cap: 'large', desc: '資源から食料まで扱う総合商社。', quirk: '長期の大口が下で待っている。押し目が浅くなりやすい。' },
   { code: '0352', name: '千石通商', sector: 'trading', cap: 'large', desc: '穀物と金属の貿易に強い。', quirk: '自社株買いの発表が多く、下げた日に買いが入りやすい。' },
-  { code: '0353', name: '舶来屋商事', sector: 'trading', cap: 'mid', desc: '輸入食材と洋酒の卸売り。', quirk: '円高の日に買われる、商社の中の変わり者。' },
+  { code: '0353', name: '舶来屋商事', sector: 'trading', cap: 'mid', desc: '輸入食材と洋酒の卸売り。', quirk: '円高の日に買われる、商社の中の変わり者。', tilt: { fx: -1 } },
   { code: '0354', name: '銅鑼商会', sector: 'trading', cap: 'mid', desc: '工場向けの部品と工具の卸。', quirk: '普段は無風。決算の日だけ銅鑼が鳴ったように動く。' },
   { code: '0355', name: '渡り鳥貿易', sector: 'trading', cap: 'small', desc: '世界の雑貨を探して仕入れる。', quirk: '出来高が少なく、まとまった注文1つで窓を開ける。' },
   // 医薬・バイオ
@@ -70,12 +90,12 @@ export const COMPANIES: Company[] = [
   { code: '0455', name: '縁日堂', sector: 'retail', cap: 'small', desc: '駄菓子と雑貨の楽しい店。', quirk: '話題の商品が出ると人だかり。冷めるのも縁日の夜なみ。' },
   // 食品・飲料
   { code: '0501', name: 'ひだまり食品', sector: 'food', cap: 'large', desc: 'カレーとスープの家庭の味。', quirk: '値動きは小さい。地合いが悪い日に相対的に強い。' },
-  { code: '0502', name: '稲穂製粉', sector: 'food', cap: 'mid', desc: 'パンと麺の小麦粉を作る。', quirk: '小麦の値段と円相場で動く。レンジが長く続きやすい。' },
+  { code: '0502', name: '稲穂製粉', sector: 'food', cap: 'mid', desc: 'パンと麺の小麦粉を作る。', quirk: '小麦の値段と円相場で動く。レンジが長く続きやすい。', tilt: { fx: -0.8 } },
   { code: '0503', name: '伏流酒造', sector: 'food', cap: 'mid', desc: '山の水で仕込む日本酒と飲料。', quirk: '猛暑の予報で買われる。盆を過ぎると静かになる。' },
   { code: '0504', name: '磯千鳥水産', sector: 'food', cap: 'mid', desc: '缶詰とすり身。猫にも人気。', quirk: 'クロさんが毎日見ている株。漁の良し悪しで動く。' },
   { code: '0505', name: '小春製菓', sector: 'food', cap: 'small', desc: '季節の和菓子と焼き菓子。', quirk: '優待の菓子折りが人気。権利の日を過ぎると売られやすい。' },
   // 電力・エネルギー
-  { code: '0551', name: '日輪電力', sector: 'energy', cap: 'large', desc: '広い地域に電気を届ける。', quirk: '国の方針のニュースで急に動く。個人の人気も高い。' },
+  { code: '0551', name: '日輪電力', sector: 'energy', cap: 'large', desc: '広い地域に電気を届ける。', quirk: '国の方針のニュースで急に動く。個人の人気も高い。', tilt: { oil: -0.7 } },
   { code: '0552', name: '黒潮石油', sector: 'energy', cap: 'large', desc: '原油の精製とガソリンスタンド。', quirk: '原油の値段につられて、朝に窓を開けやすい。' },
   { code: '0553', name: 'かがり火ガス', sector: 'energy', cap: 'mid', desc: '都市ガスと給湯器の会社。', quirk: '動きは地味。寒波の予報でほんのり温まる。' },
   { code: '0554', name: '風見鶏エナジー', sector: 'energy', cap: 'small', desc: '海沿いに風車を建てる発電会社。', quirk: '政策の期待で買われる。風向きが変わるのも早い。' },
@@ -83,7 +103,7 @@ export const COMPANIES: Company[] = [
   // 海運・物流
   { code: '0601', name: '潮路汽船', sector: 'shipping', cap: 'large', desc: 'コンテナ船で世界を結ぶ。', quirk: '運賃の指数に敏感。配当の期待と失望で大きく揺れる。' },
   { code: '0602', name: '青海原ライン', sector: 'shipping', cap: 'large', desc: '鉄鉱石や石炭を運ぶ大型船。', quirk: '短期筋の参加が多く、一方向に走ると止まりにくい。' },
-  { code: '0603', name: '早馬ロジスティクス', sector: 'shipping', cap: 'mid', desc: '通販の荷物を運ぶ宅配と倉庫。', quirk: '燃料代が上がると売られやすい。年末は忙しい。' },
+  { code: '0603', name: '早馬ロジスティクス', sector: 'shipping', cap: 'mid', desc: '通販の荷物を運ぶ宅配と倉庫。', quirk: '燃料代が上がると売られやすい。年末は忙しい。', tilt: { oil: -0.8 } },
   { code: '0604', name: '灯台港運', sector: 'shipping', cap: 'mid', desc: '港での荷物の積み下ろし。', quirk: '出来高が少なく、同じ値段での往復が多い。' },
   { code: '0605', name: '千鳥航路', sector: 'shipping', cap: 'small', desc: '島々を結ぶ小さなフェリー。', quirk: '海運が人気になると、最後に買われて最初に売られる。' },
   // 不動産・住宅
@@ -104,4 +124,27 @@ export const COMPANIES: Company[] = [
   { code: '0753', name: 'びいどろ硝子', sector: 'chemical', cap: 'mid', desc: '窓と画面用の薄いガラス。', quirk: '半導体の人気に半日遅れてつられることがある。' },
   { code: '0754', name: '藍染ケミカル', sector: 'chemical', cap: 'mid', desc: '塗料と特殊なインク。', quirk: '出来高は少なめ。上方修正の常連で、先回りされやすい。' },
   { code: '0755', name: '漉き紙マテリアル', sector: 'chemical', cap: 'small', desc: '木から作る軽くて強い新素材。', quirk: '新技術の記事で急騰し、続報がないと静かに戻る。' },
+  // ── ここから下はグロース市場（1.7.0 で追加）。若くて小さな会社が多く、値動きが大きく、板が薄い ──
+  { code: '0801', name: '鬼灯セミラボ', sector: 'semi', cap: 'small', desc: '光で動く極小チップを試作。', quirk: '量産の話が出るたびに飛ぶ。夢の大きさに、板の厚みが追いつかない。', market: 'growth' },
+  { code: '0802', name: '稲光ファウンドリ', sector: 'semi', cap: 'mid', desc: '小ロットの半導体を請け負う。', quirk: '大手の設備投資の話につられる。上げも下げも、大手の倍の速さ。', market: 'growth' },
+  { code: '0803', name: '手習いクラウド', sector: 'tech', cap: 'small', desc: '塾と学校向けの学習アプリ。', quirk: '会員の数が出る日だけ、急に人だかり。ふだんの板はすかすか。', market: 'growth' },
+  { code: '0804', name: '口伝AIラボ', sector: 'tech', cap: 'small', desc: '会話から議事録を作る人工知能。', quirk: '人気の言葉が出ると、名前だけで買われる。冷めるのも早い。', market: 'growth' },
+  { code: '0805', name: 'はやぶさ決済', sector: 'tech', cap: 'mid', desc: '屋台でも使える決済の端末。', quirk: '取扱高の伸びで買われる。伸びが鈍ると、期待ごと売られる。', market: 'growth' },
+  { code: '0806', name: 'かわら版ニュース', sector: 'tech', cap: 'small', desc: '町ごとの話題を届けるアプリ。', quirk: '自分の記事で株価が動く、とうわさされる。出来高はとても少ない。', market: 'growth' },
+  { code: '0807', name: '文箱セキュリティ', sector: 'tech', cap: 'mid', desc: '会社の書類を守る暗号の技術。', quirk: 'どこかで情報もれの事件があると、まっ先に買われる。', market: 'growth' },
+  { code: '0808', name: '百鬼夜行ゲームズ', sector: 'game', cap: 'small', desc: '妖怪が主役の対戦ゲーム。', quirk: '配信者が遊ぶと値が飛ぶ。朝と夕方で、別の株のようになる。', market: 'growth' },
+  { code: '0809', name: '影絵アニメ工房', sector: 'game', cap: 'small', desc: '手描きにこだわるアニメ制作。', quirk: '新作の発表まで静か。発表の日だけ、一年分の出来高になる。', market: 'growth' },
+  { code: '0810', name: '万華鏡VRスタジオ', sector: 'game', cap: 'small', desc: 'かぶって遊ぶ仮想の遊園地。', quirk: 'のぞくたびに景色が変わる値動き。同じ形は二度と出ない。', market: 'growth' },
+  { code: '0811', name: 'ひのきモビリティ', sector: 'auto', cap: 'small', desc: '木の車体の小さな電気自動車。', quirk: '試作車の写真で上がり、量産の延期で下がる。売上はまだ小さい。', market: 'growth' },
+  { code: '0812', name: '木霊バイオ', sector: 'pharma', cap: 'small', desc: '森の微生物から薬の種を探す。', quirk: '治験の結果しだいで、桁が変わる。資金集めの発表にも注意。', market: 'growth' },
+  { code: '0813', name: '朝露ジェネティクス', sector: 'pharma', cap: 'small', desc: '血の一滴で病気を見つける検査。', quirk: '学会の前に買われ、終わると静まる。空売りの多い常連。', market: 'growth' },
+  { code: '0814', name: '薬玉メディテック', sector: 'pharma', cap: 'mid', desc: '飲みこむ極小カメラを開発。', quirk: '承認の知らせで大きく動く。ふだんは値が飛び飛びになる。', market: 'growth' },
+  { code: '0815', name: '相棒ドクター', sector: 'pharma', cap: 'small', desc: 'スマホで受ける遠隔の診察。', quirk: '風邪がはやると買われる。はやりが去ると、忘れられやすい。', market: 'growth' },
+  { code: '0816', name: '木枯らしコーヒー', sector: 'retail', cap: 'small', desc: '焙煎機を積んだ移動の喫茶店。', quirk: '出店の数が伸びると買われる。優待の一杯を待つ個人が多い。', market: 'growth' },
+  { code: '0817', name: 'お福分けマーケット', sector: 'retail', cap: 'mid', desc: '使わない品をゆずり合う市場。', quirk: '利用者の数に一喜一憂。赤字と黒字の境目を行ったり来たり。', market: 'growth' },
+  { code: '0818', name: 'こがね藻フーズ', sector: 'food', cap: 'small', desc: '藻から作る新しいたんぱく質。', quirk: '食品なのに落ち着きがない。試食会の写真だけで動く。', market: 'growth' },
+  { code: '0819', name: '朝凪波力', sector: 'energy', cap: 'small', desc: '波の力で電気を起こす実験。', quirk: '国の補助金の話で飛ぶ。海のように、静かな日と荒れる日がある。', market: 'growth' },
+  { code: '0820', name: '竹馬ドローン', sector: 'machinery', cap: 'small', desc: '山あいの村へ荷物を空から運ぶ。', quirk: '飛行の許可が下りるたびに買われる。高く飛ぶほど、足元が薄い。', market: 'growth' },
 ];
+/** 銘柄がいる市場の呼び名 */
+export const MARKET_NAME = (c: Company) => (c.market === 'growth' ? 'グロース' : 'プライム');

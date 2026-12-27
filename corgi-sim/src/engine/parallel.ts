@@ -23,13 +23,14 @@ export function forkSpec(cfg: DayConfig, s: StockSim, m: number, side: Side, sto
 export function* parallel(p: ParallelSpec, n: number): Generator<ParallelPath, ParallelResult, void> {
   const paths: ParallelPath[] = [];
   for (let k = 0; k < n; k++) {
-    const sim = new DaySim({ ...p.cfg, reseedAt: p.m + 1, reseed: `p${k}` }); sim.runTo(9999); const s = sim.stocks[p.stock]!, b = s.bars;
-    const U = (x: number) => s.toU(x), risk = p.stop === null ? 0.5 : Math.max(0.08, Math.abs(U(p.price) - U(p.stop))), tgt = p.target === null ? null : Math.abs(U(p.target) - U(p.price));
+    const sim = new DaySim({ ...p.cfg, reseedAt: p.m + 1, reseed: `p${k}` }), s = sim.stocks[p.stock]!, b = s.bars, U = (x: number) => s.toU(x);
+    const risk = p.stop === null ? 0.5 : Math.max(0.08, Math.abs(U(p.price) - U(p.stop))), tgt = p.target === null ? null : Math.abs(U(p.target) - U(p.price));
+    // 約定のしかたは Broker と同じ。値が飛べば、損切りも利確も飛んだ先の値段になる。特別気配や張り付きの間は約定しない
     let r: number | null = null;
-    for (let i = p.m + 1; i < BARS && r === null; i++) {
-      const adverse = p.side * (U(p.side > 0 ? b.l[i]! : b.h[i]!) - U(p.price)), good = p.side * (U(p.side > 0 ? b.h[i]! : b.l[i]!) - U(p.price));
-      if (p.stop !== null && adverse <= -risk) r = -1.05; else if (tgt !== null && good >= tgt) r = tgt / risk;
-    }
+    sim.runTo(9999, () => {
+      if (r !== null || sim.minute <= p.m || s.quoting) return; const v = p.side * (U(s.last) - U(p.price));
+      if (p.stop !== null && v <= -risk) { if (!(p.side > 0 ? s.lockedDown : s.lockedUp)) r = v / risk - 0.05; } else if (tgt !== null && v >= tgt && !(p.side > 0 ? s.lockedUp : s.lockedDown)) r = v / risk;
+    });
     r ??= (p.side * (U(b.c[BARS - 1]!) - U(p.price))) / risk;
     const path = { u: b.c.slice(p.m).map(c => U(c) - U(b.c[p.m]!)), r, win: r > 0 }; paths.push(path); yield path;
   }

@@ -3,8 +3,9 @@ import json, os, sys
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
+# 予告編のダニエレは 1.7.0 までの絵（daniele_sharp.webp）を使っている。作り直すときは、git の corgi-sim/public/art/chars/ から取り出して hi/ に置く
 A = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../public/art/')
-FS = ['chars/' + n for n in 'daisuke_hype daisuke_panic daisuke_rush daisuke_stand34 kuro_loupe kuro_smile kuro_normal kuro_stand34 mirai_happy mirai_normal mirai_surprise mirai_stand34 daniele_sharp'.split()] + ['frank/' + n for n in 'stand34 body arm point head_laugh head_laugh_tuck head_smile head_smile_tuck head_teach head_teach_tuck head_wonder head_wonder_tuck head_worry'.split()]
+FS = ['chars/' + n for n in 'daisuke_hype daisuke_panic daisuke_rush daisuke_stand34 kuro_loupe kuro_smile kuro_normal kuro_stand34 mirai_happy mirai_normal mirai_surprise mirai_stand34'.split()] + ['frank/' + n for n in 'stand34 body arm point head_laugh head_laugh_tuck head_smile head_smile_tuck head_teach head_teach_tuck head_wonder head_wonder_tuck head_worry'.split()]
 for d in ('hi/in', 'hi/out', 'hi/fin'): os.makedirs(d, exist_ok=True)
 if sys.argv[1] == 'in':
     meta = {}

@@ -46,7 +46,7 @@ export const ACHIEVEMENTS: Achievement[] = [
 
   // 学ぶ
   { id: 'stages_15', name: '折り返しの旗', desc: 'アカデミーを15話クリア', stat: 'stagesCleared', need: 15, bones: 300, tier: 2 },
-  { id: 'stages_30', name: '全課程、修了', desc: 'アカデミーを30話すべてクリア', stat: 'stagesCleared', need: 30, bones: 1000, tier: 4 },
+  { id: 'stages_30', name: '全課程、修了', desc: 'アカデミーを30話クリア', stat: 'stagesCleared', need: 30, bones: 1000, tier: 4 },
   { id: 'stars_30', name: '星をひろう犬', desc: 'ステージの星を30個集める', stat: 'stars', need: 30, bones: 250, tier: 2 },
   { id: 'stars_90', name: '満天の星', desc: 'ステージの星を90個集める', stat: 'stars', need: 90, bones: 1000, tier: 4 },
   { id: 'patterns_10', name: '図鑑、はじめました', desc: '相場図鑑に10種類のせる', stat: 'patternsSeen', need: 10, bones: 120, tier: 1 },
@@ -69,7 +69,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'battle_1', name: '手合わせの礼', desc: 'バトルではじめて勝つ', stat: 'battleWins', need: 1, bones: 80, tier: 1 },
   { id: 'battle_kuro', name: '三人抜き', desc: 'バトルでクロさんに勝つ', stat: 'battleRank', need: 3, bones: 200, tier: 2 },
   { id: 'battle_frank', name: '先生を越えた日', desc: 'バトルでフランク先生に勝つ', stat: 'battleRank', need: 4, bones: 400, tier: 3 },
-  { id: 'battle_last', name: '寡黙なる頂', desc: 'バトルの最後の相手に勝つ', stat: 'battleRank', need: 6, bones: 1000, tier: 4 },
+  { id: 'battle_last', name: '玉座の主', desc: 'バトルの最後の相手に勝つ', stat: 'battleRank', need: 6, bones: 1000, tier: 4 },
   { id: 'battle_20', name: '勝負の常連', desc: 'バトルに20回勝つ', stat: 'battleWins', need: 20, bones: 400, tier: 3 },
 
   // 先生となかよく

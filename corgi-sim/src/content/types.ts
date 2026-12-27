@@ -6,10 +6,15 @@ export type FrankMood = 'laugh' | 'smile' | 'teach' | 'worry' | 'wonder';
 export type MiraiMood = 'normal' | 'think' | 'worry' | 'surprise' | 'happy';
 export type DaisukeMood = 'normal' | 'hype' | 'cool' | 'rush' | 'panic' | 'sorry';
 export type KuroMood = 'normal' | 'loupe' | 'doubt' | 'smile';
-export type DanieleMood = 'normal' | 'sharp' | 'closed';
+export type DanieleMood = 'normal' | 'sneer' | 'shout' | 'smile' | 'laugh' | 'aside' | 'shock' | 'rage' | 'closed';
+/** 「鬼」の先生の構え。glare=にらむ、guard=指示棒を構える、shout=声をあげる */
+export type OniPose = 'glare' | 'guard' | 'shout';
 
-/** セリフ1つ。スマホで読むため text は 60字以内。 */
-export type Line =
+/** セリフ1つ。スマホで読むため text は 60字以内。
+ *  fx は会話劇の仕掛け（dark=明かりが消える、bolt=雷とともに姿をあらわす、calm=鬼の影が晴れて、いつもの先生に戻る、face=ダニエレと先生が横顔で向かい合う）、
+ *  as は名前を伏せるときの表示、skin は「鬼」の先生（pose は構え） */
+export type Line = Said & { fx?: 'dark' | 'bolt' | 'calm' | 'face'; as?: string; skin?: 'oni'; pose?: OniPose };
+type Said =
   | { who: 'frank'; mood: FrankMood; text: string }
   | { who: 'mirai'; mood: MiraiMood; text: string }
   | { who: 'daisuke'; mood: DaisukeMood; text: string }
@@ -68,6 +73,13 @@ export type SectorId =
   | 'semi' | 'tech' | 'game' | 'auto' | 'bank' | 'trading' | 'pharma'
   | 'retail' | 'food' | 'energy' | 'shipping' | 'realestate' | 'machinery' | 'chemical';
 
+/** 朝の外の条件。+ は 円安・金利の上昇・原油高・米国株高、− はその逆。0=ほぼ動かず、±1=ふつう、±2=大きい */
+export const MACROS = ['fx', 'rate', 'oil', 'us'] as const;
+export type MacroKey = (typeof MACROS)[number];
+export type Macro = Record<MacroKey, number>;
+/** 業種ごとの反応の大きさ。fx〜us は外の条件への向きと強さ（+ なら追い風）、mkt は指数につられる強さ、own は個別の材料で飛ぶ大きさ（どちらも 1 がふつう） */
+export type React = Macro & { mkt: number; own: number };
+
 export interface Company {
   code: string;            // 架空コード。'0' で始まる4桁（実在しない番号帯）
   name: string;            // 架空の会社名
@@ -75,6 +87,10 @@ export interface Company {
   cap: 'large' | 'mid' | 'small';
   desc: string;            // 事業の一言（30字以内）
   quirk: string;           // 値動きのクセ・株主の特徴（40字以内）
+  /** 市場の区別。なければプライム市場、growth はグロース市場（値動きが大きく、板が薄い） */
+  market?: 'growth';
+  /** 外の条件への反応が、同じ業種の会社とちがうところだけ */
+  tilt?: Partial<Macro>;
 }
 
 /** ステージの目標（星）。エンジン側で判定できるものだけ。 */
@@ -94,6 +110,8 @@ export type Goal =
   | { id: 'wait'; minutes: number; text: string }           // 寄り付きから minutes 分は新規をしない
   | { id: 'flat_by_close'; text: string }                   // 強制決済される前に自分で手じまう
   | { id: 'use_limit'; text: string }                       // 指値注文を使う
+  | { id: 'use_target'; text: string }                      // すべての新規注文に利確を付ける
+  | { id: 'pre_order'; text: string }                       // 寄り付き前に注文を出す
   | { id: 'use_short'; text: string }                       // 空売りを使う
   | { id: 'beat'; rival: 'mirai' | 'daisuke' | 'kuro'; text: string }; // 判断点でライバルを上回る
 
@@ -103,8 +121,8 @@ export type Difficulty = 1 | 2 | 3 | 4 | 5; // 見習い・一人前・熟練・
 export type FeatureId = 'limit' | 'short' | 'board' | 'indicators' | 'margin' | 'multi' | 'daily' | 'dojo' | 'free' | 'oni';
 
 export interface Stage {
-  id: string;              // '1-1' 〜 '6-5'
-  chapter: 1 | 2 | 3 | 4 | 5 | 6;
+  id: string;              // '0-1' 〜 '6-5'
+  chapter: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   title: string;           // 12字以内
   teach: string;           // このステージで学ぶこと（30字以内）
   scenario: PatternId;
@@ -114,11 +132,15 @@ export interface Stage {
   goals: [Goal, Goal, Goal]; // ★1〜3
   outro: Line[];           // 2〜4個。結果に触れない（勝敗どちらでも通る内容）
   unlock?: FeatureId;      // 初クリアで解放
+  cash?: true;             // 信用取引が開いていても、この授業は現物だけの口座
   terms: string[];         // 関連する用語ID 1〜3個
+  /** ふつうの授業では、場中決算もグロースの銘柄も出ない。その話の題材にするときだけ true（DayConfig の同じ名前の欄に渡す） */
+  report?: true;
+  growth?: true;
 }
 
 export interface Chapter {
-  no: 1 | 2 | 3 | 4 | 5 | 6;
+  no: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   title: string;
   subtitle: string;
   synopsis: string;        // 2文

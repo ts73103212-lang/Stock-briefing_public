@@ -130,7 +130,7 @@ export const market_shock: Scenario = {
   *run(c) {
     yield* c.hover(c.u + 0.1, c.r(8, 18), 0.15); yield* c.move('inst', c.u + c.r(0.4, 0.7), c.r(30, 60), { vol: 1.1 });
     yield* c.wait(Math.round(c.r(5, 60))); const up = c.rng.chance(0.2), d: 1 | -1 = up ? 1 : -1;
-    c.mk.news.push(marketNews(c.rng, up, c.m)); c.mk.shock(d * c.r(1.3, 2.2), c.r(9, 16)); c.vol(2.2); c.s.att += 1.2;
+    const news = marketNews(c.rng, up, c.m), size = d * c.r(1.3, 2.2); c.mk.jolt(news, size, c.r(9, 16)); c.vol(2.2); c.s.att += 1.2;
     c.mark('market', d, up ? '地合いが急好転' : '地合いが急変', up ? '指数が急に上がり、個別の材料に関係なく買いが広がった。' : '指数が急落。個別の会社に悪い話がなくても、まとめて売られる。大口はまず「売れるもの」から売る。', 2.4);
     yield* c.wait(Math.round(c.r(14, 22)));
     const ok = c.resolve({

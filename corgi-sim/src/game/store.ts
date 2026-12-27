@@ -3,18 +3,18 @@ import { ACHIEVEMENTS, MISSIONS } from '../content/achievements';
 import { BATTLES, battleOf, type BattleKey } from '../content/battles';
 import { itemById, type Item, type Slot } from '../content/items';
 import { PROVERBS } from '../content/proverbs';
-import { stageById, STAGES } from '../content/stages';
+import { FIRST, LATER, PATH, stageById, STAGES } from '../content/stages';
 import { PATTERN_IDS, type Achievement, type FeatureId, type Goal, type Mission, type MissionKind, type PatternId, type Proverb, type Stage, type StatKey } from '../content/types';
-import { battlePoints, matchOf, type DayPoints } from '../engine/battle';
+import { battlePoints, matchOf, sumPoints, type DayPoints } from '../engine/battle';
 import { PATTERN_POOL } from '../engine/day';
 import { wasTextbook } from '../engine/debrief';
 import { dayEnv, internalEnv, parseEnv } from '../engine/env';
 import { hash32, makeCode, Rng } from '../engine/rng';
 import type { Trade } from '../engine/broker';
-import type { Session, SessionInit } from '../engine/session';
+import { ENGINE, type Session, type SessionInit } from '../engine/session';
 import { levelOf, sessionReward, type Reward } from './economy';
 import { cameFrom, forget, mirror, offer, recover } from './keep';
-import { freshSave, loadSave, newerSave, START_ACCOUNT, wipeSave, writeSave, type Experience, type SaveData, type SessionRecord, type Settings } from './save';
+import { freshSave, loadSave, newerSave, RULES, SKIP, START_ACCOUNT, wipeSave, writeSave, type Experience, type SaveData, type SessionRecord, type Settings } from './save';
 
 export const save = signal<SaveData>(loadSave());
 let timer = 0, dirty = false;
@@ -58,14 +58,23 @@ const EXP: Experience[] = ['new', 'some', 'pro'];
 export function onboard(exp: Experience) {
   offer.value = null;
   update(s => {
-    s.exp = exp; if (EXP.indexOf(exp) > EXP.indexOf(s.top)) s.top = exp; s.onboarded = true; const F: FeatureId[] = exp === 'new' ? [] : exp === 'some' ? ['free', 'daily', 'limit', 'indicators', 'dojo'] : ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi']; for (const f of F) unlock(s, f, true);
+    if (!s.onboarded) s.must = true; s.openCh = Math.max(s.openCh, SKIP[exp]); s.exp = exp; if (EXP.indexOf(exp) > EXP.indexOf(s.top)) s.top = exp; s.onboarded = true; const F: FeatureId[] = exp === 'new' ? [] : exp === 'some' ? ['free', 'daily', 'limit', 'indicators', 'dojo'] : ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi']; for (const f of F) unlock(s, f, true);
     s.assets = [{ d: today(), v: s.account }];
   }, true);
   visit();
 }
-/** 章の開放。経験者は最初から先の章を選べる */
-export function stageOpen(s: SaveData, st: Stage): boolean { const i = STAGES.indexOf(st); if (i === 0) return true; const skip = s.top === 'pro' ? 6 : s.top === 'some' ? 3 : 0; if (st.chapter <= skip) return true; return !!s.stages[STAGES[i - 1]!.id]; }
-export const nextStage = computed(() => STAGES.find(x => !save.value.stages[x.id] && stageOpen(save.value, x)) ?? null);
+/** 0章の準備運動が終わったか */
+export const prepped = (s: SaveData) => PATH.every(x => x.chapter > 0 || s.stages[x.id]);
+/** 話の開放。0章 → 経験に合わせて始める章 → その先は1話ずつ。飛ばした章は、0章が終われば好きに選べる。
+ *  前から遊んでいる人（must でない）は、0章も足した話も好きなときに。足した話で、先への道はふさがない */
+export function stageOpen(s: SaveData, st: Stage): boolean {
+  if (s.stages[st.id]) return true; const after = (L: Stage[]) => { const i = L.indexOf(st); return i < 1 || !!s.stages[L[i - 1]!.id]; };
+  if (!st.chapter) return !s.must || after(PATH.filter(x => !x.chapter)); if (s.must && !prepped(s)) return false;
+  return st.chapter <= s.openCh || after(PATH.filter(x => x.chapter > s.openCh && (s.must || x === st || !LATER.has(x.id))));
+}
+/** その人にすすめる順番 */
+export const courseOf = (s: SaveData): Stage[] => (s.must ? [...PATH.filter(x => !x.chapter), ...PATH.filter(x => x.chapter > s.openCh), ...PATH.filter(x => x.chapter && x.chapter <= s.openCh)] : [...STAGES.slice(0, FIRST), ...PATH.filter(x => x.chapter && LATER.has(x.id)), ...PATH.filter(x => !x.chapter)]);
+export const nextStage = computed(() => courseOf(save.value).find(x => !save.value.stages[x.id] && stageOpen(save.value, x)) ?? null);
 
 /** 1日1回の来訪処理。間が空いても責めない（連続は1日までなら途切れない） */
 export function visit(): { days: number; bonus: number } | null {
@@ -102,37 +111,50 @@ const dailyDone = (): SessionInit | null => { const c = save.value.daily.cfg; re
 export function dailyInit(d: SessionInit['cfg']['difficulty']): SessionInit { const was = dailyDone(); if (was) return was; const t = today(), code = 'DAY-' + t; const r = new Rng(code + d); return { cfg: { code, difficulty: d, patterns: [r.pick(PATTERN_POOL[d])], env: env.value, capital: START_ACCOUNT }, mode: 'daily', leverage: 1, coach: save.value.settings.coach, assisted: !dailyOpen(), ...cashOf(save.value) }; }
 /** 今日の相場にまだ挑んでいないか（始めた時点で、その日の本番は使ったことになる） */
 export const dailyOpen = () => { const t = today(), d = save.value.daily; return d.date !== t && d.started !== t; };
-export function stageInit(st: Stage): SessionInit { const n = save.value.tries[st.id] ?? 0; return { cfg: { code: `ST${st.id}-${makeCode(new Rng(`${st.id}|${n}|${save.value.created}`))}`, difficulty: st.difficulty, patterns: [st.scenario], env: internalEnv('stage' + st.id), capital: START_ACCOUNT, lesson: true }, mode: 'stage', stageId: st.id, leverage: 1, coach: save.value.settings.coach, ...cashOf(save.value) }; }
+/** 授業の相場の条件。決算・グロースは、それが題材の話だけに出る */
+const lessonOf = (st?: Stage) => ({ lesson: true, ...(st?.report ? { report: true } : {}), ...(st?.growth ? { growth: true } : {}) });
+export function stageInit(st: Stage): SessionInit { const n = save.value.tries[st.id] ?? 0; return { cfg: { code: `ST${st.id}-${makeCode(new Rng(`${st.id}|${n}|${save.value.created}`))}`, difficulty: st.difficulty, patterns: [st.scenario], env: internalEnv('stage' + st.id), capital: START_ACCOUNT, ...lessonOf(st) }, mode: 'stage', stageId: st.id, leverage: 1, coach: save.value.settings.coach, ...(st.cash ? { cash: true } : cashOf(save.value)) }; }
 // ───────── バトル ─────────
+/** 授業の全部の話で、★を1つ以上取ったか */
+export const starsAll = (s: SaveData) => STAGES.every(x => s.stages[x.id]?.stars.some(Boolean));
 /** hidden=まだ存在を知らせない / hint=影だけ / lock=前の相手に勝つと開く / open。
- *  「鬼」は最初から影だけ見せて先の楽しみにする。ダニエレは、フランク先生に勝つまで存在も知らせない */
+ *  「鬼」は影だけ見せて先の楽しみにする（フランク先生に3勝＋全部の話で★1つ以上。条件は画面に書かない）。ダニエレは、鬼に勝った瞬間にはじめてあらわれる。それまでは影も出さない。
+ *  一度でも挑めるようになった相手は、条件が変わっても閉じない */
 export function battleState(s: SaveData, k: BattleKey): 'hidden' | 'hint' | 'lock' | 'open' {
-  const w = s.battle.win; if (k === 'daniele') return w.oni ? 'open' : w.frank ? 'hint' : 'hidden'; if (k === 'oni') return w.frank ? 'open' : 'hint';
-  const i = BATTLES.findIndex(b => b.key === k), p = BATTLES[i - 1]; return !p || w[p.key] ? 'open' : 'lock';
+  const w = s.battle.win; if (k === 'daniele') return w.oni ? 'open' : 'hidden';
+  if (w[k] || s.battle.lose[k] || s.battle.cur?.key === k || s.battle.open.includes(k)) return 'open'; const i = BATTLES.findIndex(b => b.key === k), ok = i === 0 || (w[BATTLES[i - 1]!.key] ?? 0) >= (BATTLES[i]!.need ?? 1);
+  return k === 'oni' ? (ok && starsAll(s) ? 'open' : 'hint') : ok ? 'open' : 'lock';
 }
+/** 挑めるようになるまで、1つ前の相手にあと何勝か */
+export const winsLeft = (s: SaveData, k: BattleKey) => { const i = BATTLES.findIndex(b => b.key === k); return i < 1 ? 0 : Math.max(0, (BATTLES[i]!.need ?? 1) - (s.battle.win[BATTLES[i - 1]!.key] ?? 0)); };
+/** 挑戦料。口座から、挑むたびに払う。はじめのお金（300万円）を超えた分からしか払えない。再起プログラムで戻したお金を使って、何度でも挑めないように */
+export const feeOf = (k: BattleKey) => battleOf(k).money?.fee ?? 0;
+export const canPay = (s: SaveData, k: BattleKey) => !feeOf(k) || s.account >= START_ACCOUNT + feeOf(k);
 export const battleOpen = (s: SaveData) => s.features.includes('free');
 /** 今日の分の相場。1つの勝負の中では、地合いも型も日ごとに変わる */
 export function battleInit(): SessionInit | null {
-  const R = save.value.battle.cur; if (!R) return null; const B = battleOf(R.key), day = R.me.length, code = `BT-${R.id}-${day + 1}`, pats = new Rng('bt|' + R.id).shuffle(PATTERN_POOL[B.d]);
-  return { cfg: { code, difficulty: B.d, patterns: Array.from({ length: B.stocks }, (_, i) => pats[(day * B.stocks + i) % pats.length]!), env: internalEnv(code), capital: START_ACCOUNT }, mode: 'battle', leverage: B.leverage, coach: false, ...(B.short ? {} : { cash: true }), battle: { foe: B.foe, day, days: B.days, key: R.key, short: B.short } };
+  const R = save.value.battle.cur; if (!R) return null; const B = battleOf(R.key), $ = B.money, day = R.me.length, purse = (p: DayPoints[]) => Math.max(100_000, $!.capital + ($!.carry ? sumPoints(p) : 0)), code = `BT-${R.id}-${day + 1}`, pats = new Rng('bt|' + R.id).shuffle(PATTERN_POOL[B.d]);
+  return { cfg: { code, difficulty: B.d, patterns: Array.from({ length: B.stocks }, (_, i) => pats[(day * B.stocks + i) % pats.length]!), env: internalEnv(code), capital: $ ? purse(R.me) : START_ACCOUNT }, mode: 'battle', leverage: B.leverage, coach: false, ...(B.short ? {} : { cash: true }), battle: { foe: B.foe, day, days: B.days, key: R.key, short: B.short, ...($ ? { money: true, rule: { cap: $.cap }, chase: !!$.chase, lead: sumPoints(R.me) - sumPoints(R.foe), ...($.carry ? { carry: true, foeCapital: purse(R.foe) } : {}) } : {}) } };
 }
 const drop = (s: SaveData) => { const R = s.battle.cur; if (!R) return; s.battle = { ...s.battle, cur: null, lose: { ...s.battle.lose, [R.key]: (s.battle.lose[R.key] ?? 0) + 1 } }; };
-export const startBattle = (key: BattleKey) => update(s => { drop(s); if (s.active?.init.battle) s.active = null; s.battle = { ...s.battle, seen: true, cur: { key, id: makeCode(new Rng(`${Date.now()}|${performance.now()}|${salt++}`)), me: [], foe: [] } }; }, true);
+/** 新しい勝負を始める。挑戦料が払えなければ、何もせずに false */
+export function startBattle(key: BattleKey): boolean { if (!canPay(save.value, key)) return false; const fee = feeOf(key); update(s => { drop(s); if (fee) { s.account -= fee; const t = today(); s.assets = [...s.assets.filter(z => z.d !== t), { d: t, v: s.account }].slice(-400); } if (s.active?.init.battle) s.active = null; s.battle = { ...s.battle, seen: true, cur: { key, id: makeCode(new Rng(`${Date.now()}|${performance.now()}|${salt++}`)), me: [], foe: [], v: RULES } }; }, true); return true; }
 /** 途中でやめたら、その勝負は負け */
 export const quitBattle = () => update(s => { drop(s); if (s.active?.init.battle) s.active = null; }, true);
-export interface BattleOut { key: BattleKey; day: number; days: number; me: DayPoints[]; foe: DayPoints[]; end: 'win' | 'lose' | null; first: boolean }
+export interface BattleOut { key: BattleKey; day: number; days: number; me: DayPoints[]; foe: DayPoints[]; end: 'win' | 'lose' | null; first: boolean; /** 戴冠の場面を見せるか */ crown?: boolean }
 function settleBattle(s: SaveData, x: Session, reward: Reward): BattleOut | null {
   const b = x.init.battle, R = s.battle.cur, rv = x.rivalScores()[0]; if (!b || !R || !rv || R.key !== b.key || R.me.length !== b.day || !x.init.cfg.code.startsWith(`BT-${R.id}-`)) return null;
-  const B = battleOf(R.key), me = [...R.me, battlePoints(x.result())], foe = [...R.foe, battlePoints(rv.score)], end = me.length >= B.days ? matchOf(me, foe) : null, first = end === 'win' && !s.battle.win[B.key];
+  const B = battleOf(R.key), me = [...R.me, battlePoints(x.result(), !!B.money)], foe = [...R.foe, battlePoints(rv.score, !!B.money)], end = me.length >= B.days ? matchOf(me, foe) : null, first = end === 'win' && !s.battle.win[B.key];
   if (!end) { s.battle = { ...s.battle, cur: { ...R, me, foe } }; return { key: B.key, day: b.day, days: B.days, me, foe, end, first }; }
   s.battle = { ...s.battle, cur: null, [end]: { ...s.battle[end], [B.key]: (s.battle[end][B.key] ?? 0) + 1 } };
-  if (end === 'win') { const n = first ? B.bones : Math.round(B.bones / 5), e = Math.round(n * 0.6); reward.parts.push({ name: `${B.name}に勝利${first ? '（はじめて）' : ''}`, xp: e, bones: n }); reward.xp += e; reward.bones += n; bump(s, 'battleWins'); peak(s, 'battleRank', BATTLES.indexOf(B) + 1); if (first && B.item) grantItem(s, B.item); if (first && B.key === 'frank') notify({ t: 'info', text: '影の正体は、フランク先生「鬼」。バトルに本気モードがあらわれた' }); }
-  return { key: B.key, day: b.day, days: B.days, me, foe, end, first };
+  const crown = end === 'win' && B.key === 'daniele' && !s.battle.crown; if (crown) s.battle = { ...s.battle, crown: { d: today(), me: sumPoints(me), foe: sumPoints(foe), days: B.days } };
+  if (end === 'win') { const n = first ? B.bones : Math.round(B.bones / 5), e = Math.round(n * 0.6); reward.parts.push({ name: `${B.name}に勝利${first ? '（はじめて）' : ''}`, xp: e, bones: n }); reward.xp += e; reward.bones += n; bump(s, 'battleWins'); peak(s, 'battleRank', BATTLES.indexOf(B) + 1); if (first && B.item) grantItem(s, B.item); if (first) for (const g of B.gifts ?? []) grantItem(s, g); }
+  return { key: B.key, day: b.day, days: B.days, me, foe, end, first, ...(crown ? { crown } : {}) };
 }
 /** 取引を始めるときの記録。下見してからのやり直しを、本番として数えないため */
 export function beginSession(i: SessionInit) { update(s => { s.last = null; if (s.active?.init.battle && !i.battle) { drop(s); s.active = null; } if (i.mode === 'daily' && !i.assisted) s.daily = { ...s.daily, started: today(), cfg: { ...i.cfg, env: { ...i.cfg.env, notes: [] } } }; if (i.stageId) s.tries = { ...s.tries, [i.stageId]: (s.tries[i.stageId] ?? 0) + 1 }; }, true); }
 /** 日誌に残っている一日を、そのまま作り直す */
-export function recordInit(r: SessionRecord): SessionInit | null { return r.pats && r.env ? { cfg: { code: r.code, difficulty: r.d, patterns: r.pats, env: r.env, capital: r.cap, ...(r.lesson ? { lesson: true } : {}) }, mode: 'replay', leverage: save.value.features.includes('margin') && r.d >= 3 ? 2 : 1, coach: save.value.settings.coach, assisted: true, ...cashOf(save.value) } : null; }
+export function recordInit(r: SessionRecord): SessionInit | null { const st = r.stage ? stageById(r.stage) : undefined; return r.pats && r.env ? { cfg: { code: r.code, difficulty: r.d, patterns: r.pats, env: r.env, capital: r.cap, ...(r.lesson ? lessonOf(st) : {}) }, mode: 'replay', leverage: save.value.features.includes('margin') && r.d >= 3 ? 2 : 1, coach: save.value.settings.coach, assisted: true, ...(st?.cash ? { cash: true } : cashOf(save.value)) } : null; }
 /** 相場コードの書き方のゆれ（全角、小文字、いろいろな横棒、横棒の抜け）をそろえる */
 export const normCode = (t: string) => { const c = t.normalize('NFKC').trim().toUpperCase().replace(/([0-9A-Z])[\u2010-\u2015\u2212\u30fc](?=[0-9A-Z])/g, '$1-'); return /^[2-9A-Z]{8}$/.test(c) ? `${c.slice(0, 4)}-${c.slice(4)}` : c; };
 /** 相場コードから始める。日誌にあれば同じ一日、なければ今日の地合いで作る。授業と日替わりのコードは日誌にあるときだけ使える */
@@ -149,12 +171,12 @@ export function judgeGoal(g: Goal, x: Session): boolean {
     case 'finish': return true; case 'score': return s.judgement >= g.min; case 'profit': return s.pnl > 0; case 'max_loss_pct': return s.pnlPct >= -g.pct;
     case 'min_trades': return T.length >= g.n; case 'max_trades': return T.length <= g.n; case 'use_stop': return T.length > 0 && E.every(e => e.stop !== null); case 'risk_under': return T.length > 0 && R.every(r => r.entry.riskPct <= g.pct + 0.05);
     case 'no_chase': return T.length > 0 && R.every(r => !r.entry.chase); case 'no_nanpin': return T.length > 0 && R.every(r => !r.adds.some(a => a.nanpin)); case 'win_r': return T.some(t => wonR(t) >= g.r); case 'tag_all': return T.length > 0 && T.every(t => t.tag && t.tag !== 'none');
-    case 'wait': return T.every(t => t.entries[0]!.m >= g.minutes); case 'flat_by_close': return T.length > 0 && T.every(t => t.exits.every(e => e.why !== 'close')); case 'use_limit': return x.log.some(l => l.a.k === 'order' && l.a.o.price != null); case 'use_short': return T.some(t => t.side < 0);
+    case 'wait': return T.every(t => Math.min(t.entries[0]!.m, t.entries[0]!.at) >= g.minutes); /* 寄り付き前や早い時間に出した注文は、あとで約定しても数える */ case 'use_target': return T.length > 0 && T.every(t => t.target0 !== null); case 'pre_order': return x.log.some(l => l.a.k === 'order' && l.t === 0); case 'flat_by_close': return T.length > 0 && T.every(t => t.exits.every(e => e.why !== 'close')); case 'use_limit': return x.log.some(l => l.a.k === 'order' && l.a.o.price != null); case 'use_short': return T.some(t => t.side < 0);
     case 'beat': return s.judgement > (x.rivalScores().find(r => r.id === g.rival)?.score.judgement ?? 0);
   }
 }
 /** 一度も売買しなかった日には、達成にならない目標 */
-const NEED_TRADE: Goal['id'][] = ['no_chase', 'no_nanpin', 'use_stop', 'risk_under', 'tag_all', 'flat_by_close'];
+const NEED_TRADE: Goal['id'][] = ['no_chase', 'no_nanpin', 'use_stop', 'use_target', 'risk_under', 'tag_all', 'flat_by_close'];
 export interface Outcome { reward: Reward; goals: { text: string; ok: boolean; fresh: boolean }[] | null; firstClear: boolean; proverb: Proverb | null; stamps: { id: PatternId; tb: boolean; fresh: boolean }[]; xpFrom: number; rescued: boolean; rivals: ReturnType<Session['rivalScores']>; battle?: BattleOut }
 
 /** 清算は1つの取引につき1回だけ。もう一度呼ばれても、前の結果を返す */
@@ -162,6 +184,7 @@ const settled = new WeakMap<Session, Outcome>();
 export function finishSession(x: Session): Outcome {
   const was = settled.get(x); if (was) return was;
   const sc = x.result(), I = x.init, rv = x.rivalScores(), reward = sessionReward(sc, I.cfg.difficulty, !!I.assisted), out: Outcome = { reward, goals: null, firstClear: false, proverb: null, stamps: [], xpFrom: save.value.xp, rescued: false, rivals: rv }, main = x.sim.stocks[x.broker.trades[0]?.stock ?? 0]!, multi = x.sim.stocks.length > 1;
+  const oni = battleState(save.value, 'oni');
   update(s => {
     s.active = null; const T = x.broker.trades;
     if (I.stageId) {
@@ -182,7 +205,7 @@ export function finishSession(x: Session): Outcome {
       bump(s, 'shortTrades', T.filter(t => t.side < 0).length); bump(s, 'limitOrders', T.filter(t => t.limitEntry).length); if (!sc.watch) peak(s, 'bestScore', sc.judgement); peak(s, 'bigR', Math.floor(Math.max(0, ...T.map(wonR))));
       if (!sc.watch) for (const r of rv) if (sc.judgement > r.score.judgement) { const k = ({ mirai: 'beatMirai', daisuke: 'beatDaisuke', kuro: 'beatKuro' } as Partial<Record<string, StatKey>>)[r.id]; if (k) bump(s, k); }
       const ax: [number, number, number, number] = [sc.entry, sc.risk, sc.exit, sc.discipline];
-      s.records = [{ at: Date.now(), code: I.cfg.code, d: I.cfg.difficulty, pat: main.spec.pattern, name: main.spec.company.name, pats: I.cfg.patterns, env: { ...I.cfg.env, notes: [] }, ...(I.cfg.lesson ? { lesson: true } : {}), mode: I.mode, ...(I.stageId ? { stage: I.stageId } : {}), pnl: sc.pnl, pct: Math.round(sc.pnlPct * 100) / 100, cap: I.cfg.capital, j: sc.judgement, ax, rank: sc.rank, q: sc.quadrant, n: T.length, watch: sc.watch }, ...s.records].slice(0, 300);
+      s.records = [{ at: Date.now(), e: ENGINE, code: I.cfg.code, d: I.cfg.difficulty, pat: main.spec.pattern, name: main.spec.company.name, pats: I.cfg.patterns, env: { ...I.cfg.env, notes: [] }, ...(I.cfg.lesson ? { lesson: true } : {}), mode: I.mode, ...(I.stageId ? { stage: I.stageId } : {}), pnl: sc.pnl, pct: Math.round(sc.pnlPct * 100) / 100, cap: I.cfg.capital, j: sc.judgement, ax, rank: sc.rank, q: sc.quadrant, n: T.length, watch: sc.watch }, ...s.records].slice(0, 300);
       progress(s, 'play'); progress(s, 'score', 1, m => !sc.watch && sc.judgement >= (m.param ?? 0)); if (T.length) { if (T.every(t => t.stop0 !== null)) progress(s, 'use_stop'); progress(s, 'low_risk', 1, m => sc.reviews.every(r => r.entry.riskPct <= (m.param ?? 1) + 0.05)); if (T.every(t => t.tag && t.tag !== 'none')) progress(s, 'tag_all'); if (sc.reviews.every(r => !r.entry.chase)) progress(s, 'no_chase'); progress(s, 'win_r', 1, m => T.some(t => wonR(t) >= (m.param ?? 1.5))); } progress(s, 'few_trades', 1, m => T.length <= (m.param ?? 3));
       const left = PROVERBS.filter(p => !s.proverbs.includes(p.id)); if (left.length && hash32(I.cfg.code) % 100 < 60) { const p = new Rng('pv' + I.cfg.code).weighted(left, q => [0, 6, 3, 1][q.rarity]!); s.proverbs = [...s.proverbs, p.id]; out.proverb = p; }
     }
@@ -190,7 +213,7 @@ export function finishSession(x: Session): Outcome {
       // 3銘柄の日は、売買した銘柄だけに、その銘柄の損益と判断点を付ける
       const R = sc.reviews.filter(r => r.trade.stock === k.idx), on = !I.assisted && (!multi || R.length > 0), j = multi ? R.reduce((a, r) => a + r.process, 0) / Math.max(1, R.length) : sc.judgement;
       s.patterns = { ...s.patterns, [id]: { ...p, n: p.n + (on ? 1 : 0), tb: p.tb + (tb ? 1 : 0), bt: p.bt + (tb ? 0 : 1), sumJ: p.sumJ + (on ? j : 0), pnl: p.pnl + (on ? R.reduce((a, r) => a + r.trade.pnl, 0) : 0) } }; }
-    if (stat(s, 'beatKuro') >= 10) grantItem(s, 'hand_loupe'); checkAch(s); s.last = { s: x.save(), out: { ...out, rivals: [] }, t: toasts.value };
+    if (stat(s, 'beatKuro') >= 10) grantItem(s, 'hand_loupe'); checkAch(s); if (oni === 'hint' && battleState(s, 'oni') === 'open') notify({ t: 'info', text: '笑わない影が、顔を上げた。バトルに、フランク先生「鬼」があらわれた' }); s.last = { s: x.save(), out: { ...out, rivals: [] }, t: toasts.value };
   }, true);
   settled.set(x, out); return out;
 }

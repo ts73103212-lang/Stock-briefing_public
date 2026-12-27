@@ -30,7 +30,7 @@ describe('約定が、画面で決めた値段と合う', () => {
   });
   it('含み益は余力に足さず、刻みが変わる値段でも板に同じ値段が並ばない', () => {
     let cross = 0, gain = 0;
-    for (let q = 0; q < 400 && (cross < 3 || gain < 5); q++) {
+    for (let q = 0; q < 1600 && (cross < 3 || gain < 5); q++) {
       const s = new Session(init('BD' + q, PATTERN_IDS[q % 30]!, 3)), k = s.sim.stocks[0]!, near = !k.spec.large && Math.abs(k.spec.prevClose / 3000 - 1) < 0.05; if (!near && gain >= 5) continue;
       to(s, 30); s.act({ k: 'order', o: { stock: 0, side: 1, qty: s.broker.maxQty(0, 1) } });
       while (!s.sim.closed) { s.tick(); if (s.sim.sub) continue; const b = k.board(6).map(x => x.price); expect(new Set(b).size).toBe(b.length); if (b.includes(3000) && b[0]! > 3000) cross++; const p = s.broker.pos.get(0); if (p && s.broker.unrealized() > 3e4) { gain++; expect(s.broker.power).toBeLessThanOrEqual(Math.max(0, 3e6 - p.qty * p.avg) + 1); } }

@@ -1,5 +1,6 @@
 /**
- * アカデミー（6章×5話）。
+ * アカデミー（0章の準備運動4話＋6章×5話＋あとから足した話）。
+ * 並べる順番は PATH が決める。STAGES の順番は短い控え（mini.ts）が使うので、足す話は必ず末尾に付ける。
  * - scenario は30話で30種類の型を1回ずつ使う。型が同じでも結果は確率で分かれるので、
  *   intro では「どこを見るか」だけを話し、結果は言わない。
  * - outro は損益に触れない（勝っても負けても通る内容）。
@@ -7,9 +8,16 @@
  *   ミライちゃんが自分の席を持つ／最後に君が相場の仲間として迎えられる。
  */
 import { daisuke, frank, kuro, mirai } from './lines';
+import { STAGES_1_7 } from './stages1_7';
 import type { Chapter, Stage } from './types';
 
 export const CHAPTERS: Chapter[] = [
+  {
+    no: 0,
+    title: '準備運動',
+    subtitle: '道具の使い方を、4日で',
+    synopsis: '授業が始まる前の、短い準備の時間。画面の見方、買い方と売り方、損切りと利確の決め方、寄り付き前から大引けまでの一日の流れを、手を動かしながら覚える。',
+  },
   {
     no: 1,
     title: 'はじめての一日',
@@ -943,6 +951,121 @@ export const STAGES: Stage[] = [
     unlock: 'oni',
     terms: ['scenario', 'edge', 'expected_value'],
   },
+
+  // ───────── 0章と、あとから足した話。短い控えの都合で、必ず末尾に足す。並べる順番は PATH が決める ─────────
+  {
+    id: '0-1', chapter: 0, title: '画面の見方', teach: 'どこに何が出ているかを知る', scenario: 'range', difficulty: 1,
+    intro: [
+      frank('smile', '教室に入る前に、道具の使い方だけ覚えておこう。4回だけの、短い準備運動だよ'),
+      mirai('surprise', '画面に、数字と線がいっぱいです…！'),
+      frank('teach', '見る所は多くないんだ。いまの値段、チャート、手元のお金。まずはこの3つ'),
+      frank('laugh', '今日は買わなくてもいい。時間を進めたり止めたりして、触ってみてね'),
+    ],
+    points: ['まず見るのは、値段・チャート・お金', '時間はいつでも止められる', '見ているだけの日があってもいい'],
+    goals: [
+      { id: 'finish', text: '大引けまで見届ける' },
+      { id: 'wait', minutes: 15, text: 'はじめの15分は、見るだけにする' },
+      { id: 'max_loss_pct', pct: 1, text: '1日の損を元手の1%以内におさめる' },
+    ],
+    outro: [
+      mirai('happy', '最初より、画面が静かに見えます！'),
+      frank('smile', '画面は変わっていないよ。君たちの目が、見る場所を覚えたんだ'),
+    ],
+    terms: ['candlestick', 'volume'],
+  },
+  {
+    id: '0-2', chapter: 0, title: '買って、売る', teach: '100株を買って、自分で売る', scenario: 'trend_up', difficulty: 1,
+    intro: [
+      frank('smile', '今日は1回だけ、買って売ってみよう。株数は、いちばん小さい100株だよ'),
+      mirai('worry', '押した瞬間に、お金がなくなったりしませんか…？'),
+      frank('laugh', 'お金は株に変わるだけさ。売れば、その時の値段でお金に戻るよ'),
+      frank('teach', '注文の紙には、買う前と買ったあとの手元のお金が並ぶ。押す前に、そこを見よう'),
+    ],
+    points: ['注文は100株ずつ', '買うとお金が株に変わり、売ると戻る', '押す前に、手元のお金の動きを見る'],
+    goals: [
+      { id: 'finish', text: '大引けまで見届ける' },
+      { id: 'min_trades', n: 1, text: '1回、買って売ってみる' },
+      { id: 'flat_by_close', text: '大引けの前に自分で売る' },
+    ],
+    outro: [
+      mirai('happy', '買えました！ 売れました！ 手が、ちょっと震えました'),
+      frank('smile', 'その震えは大事だよ。次は、震えなくてすむ準備を覚えよう'),
+    ],
+    terms: ['market_order', 'lot'],
+  },
+  {
+    id: '0-3', chapter: 0, title: '損切りと利確', teach: 'やめる値段を、買う前に決める', scenario: 'trend_down', difficulty: 1,
+    intro: [
+      frank('teach', '買う前に、値段を2つ決めておこう。「外れたらやめる」と「ここまで来たら売る」だよ'),
+      mirai('think', '損切りと、利確ですね。どっちも、勝手に売ってくれるんですか？'),
+      frank('teach', 'うん。値段がそこに届くと、自動で売られるんだ。「−」と「＋」で動かしてみて'),
+      frank('smile', '決めてから買うと、値段が動いても、あわてなくてすむよ'),
+    ],
+    points: ['損切り＝外れたらやめる値段', '利確＝ここまで来たら売る値段', 'どちらも「−」「＋」で動かせる'],
+    goals: [
+      { id: 'finish', text: '大引けまで見届ける' },
+      { id: 'use_stop', text: 'すべての注文に損切りを付ける' },
+      { id: 'use_target', text: 'すべての注文に利確を付ける' },
+    ],
+    outro: [
+      mirai('happy', '決めておくと、見ているあいだの気持ちが、ぜんぜん違います'),
+      frank('smile', 'その気持ちを、平常心って呼ぶんだ。先生の、いちばんの宝物だよ'),
+    ],
+    terms: ['stop_loss', 'take_profit'],
+  },
+  {
+    id: '0-4', chapter: 0, title: '一日の流れ', teach: '寄り付き前から大引けまで', scenario: 'gap_fill', difficulty: 1,
+    intro: [
+      frank('teach', '相場は9時に始まる。でも注文は、その前から出しておけるんだよ'),
+      mirai('surprise', '始まる前に買えるんですか？ 値段は、いくらになるんですか？'),
+      frank('teach', '「気配」が目安になる。ただし目安だから、違う値段で決まることもあるよ'),
+      frank('teach', 'お昼は11時半から12時半まで休み。そして15時半が、一日の終わりの大引け'),
+      frank('smile', '持ったままの株は、大引けの値段で自動で清算される。覚えておいてね'),
+    ],
+    points: ['9時の前でも、注文は出しておける', '気配は目安。違う値段で決まることも', '15:30に、残った株は自動で清算'],
+    goals: [
+      { id: 'finish', text: '大引けまで見届ける' },
+      { id: 'pre_order', text: '寄り付き前に注文を出してみる' },
+      { id: 'flat_by_close', text: '大引けの前に自分で手じまう' },
+    ],
+    outro: [
+      frank('laugh', 'これで準備運動は、おしまい！ 道具の使い方は、もう一人前だよ'),
+      mirai('happy', 'いよいよ、本当の授業ですね！'),
+      frank('smile', 'うん。教室の扉は、開けておいたよ'),
+    ],
+    terms: ['opening_auction', 'closing_auction'],
+  },
+  {
+    id: '2-6', chapter: 2, title: '今日のお金は一度だけ', teach: '同じ株を何度も買えない理由', scenario: 'range', difficulty: 2,
+    intro: [
+      daisuke('panic', '先生！ 売ったお金で同じ株を買い直そうとしたら、断られたんだけど！？'),
+      kuro('loupe', '現物だけの日だね。それは「差金決済の禁止」に当たる買い方だよ'),
+      frank('teach', '今日買って売った株のお金は、同じ日に、同じ株にはもう使えないんだ'),
+      mirai('think', 'じゃあ、ほかのお金が残っていれば、同じ株も買えるんですか？'),
+      frank('teach', 'そう。だから全部のお金を1回で使わず、次の1回の分を残しておくんだよ'),
+      daisuke('sorry', 'オレ、毎回ぜんぶ突っ込んでたっしょ…'),
+    ],
+    cash: true,
+    points: ['売ったお金は、同じ株に今日は使えない', '別の株なら、すぐに買える', '次の1回の分を、手元に残す'],
+    goals: [
+      { id: 'use_stop', text: 'すべての注文に損切りを付ける' },
+      { id: 'min_trades', n: 2, text: '同じ株を2回、買って売る' },
+      { id: 'score', min: 65, text: '判断点65以上' },
+    ],
+    outro: [
+      kuro('smile', '決まりの理由まで知っておくと、断られても驚かないね'),
+      daisuke('cool', '残しておくのも戦略ってことっしょ！ …たぶん！'),
+    ],
+    terms: ['same_day_funds', 'position_size'],
+  },
+  // 1.7.0 で足した話（3-6 決算またぎ、5-6 プライムとグロース）
+  ...STAGES_1_7,
 ];
+
+/** 章と番号の順に並べた授業 */
+export const PATH: Stage[] = [...STAGES].sort((a, b) => a.chapter - b.chapter || Number(a.id.slice(2)) - Number(b.id.slice(2)));
+/** はじめからあった話の数と、あとから足した話。前から遊んでいる人の道は、足した話でふさがない */
+export const FIRST = 30, LATER = new Set(STAGES.slice(FIRST).map(s => s.id));
+export const chapterOf = (no: number): Chapter => CHAPTERS.find(c => c.no === no) ?? CHAPTERS[1]!;
 
 export const stageById = (id: string): Stage | undefined => STAGES.find(s => s.id === id);

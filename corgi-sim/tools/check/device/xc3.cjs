@@ -13,7 +13,7 @@ run(async x => { const { p, w, chk, go } = x;
   await p.click('.order .of:nth-of-type(3) .val'); await w(350); await chk('pad'); await p.click('.pad .btn:has-text("決定")'); await w(300); await p.keyboard.press('Escape'); await w(200);
   if (await p.locator('.order').count()) { await p.click('.order .btn.wide'); await w(500); await chk('pend'); }
   await p.click('.trio .buy'); await w(500); await p.click('.order .btn.wide'); await w(500); await chk('hold');
-  await p.click('.lns .stop'); await w(350); await chk('padstop'); await p.click('.pad-sub .sub'); await w(400); await chk('nostop');
+  await p.click('.lns .stop'); await w(350); await chk('padstop'); await p.click('.sheet >> text="なし"'); await w(150); await chk('padnone'); await p.click('.sheet >> text="決定"'); await w(400); await chk('nostop');
   await p.click('.trio .buy'); await w(450); await chk('add'); await p.click('[aria-label="注文をやめる"]'); await w(250);
   await p.click('[aria-label="メニュー"]'); await w(350); await chk('menu'); await p.click('.sheet >> text=やめる'); await w(350); await chk('quit'); await p.keyboard.press('Escape'); await w(200); await p.keyboard.press('Escape'); await w(200);
   await p.click('[aria-label="大引けまで早送り"]'); await w(350); await chk('skip'); await p.keyboard.press('Escape'); await w(200);

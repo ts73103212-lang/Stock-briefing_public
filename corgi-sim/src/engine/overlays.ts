@@ -18,11 +18,11 @@ const fakeWall: Overlay = function* (c) {
   c.mark('momo', up ? 1 : -1, '消えた厚い板', '板に並んでいた大きな注文が、近づいた途端に消えた。約定させる気のない注文に見えた。板の数字は「予定」でしかない。', 1.6);
 };
 const wobble: Overlay = function* (c) {
-  yield* c.wait(Math.round(c.r(60, 250))); const up = c.rng.chance(0.45), d: 1 | -1 = up ? 1 : -1; c.mk.shock(d * c.r(0.6, 1.1), 10); c.mk.news.push(marketNews(c.rng, up, c.m));
+  yield* c.wait(Math.round(c.r(60, 250))); const up = c.rng.chance(0.45), d: 1 | -1 = up ? 1 : -1; const size = d * c.r(0.6, 1.1); c.mk.jolt(marketNews(c.rng, up, c.m), size, 10);
   yield* c.wait(12); c.mark('market', d, '地合いが揺れた', '個別の動きとは別に、指数がまとまって動いた。自分の銘柄が理由なく動いたら、まず指数を見る。', 1.4);
 };
 const analyst: Overlay = function* (c) {
-  yield* c.wait(Math.round(c.r(30, 200))); const up = c.rng.chance(0.5), d: 1 | -1 = up ? 1 : -1; c.news(rating(c.rng, c.s.spec.company, up, c.m)); c.s.burst('momo', d * c.r(0.2, 0.45));
+  yield* c.wait(Math.round(c.r(30, 200))); const up = c.rng.chance(0.5), d: 1 | -1 = up ? 1 : -1; c.news(rating(c.rng, c.s.spec.company, up, c.m)); c.s.burst('momo', d * c.r(0.2, 0.45) * c.own);
   c.mark('momo', d, up ? '投資判断の引き上げ' : '投資判断の引き下げ', '証券会社の評価が伝わり、短期の売買が反応した。効き目は数分から数十分のことが多い。', 1.3);
 };
 const stopHunt: Overlay = function* (c) {

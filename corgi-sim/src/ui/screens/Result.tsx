@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { QUADRANT_COMMENTS, RANK_COMMENTS } from '../../content/lines';
 import { PATTERNS } from '../../content/patterns';
-import { stageById, STAGES } from '../../content/stages';
+import { stageById } from '../../content/stages';
 import { buildDebrief, flowReveal, type Card, type Fact } from '../../engine/debrief';
 import type { Quadrant, Score } from '../../engine/evaluate';
 import { forkSpec, type ParallelSpec } from '../../engine/parallel';
@@ -11,7 +11,7 @@ import { clock } from '../../engine/tse';
 import { ACTOR_NAME } from '../../engine/types';
 import { DIFF_NAME, levelOf } from '../../game/economy';
 import { titleForLevel } from '../../content/titles';
-import { closeLast, finishReview, stageOpen, save } from '../../game/store';
+import { closeLast, courseOf, finishReview, stageOpen, save } from '../../game/store';
 import { Chart } from '../chart/Chart';
 import { charName, Face, MODE_NAME, Rig, Say } from '../components/Frank';
 import { ParallelSheet } from '../components/Parallel';
@@ -92,7 +92,7 @@ const wasT = (st: StockSim) => st.decisions.some(d => d.ok);
 function Rewards() {
   const s = play.s!, o = play.out!, I = s.init, stage = I.stageId ? stageById(I.stageId) : undefined, [t, setT] = useState(0), to = o.xpFrom + o.reward.xp, L = levelOf(t ? to : o.xpFrom), from = levelOf(o.xpFrom).level, box = useRef<HTMLDivElement>(null);
   useEffect(() => { const a = setTimeout(() => { setT(1); sfx('coin'); const r = box.current?.getBoundingClientRect(); if (r) coins(r.left + r.width / 2, r.top + 40, 14); if (levelOf(to).level > from) setTimeout(() => { sfx('level'); confetti(); }, 500); }, 350); return () => clearTimeout(a); }, []);
-  const nx = stage ? STAGES[STAGES.indexOf(stage) + 1] : undefined, canNext = nx && stageOpen(save.value, nx); const leave = (f: () => void) => { if (stage && !play.outro) { play.outro = true; go({ n: 'story', title: `${stage.id} ${stage.title}`, lines: stage.outro, then: f, back: f }); } else f(); };
+  const course = courseOf(save.value), nx = stage ? course[course.indexOf(stage) + 1] : undefined, canNext = nx && stageOpen(save.value, nx); const leave = (f: () => void) => { if (stage && !play.outro) { play.outro = true; go({ n: 'story', title: `${stage.id} ${stage.title}`, lines: stage.outro, then: f, back: f }); } else f(); };
   return <><div class="cert" ref={box} style={{ textAlign: 'center' }}><Guilloche size={300} lobes={14} style={{ left: '50%', top: -20, transform: 'translateX(-50%)' }} /><div class="rigw"><Rig mood={s.result().rank < 'C' || s.result().rank === 'S' ? 'laugh' : 'smile'} hop={t} /></div><div class="row" style={{ justifyContent: 'center', gap: 22 }}><div><div class="xs t2">経験値</div><b class="num xl">+<Count v={t ? o.reward.xp : 0} /></b></div><div><div class="xs t2">骨コイン</div><b class="num xl">+<Count v={t ? o.reward.bones : 0} /></b></div></div><ul class="rwl">{o.reward.parts.map((p, i) => <li key={i}><span>{p.name}</span><span class="num">+{p.xp}</span><span class="num">+{p.bones}</span></li>)}</ul><div class="row" style={{ marginTop: 10 }}><b class="num">Lv {L.level}</b><Meter v={(L.into / L.need) * 100} style={{ flex: 1 }} /><span class="xs t2">{titleForLevel(L.level).title}</span></div></div>
     {o.goals && stage && <div class="card gilt"><div class="head"><h2>今日の目標</h2><Stars s={save.value.stages[stage.id]!.stars} size={24} /></div><ul class="goals" style={{ marginTop: 6 }}>{o.goals.map((g, i) => <li class={`row ${g.ok ? '' : 't3'}`} key={i}><Icon n={g.ok ? 'starFull' : 'star'} /><span class="grow">{g.text}</span>{g.fresh && <span class="chip gold">NEW</span>}</li>)}</ul></div>}
     <div class="card"><h2 style={{ fontSize: 17 }}>相場図鑑のスタンプ</h2>{o.stamps.map((x, i) => <div class="row" key={i} style={{ marginTop: 8 }}><span class="stampm on">{x.tb ? '教科書' : '裏切り'}</span><div class="grow"><b>{PATTERNS[x.id].name}</b><div class="xs t2">{x.fresh ? 'はじめて押したスタンプです！' : '2種類そろうと、図鑑の1ページが完成します。'}</div></div>{x.fresh && <span class="chip gold">NEW</span>}</div>)}</div>
