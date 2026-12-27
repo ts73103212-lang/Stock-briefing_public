@@ -90,7 +90,7 @@ export const lunch_flip: Scenario = {
     c.mark('momo', d0, d0 > 0 ? '前場は買い優勢' : '前場は売り優勢', '前場の流れに乗った人が、利益を抱えたまま昼休みに入った。', 1.2);
     yield* c.hover(c.u, toLunch(c), 0.14, 0.75);
     const withNews = c.rng.chance(0.6);
-    if (withNews) { c.mk.news.push(marketNews(c.rng, d0 < 0, AM)); c.mk.shock(-d0 * c.r(0.5, 0.95), 18); }
+    if (withNews) { const n = marketNews(c.rng, d0 < 0, AM); c.mk.jolt(n, -d0 * c.r(0.5, 0.95), 18); }
     yield* c.wait(5);
     const ok = c.resolve({
       id: 'lunch_flip', dir: -d0 as 1 | -1, base: withNews ? 0.35 : -0.15, w: { market: 0.8, ext: 0.4, burst: 0.4, vwap: 0.2 },

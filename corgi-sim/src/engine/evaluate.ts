@@ -1,12 +1,12 @@
 import { Broker, type Trade } from './broker';
-import { calmTotal, judgeEntry, judgeExit, type CalmEvent, type EntryJudge, type ExitJudge } from './judge';
+import { calmTotal, judgeEntry, judgeExit, straddleOf, type CalmEvent, type EntryJudge, type ExitJudge, type Straddle } from './judge';
 import { probUp } from './tape';
 import type { StockSim } from './stock';
 import { CONT } from './tse';
 
 export type Rank = 'S' | 'A' | 'B' | 'C' | 'D';
 export type Quadrant = 'skillWin' | 'goodLoss' | 'luckyWin' | 'badLoss';
-export interface TradeReview { trade: Trade; entry: EntryJudge; adds: EntryJudge[]; exit: ExitJudge; risk: number; process: number; quadrant: Quadrant; r: number | null }
+export interface TradeReview { trade: Trade; entry: EntryJudge; adds: EntryJudge[]; exit: ExitJudge; risk: number; process: number; quadrant: Quadrant; r: number | null; /** 決算をまたいだなら、その株数と、逆へ飛んだときの損の見込み */ straddle: Straddle | null }
 export interface Score {
   entry: number; risk: number; exit: number; discipline: number;
   judgement: number; result: number; total: number; rank: Rank;
@@ -20,13 +20,16 @@ export function reviewTrade(b: Broker, t: Trade, stocks: StockSim[]): TradeRevie
   const s = stocks[t.stock]!, i = b.trades.indexOf(t), prev = b.trades.slice(0, i).filter(x => (x.exits[x.exits.length - 1]?.m ?? 999) <= t.entries[0]!.m).pop();
   const js = t.entries.map(e => judgeEntry(t, e, s, prev)), entry = js[0]!, adds = js.slice(1), exit = judgeExit(t, s);
   const riskPct = js.reduce((a, j) => a + j.riskPct, 0);
-  let risk = lerp(riskPct, [[0, 100], [1, 96], [2, 78], [3, 58], [5, 30], [9, 8]]);
+  const SCALE: [number, number][] = [[0, 100], [1, 96], [2, 78], [3, 58], [5, 30], [9, 8]], straddle = straddleOf(t, s);
+  let risk = lerp(riskPct, SCALE);
   if (entry.stopQuality === 'none') risk *= t.stop0 !== null ? 0.8 : 0.5; if (entry.stopQuality === 'wide') risk -= 12; if (t.stopMoves.some(m => m.worse)) risk -= 25; if (adds.some(a => a.nanpin)) risk -= 22;
+  // 決算をまたいだこと自体は良くも悪くもない。逆へ飛んでも耐えられる株数だったかだけを、同じものさしで見る。当たったか外れたかは点に入れない
+  if (straddle) risk = Math.min(risk, lerp(straddle.pct, SCALE));
   risk = clamp(Math.round(risk), 0, 100);
   const eScore = Math.round(js.reduce((a, j, k) => a + j.score * t.entries[k]!.qty, 0) / t.entries.reduce((a, e) => a + e.qty, 0));
   const process = Math.round(eScore * 0.4 + risk * 0.32 + exit.score * 0.28);
   const quadrant: Quadrant = process >= 60 ? (t.pnl > 0 ? 'skillWin' : 'goodLoss') : t.pnl > 0 ? 'luckyWin' : 'badLoss';
-  return { trade: t, entry: { ...entry, score: eScore }, adds, exit, risk, process, quadrant, r: exit.r };
+  return { trade: t, entry: { ...entry, score: eScore }, adds, exit, risk, process, quadrant, r: exit.r, straddle };
 }
 
 /** 機会の多さ。読み取り確率が大きく傾いていた時間の割合 */

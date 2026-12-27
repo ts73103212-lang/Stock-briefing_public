@@ -70,6 +70,13 @@ export type SectorId =
   | 'semi' | 'tech' | 'game' | 'auto' | 'bank' | 'trading' | 'pharma'
   | 'retail' | 'food' | 'energy' | 'shipping' | 'realestate' | 'machinery' | 'chemical';
 
+/** 朝の外の条件。+ は 円安・金利の上昇・原油高・米国株高、− はその逆。0=ほぼ動かず、±1=ふつう、±2=大きい */
+export const MACROS = ['fx', 'rate', 'oil', 'us'] as const;
+export type MacroKey = (typeof MACROS)[number];
+export type Macro = Record<MacroKey, number>;
+/** 業種ごとの反応の大きさ。fx〜us は外の条件への向きと強さ（+ なら追い風）、mkt は指数につられる強さ、own は個別の材料で飛ぶ大きさ（どちらも 1 がふつう） */
+export type React = Macro & { mkt: number; own: number };
+
 export interface Company {
   code: string;            // 架空コード。'0' で始まる4桁（実在しない番号帯）
   name: string;            // 架空の会社名
@@ -77,6 +84,10 @@ export interface Company {
   cap: 'large' | 'mid' | 'small';
   desc: string;            // 事業の一言（30字以内）
   quirk: string;           // 値動きのクセ・株主の特徴（40字以内）
+  /** 市場の区別。なければプライム市場、growth はグロース市場（値動きが大きく、板が薄い） */
+  market?: 'growth';
+  /** 外の条件への反応が、同じ業種の会社とちがうところだけ */
+  tilt?: Partial<Macro>;
 }
 
 /** ステージの目標（星）。エンジン側で判定できるものだけ。 */
@@ -120,6 +131,9 @@ export interface Stage {
   unlock?: FeatureId;      // 初クリアで解放
   cash?: true;             // 信用取引が開いていても、この授業は現物だけの口座
   terms: string[];         // 関連する用語ID 1〜3個
+  /** ふつうの授業では、場中決算もグロースの銘柄も出ない。その話の題材にするときだけ true（DayConfig の同じ名前の欄に渡す） */
+  report?: true;
+  growth?: true;
 }
 
 export interface Chapter {

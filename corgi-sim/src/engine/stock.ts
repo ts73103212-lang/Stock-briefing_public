@@ -3,7 +3,7 @@ import { buildHistory, dailyLevels, type History } from './history';
 import { observe, type View } from './observe';
 import type { MarketSim } from './market';
 import { AM, BARS, CONT, limitWidth, roundTick, SUB, tickSize, volShape, volumeShape } from './tse';
-import { ACTORS, newBars, type Actor, type Bars, type Beat, type Decision, type Features, type Level, type LevelKind, type LimitEvent, type News, type StockSpec, type Weights } from './types';
+import { ACTORS, newBars, type Actor, type Bars, type Beat, type Decision, type Features, type Level, type LevelKind, type LimitEvent, type News, type Report, type StockSpec, type Weights } from './types';
 
 /** 1分あたりの標準的な揺れ（日中σ単位） */
 export const SM = 0.0555;
@@ -32,6 +32,8 @@ export class StockSim {
   lean = 0;
   /** 突発のIRなどで値幅制限へ向かった記録。pin は張り付いている向き、queue は張り付きに並ぶ注文の厚さ（板の普段の何倍か） */
   event: LimitEvent | null = null; pin: 0 | 1 | -1 = 0; queue = 0; queueTo = 0;
+  /** 取引時間中の決算の予定。時刻は寄り付き前から分かる。中身（res）は発表の瞬間まで null */
+  report: Report | null = null;
   private halt: { m: number; sub: number; to: number; until: number } | null = null;
   private bursts: { actor: Actor; left: number; tau: number }[] = [];
   private rng: Rng; private uHist: number[] = []; private pv = 0; private vv = 0; private sprd: number; private flow = 0;
@@ -46,7 +48,7 @@ export class StockSim {
     this.w = { momo: 1, contra: 1, herd: 1, profit: 1, noise: 1, level: 1, ...s.weights };
     this.shortInterest = s.shortInterest ?? rng.range(0.1, 0.45); this.shorts = this.shortInterest * 0.7; this.shortCost = -0.2;
     this.news = [...(s.news ?? [])]; this.openAt = s.quoteDelay ?? 0; this.quoting = this.openAt > 0;
-    this.u = this.quoting ? Math.sign(s.gap) * 0.3 : s.gap; this.sprd = spec.large ? 1 : spec.company.cap === 'mid' ? 1 : 2;
+    this.u = this.quoting ? Math.sign(s.gap) * 0.3 : s.gap; this.sprd = (spec.large || spec.company.cap === 'mid' ? 1 : 2) + (spec.company.market === 'growth' ? 1 : 0);
     this.att += Math.abs(s.gap) * 0.35 + (s.news?.length ? 0.5 : 0);
     this.last = this.bid = this.ask = this.px(this.u); this.quote(); this.preQuote();
   }
@@ -73,6 +75,8 @@ export class StockSim {
   stick(dir: 0 | 1 | -1, queue = 0) { this.pin = dir; this.queue = this.queueTo = queue; }
   /** それまでの脚本が残した余波を消す。一大事は、それまでの筋書きより強い */
   calm() { this.bursts = []; this.walls = []; this.script = zero(); }
+  /** 次の値段が、いきなり離れた所に付く。間の値段では売買できない */
+  leap(to: number) { const u = Math.max(this.toU(this.limitDown), Math.min(this.toU(this.limitUp), to)); this.flowLog.momo[this.minute]! += u - this.u; this.u = u; }
   burst(actor: Actor, size: number, tau = 4) { this.bursts.push({ actor, left: size, tau }); }
   addLevel(id: string, kind: LevelKind, u: number, strength: number, label: string): Level {
     const l: Level = { id, kind, u, price: this.px(u), strength, label, tests: 0, broken: false, brokenAt: -1, from: Math.max(0, this.minute), near: false };
@@ -140,7 +144,7 @@ export class StockSim {
     for (const b of this.bursts) { const f = b.left / b.tau; F[b.actor] += f; b.left -= f * dt; }
     F.inst += this.lean;
     let total = 0; for (const a of ACTORS) { F[a] += this.script[a]; if (a !== 'market') total += F[a]; }
-    const sec = mk.sectors.get(S.company.sector)!; F.market = ((S.beta * mk.tickRet + sec.tick) / S.sigma) / dt;
+    const sec = mk.sectors.get(S.company.sector)!; F.market = ((S.beta * S.react.mkt * mk.tickRet + sec.tick) / S.sigma) / dt + S.wind / CONT / S.sigma;
     total += F.market; this.flow = total;
     const shape = volShape(m); let z = r.normal(); if (r.next() < 0.004) z *= 3.2;
     this.micro += -this.micro * 0.22 + r.normal() * 0.026 * shape * W.noise * (0.7 + 0.3 * att);
@@ -191,7 +195,7 @@ export class StockSim {
   attach(mk: MarketSim) { this.mk = mk; }
   view(): View {
     const S = this.spec, mk = this.mk;
-    return { t: Math.max(0, this.minute), prevClose: S.prevClose, sigma: S.sigma, dayVolume: S.dayVolume * (S.setup.liquidity ?? 1), bars: this.bars, prev: this.hist.prev, daily: this.hist.daily, vwap: this.vwap, levels: this.levels, news: this.news, shortInterest: this.shortInterest, openAt: this.openAt, index: mk.bars.c, indexSigma: mk.sigma, indexPrev: mk.prevClose, sector: mk.sectors.get(S.company.sector)?.path ?? [] };
+    return { t: Math.max(0, this.minute), prevClose: S.prevClose, sigma: S.sigma, dayVolume: S.dayVolume * (S.setup.liquidity ?? 1), bars: this.bars, prev: this.hist.prev, daily: this.hist.daily, vwap: this.vwap, levels: this.levels, news: this.news, shortInterest: this.shortInterest, openAt: this.openAt, index: mk.bars.c, indexSigma: mk.sigma, indexPrev: mk.prevClose, sector: mk.sectors.get(S.company.sector)?.path ?? [], mkt: S.react.mkt, report: this.report?.minute ?? null, reopen: this.report?.res?.open ?? null };
   }
   features(t = this.bars.c.length - 1): Features { return observe(this.view(), Math.max(0, Math.min(t, this.bars.c.length - 1))); }
 

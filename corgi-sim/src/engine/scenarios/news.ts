@@ -1,5 +1,5 @@
 import { tail, type Scenario } from './common';
-import { badNews, earnings, offering as mkOffering, revisionUp, rumor, rumorReply } from '../news';
+import { badNews, earnings, early, offering as mkOffering, revisionUp, rumor, rumorReply } from '../news';
 import type { Director, Script } from '../director';
 
 /** 材料で飛んだあとの2つの道 */
@@ -19,9 +19,9 @@ export const earnings_surge: Scenario = {
   *run(c) {
     const at = Math.round(c.rng.pick([c.r(60, 120), c.r(155, 200)])), sup = c.r(0.3, 0.95);
     yield* c.hover(c.u, Math.max(4, at - c.m), 0.2, 0.65);
-    const base = c.u; const n = earnings(c.rng, c.s.spec.company, sup, c.m); c.news(n);
+    const base = c.u; const n = early(earnings(c.rng, c.s.spec.company, sup, c.m)); c.news(n);
     c.mark('momo', 1, '取引時間中に好決算', `${n.body}数字を読んだ順に買いが入った。`, 2);
-    yield* c.move('momo', base + 0.7 + sup * c.r(0.6, 1.2), c.r(4, 9), { vol: 4.5, max: 0.42 });
+    yield* c.move('momo', base + (0.7 + sup * c.r(0.6, 1.2)) * c.own, c.r(4, 9), { vol: 4.5, max: 0.42 });
     const hi = c.u; yield* c.move('profit', hi - c.r(0.2, 0.4), c.r(5, 10), { vol: 2.4 });
     const ok = c.resolve({
       id: 'earnings_follow', dir: 1, base: -0.55, w: { news: 1.7, priced: 0.8, market: 0.5, rvol: 0.3 },
@@ -117,7 +117,7 @@ export const rumor_spike: Scenario = {
   *run(c) {
     yield* c.hover(c.u, c.r(30, 90), 0.18, 0.6); const base = c.u;
     c.news(rumor(c.rng, c.s.spec.company, c.m)); c.mark('momo', 1, '観測報道で急騰', '正式発表ではない「関係者の話」。本当なら大きいが、確かめる方法がない。それでも速い人から買っていく。', 2);
-    yield* c.move('momo', base + c.r(1.2, 2.0), c.r(5, 10), { vol: 4.5, max: 0.42 }); const hi = c.u;
+    yield* c.move('momo', base + c.r(1.2, 2.0) * c.own, c.r(5, 10), { vol: 4.5, max: 0.42 }); const hi = c.u;
     yield* c.hover(hi - 0.3, c.r(14, 32), 0.2, 2);
     const ok = c.resolve({
       id: 'rumor_confirm', dir: 1, base: -0.35, w: { wick: 0.5, market: 0.25, rvol: 0.35 },

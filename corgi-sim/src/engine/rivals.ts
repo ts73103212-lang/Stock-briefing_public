@@ -2,13 +2,14 @@ import { Broker, type HouseRule, type ReasonTag, type Side } from './broker';
 import type { DaySim } from './day';
 import { calmOnEntry, calmOnExit, type CalmEvent } from './judge';
 import { Rng } from './rng';
+import { dueIn } from './scenarios/report';
 import { probUp } from './tape';
-import { CONT, LOT } from './tse';
+import { CONT, LOT, SUB } from './tse';
 
 export type RivalId = 'mirai' | 'daisuke' | 'kuro' | 'frank' | 'daniele';
 /** ふだんの相場に同席する3人。フランク先生とダニエレは、バトルのときだけ売買する */
 export const REGULARS: RivalId[] = ['mirai', 'daisuke', 'kuro'];
-export interface RivalSay { m: number; who: RivalId; act: 'buy' | 'sell' | 'short' | 'cover' | 'win' | 'lose' | 'stop'; price: number }
+export interface RivalSay { m: number; who: RivalId; act: 'buy' | 'sell' | 'short' | 'cover' | 'win' | 'lose' | 'stop' | 'flat' | 'across' | 'after'; price: number }
 
 /** 上の3人の流儀。先の値動きは見ず、見込みが傾いた銘柄を小さく次々に回して、勝ちを積み上げる。
  *  1つに寄せない（share）、伸びたら守りを上げる（trail）、傾きが消えたらすぐ降りる（flip）。hot は、リードされたときの本気 */
@@ -24,6 +25,10 @@ export interface RivalRule extends HouseRule { oni?: boolean; chase?: boolean; l
  *  見るのは君の持ち高とチャートだけで、結果は知らない。いつでも乗ると自分の売買がへって弱くなるので、読みが合うときに限る（測定は docs/PLAN-1.5.md） */
 export const RIDE = { big: 0.35, after: 15, wait: 8, lo: 0.5, hi: 0.8, agree: 0.5, off: 0.42, till: 312 };
 
+/** 決算への構え。だれも中身を知らない。out=発表の何分前に手じまう（小さくする）か、shy=何分前から新しく入らないか、keep=鬼とダニエレが残す割合。
+ *  ride=君がその銘柄に大きく張っていたら、鬼とダニエレが発表の何分前から乗るか。発表の直前に張っても間に合うよう、最後の1分まで見ている */
+export const EVENT = { out: { mirai: 15, kuro: 10, frank: 12, oni: 12, daniele: 10 }, shy: 30, keep: 0.34, ride: 20, wait: { mirai: 25, kuro: 3, frank: 10, oni: 5, daniele: 3 } };
+
 /** クロさんの流儀。見込みの傾きと、入る・守る・伸ばすの基準 */
 export const KURO = { max: 5, gap: 20, pp: 0.64, fade: 0.55, stop: 0.5, target: 0.95, risk: 1, from: 15 };
 /** 何銘柄も見る日の、1銘柄に使う資金の上限（余力に対する割合） */
@@ -31,8 +36,9 @@ const SHARE = 0.6;
 /** 同じ相場を、同じ情報だけで売買する仲間。未来も脚本も見ていない */
 export class Rival {
   readonly broker: Broker; says: RivalSay[] = []; calm: CalmEvent[] = []; /** その日の最大の落ち込み（元手比%） */ maxDd = 0; private peak = 0; private cool = 0; private cools: number[] = []; private n = 0;
-  /** 相乗りした売買（売買の番号 → 始めた時刻と、君の何倍か）。終わったあとの「相手の売り買い」で理由を明かす */ readonly rides = new Map<number, { m: number; k: number }>(); private on: boolean[] = []; private rider: { wait: number; k: number }[] = [];
+  /** 相乗りした売買（売買の番号 → 始めた時刻と、君の何倍か。report は、読みではなく「決算の前に君が大きく張っていたから」乗った印）。終わったあとの「相手の売り買い」で理由を明かす */ readonly rides = new Map<number, { m: number; k: number; report?: true }>(); /** 決算の前に手じまっている最中の銘柄 */ private leaving: boolean[] = []; private trimmed: boolean[] = []; private dice?: boolean; private on: boolean[] = []; private rider: { wait: number; k: number }[] = [];
   constructor(readonly id: RivalId, readonly sim: DaySim, capital: number, /** 君が現物だけの日は、買いしかしないミライちゃんも同じ決まりで売買する */ cash = false, readonly rule: RivalRule = {}) { this.peak = capital; const K = this.pro; this.broker = new Broker(sim, capital, K ? (rule.chase && K.hot ? K.hot.lev : K.lev) : id === 'daisuke' ? 2 : 1, probUp, cash && id === 'mirai', rule); }
+  private get style(): keyof typeof EVENT.out { return this.id === 'daisuke' ? 'mirai' : this.rule.oni ? 'oni' : (this.id as 'mirai'); }
   private get pro(): Pro | null { return this.id === 'frank' || this.id === 'daniele' ? PRO[this.rule.oni ? 'oni' : this.id] : null; }
 
   /** 1分ごとに、落ち込みを君と同じ方法で測る */
@@ -42,8 +48,9 @@ export class Rival {
     for (const e of this.broker.drain()) {
       const m = Math.max(0, this.sim.minute);
       if (e.type === 'entry') this.calm.push(...calmOnEntry(this.broker, e.trade, e.entry, this.sim.stocks[e.trade.stock]!)); if (e.type === 'exit') this.calm.push(...calmOnExit(e.trade, e.exit, e.flat, this.sim.stocks[e.trade.stock]!));
-      if (e.type === 'entry') this.says.push({ m, who: this.id, act: e.trade.side > 0 ? 'buy' : 'short', price: e.entry.price });
-      if (e.type === 'exit' && e.flat) this.says.push({ m, who: this.id, act: e.exit.why === 'stop' ? 'stop' : e.trade.pnl > 0 ? 'win' : 'lose', price: e.exit.price });
+      const st = this.sim.stocks[e.type === 'reject' ? 0 : e.trade.stock]!, i = st.idx, d = dueIn(st), r = st.report?.res;
+      if (e.type === 'entry') this.says.push({ m, who: this.id, act: d !== null && d <= EVENT.ride ? 'across' : r && m - r.open <= 40 ? 'after' : e.trade.side > 0 ? 'buy' : 'short', price: e.entry.price });
+      if (e.type === 'exit' && e.flat) { this.says.push({ m, who: this.id, act: this.leaving[i] ? 'flat' : e.exit.why === 'stop' ? 'stop' : e.trade.pnl > 0 ? 'win' : 'lose', price: e.exit.price }); this.leaving[i] = false; }
     }
   }
   /** 見比べる銘柄が多い日は、1つに資金を寄せきらず、次の好機の分を残す */
@@ -52,6 +59,14 @@ export class Rival {
     const s = this.sim.stocks[i]!, sg = s.spec.sigma, p = s.last; const stop = p * Math.exp(-side * stopU * sg), target = targetU === null ? null : p * Math.exp(side * targetU * sg);
     const q = Math.min(this.room(i, side), Math.max(LOT, Math.floor((this.broker.equity * riskPct) / 100 / Math.abs(p - stop) / LOT) * LOT));
     if (q >= LOT) { this.broker.order({ stock: i, side, qty: q, stop: s.px(s.toU(stop)), target: target === null ? null : s.px(s.toU(target)), tag }); this.n++; }
+  }
+  /** 決算への構え。true を返したら、その銘柄ではこの1分は何もしない */
+  private brace(s: DaySim['stocks'][number], i: number, m: number): boolean {
+    const b = this.broker, p = b.pos.get(i), d = dueIn(s), who = this.style, big = who === 'oni' || who === 'daniele', r = s.report?.res;
+    if (d === null) return !!r && !p && m < r.open + EVENT.wait[who]; if (d > EVENT.shy) return false; if (!p) return true;
+    if (d <= EVENT.out[who] && !big) { this.leaving[i] = true; b.close(i); return true; }
+    if (d <= EVENT.out[who] && !this.trimmed[i]) { this.trimmed[i] = true; const keep = Math.floor((p.qty * EVENT.keep) / LOT) * LOT; if (!keep) this.leaving[i] = true; b.close(i, p.qty - keep); return true; }
+    return false;
   }
   /** 上の3人の売り買い。小さく、何度も、勝ちを積む */
   private stack(K: Pro, s: DaySim['stocks'][number], i: number, m: number) {
@@ -70,21 +85,27 @@ export class Rival {
     if (!this.rider.length) { const r = new Rng('ride|' + this.sim.cfg.code); this.rider = this.sim.stocks.map(() => ({ wait: RIDE.after + r.int(0, RIDE.wait), k: r.range(RIDE.lo, RIDE.hi) })); }
     this.sim.stocks.forEach((s, i) => {
       if (s.quoting) return; const b = this.broker, p = you.pos.get(i), q = b.pos.get(i), up = probUp(s.features()), mine = p ? (p.side > 0 ? up : 1 - up) : 0, R = this.rider[i]!;
-      if (this.on[i] && (!p || mine < RIDE.off)) { this.on[i] = false; if (q) b.close(i); return; }
-      if (p && !this.on[i] && m < RIDE.till && p.qty * p.avg >= RIDE.big * you.equity && m - p.trade.entries[0]!.m >= R.wait && mine >= RIDE.agree) this.on[i] = true;
-      if (!this.on[i] || !p) return; if (q && q.side !== p.side) { b.close(i); return; }
-      const want = Math.floor((p.qty * R.k) / LOT) * LOT, have = q?.qty ?? 0; if (q) q.stop = q.target = null;
+      // 決算の前だけは、自分の読みに関係なく乗る。君が一発で突き放そうとしても、同じ賭けを半分ほど持っている
+      const d = dueIn(s), across = d !== null && d <= EVENT.ride;
+      if (this.on[i] && (!p || (mine < RIDE.off && !across))) { this.on[i] = false; if (q) b.close(i); return; }
+      if (p && !this.on[i] && m < RIDE.till && p.qty * p.avg >= RIDE.big * you.equity && ((across && (d <= 3 || m - p.trade.entries[0]!.m >= 2)) || (m - p.trade.entries[0]!.m >= R.wait && mine >= RIDE.agree))) this.on[i] = true;
+      if (!this.on[i] || !p) return; if (q && q.side !== p.side) { b.close(i); if (!across) return; }
+      const now = b.pos.get(i), want = Math.floor((p.qty * R.k) / LOT) * LOT, have = now?.qty ?? 0; if (now) now.stop = now.target = null;
       if (have < want) { const n = Math.min(want - have, b.maxQty(i, p.side)); if (n >= LOT) b.order({ stock: i, side: p.side, qty: n }); } else if (have > want * 1.3) b.close(i, have - want);
-      const t = b.pos.get(i)?.trade; if (t && !this.rides.has(t.id)) this.rides.set(t.id, { m, k: R.k });
+      const t = b.pos.get(i)?.trade; if (t && !this.rides.has(t.id)) this.rides.set(t.id, { m, k: R.k, ...(across ? { report: true as const } : {}) });
     });
   }
+  /** 君が注文した直後。決算の発表の寸前に張ったときは、次の1分を待たずに乗る（1分の切れ目をねらっても、置いていかれない） */
+  onAct() { const m = this.sim.minute; if (this.pro && this.rule.chase && this.rule.you && this.sim.sub === SUB - 1 && this.sim.stocks.some(s => dueIn(s) === 1)) this.ride(this.rule.you, m); }
   /** 1分が終わるたびに考える */
   think() {
     const m = this.sim.minute, b = this.broker; if (m >= CONT - 1) return;
-    const K = this.pro; if (K) { if (this.rule.chase && this.rule.you) this.ride(this.rule.you, m); this.sim.stocks.forEach((s, i) => { if (!s.quoting && m >= s.openAt + 1 && !this.on[i]) this.stack(K, s, i, m); }); return; }
+    const K = this.pro; if (K) { if (this.rule.chase && this.rule.you) this.ride(this.rule.you, m); this.sim.stocks.forEach((s, i) => { if (!s.quoting && m >= s.openAt + 1 && !this.on[i] && !this.brace(s, i, m)) this.stack(K, s, i, m); }); return; }
     this.sim.stocks.forEach((s, i) => {
       if (s.quoting || m < s.openAt + 1) return; const p = b.pos.get(i), f = s.features(), up = probUp(f);
       if (this.id === 'daisuke') {
+        // 決算は、ときどき全力でまたぐ。向きは、直前の勢いで決めるだけ（中身は知らない）
+        const d = dueIn(s); if (d !== null && d <= 8) { this.dice ??= new Rng('dice|' + this.sim.cfg.code).chance(0.5); if (!p && this.dice && m > this.cool) { const side: Side = s.ret(20) >= 0 ? 1 : -1, q = Math.floor((b.maxQty(i, side) * (this.sim.stocks.length > 1 ? 0.5 : 0.8)) / LOT) * LOT; if (q >= LOT) { b.order({ stock: i, side, qty: q, tag: 'none' }); this.n++; } } return; }
         // 大勝ちか、大負けか。勢いに全力で乗り、遠い損切りと遠い利確で1日を賭ける
         if (p) {
           const mv = p.side * (s.u - s.toU(p.avg)); if (mv > 1.5) b.close(i); else if (mv < -1.15) { b.close(i); this.cool = m + 40; }
@@ -93,7 +114,10 @@ export class Rival {
           const r5 = s.ret(5), side: Side = r5 > 0 ? 1 : -1, edge = side > 0 ? s.toU(s.last) > s.dayHigh - 0.08 : s.toU(s.last) < s.dayLow + 0.08, feel = (side > 0 ? up : 1 - up) > 0.53;
           if (feel && ((Math.abs(r5) > 0.18 && edge) || Math.abs(r5) > 0.45 || (m > 50 && !this.n && edge))) { const q = Math.floor((b.maxQty(i, side) * (this.sim.stocks.length > 1 ? 0.5 : 0.8)) / LOT) * LOT; if (q >= LOT) { b.order({ stock: i, side, qty: q, tag: 'none' }); this.n++; this.cool = m + 20; } }
         }
-      } else if (this.id === 'kuro') {
+      } else if (this.brace(s, i, m)) return;
+      else if (this.id === 'kuro') {
+        // 発表のあとの、行きすぎた反応の逆を取る。見込みが不利でなければ、いつもの半分の大きさで
+        const r = s.report?.res, back = r ? (-r.dir as Side) : 1; if (!p && r && this.n < KURO.max && m > this.cool && m <= r.open + 25 && f.ext * back > 0.3 && (back > 0 ? up : 1 - up) > 0.47) { this.enter(i, back, KURO.stop, KURO.target, KURO.risk * 0.5, 'fade'); this.cool = m + KURO.gap; return; }
         if (p) { const against = p.side > 0 ? up < 0.4 : up > 0.6; if (against && m - p.trade.entries[0]!.m > 12) b.close(i); else if (m > 312) b.close(i); }
         else if (this.n < KURO.max && m > KURO.from && m < 270 && m > this.cool) {
           const side: Side = up > 0.5 ? 1 : -1; const pp = Math.max(up, 1 - up); if ((f.ext * side > 0.35 && pp > KURO.fade) || pp > KURO.pp) { this.enter(i, side, KURO.stop, KURO.target, KURO.risk, f.ext * side > 0.35 ? 'fade' : 'pullback'); this.cool = m + KURO.gap; }
