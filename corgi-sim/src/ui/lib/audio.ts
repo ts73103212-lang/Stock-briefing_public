@@ -27,6 +27,7 @@ const SFX = {
   // 大一番の演出
   thunder: () => { hiss(0, 0.12, 1.6, 2600, 0.5); hiss(0.04, 0.45, 2.2, 800, 0.5); for (let i = 0; i < 10; i++) hiss(0.12 + i * 0.19 + Math.random() * 0.08, 0.5, 2.3 * 0.86 ** i, 380 - i * 22, 0.7); tone(82, 0.02, 1.6, 0.45, 'sine', 34); },
   slam: () => { tone(150, 0, 0.45, 0.6, 'sine', 42); tone(360, 0, 0.3, 0.8, 'triangle', 150); hiss(0, 0.08, 2, 1800, 0.6); hiss(0.01, 0.55, 3.6, 500, 0.7); },
+  tick: () => { for (let i = 0; i < 4; i++) { hiss(i * 0.6, 0.018, 0.7, 5200, 3); tone(i % 2 ? 1500 : 1900, i * 0.6, 0.03, 0.07, 'square'); } },
   taiko: () => { band().hit('taiko', ctx!.currentTime, 0.8); tone(300, 0, 0.4, 0.7, 'triangle', 180); hiss(0, 0.06, 1.4, 900, 0.7); },
   rise: () => { const c = ctx!, n = c.createBufferSource(); n.buffer = noise; n.loop = true; swell(350, 5200, 1.6, 0.3, n); for (const d of [0, 7]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.detune.value = d; o.frequency.setValueAtTime(98, c.currentTime); o.frequency.exponentialRampToValueAtTime(392, c.currentTime + 1.6); swell(300, 3200, 1.6, 0.13, o); } },
   fanfare: () => { const b = band(), t = ctx!.currentTime, play = (at: number, len: number, v: number, ...n: number[]) => n.forEach(x => b.note('horn', x, t + at, len, v)); for (const at of [0, 0.14, 0.28]) play(at, 0.12, 0.11, 67, 60); play(0.42, 0.4, 0.09, 60, 67, 72, 76); play(0.86, 0.3, 0.09, 60, 68, 75, 80); play(1.18, 0.3, 0.09, 62, 70, 77, 82); play(1.5, 1.5, 0.085, 60, 67, 76, 79, 84); b.hit('taiko', t + 0.42, 0.4); b.hit('taiko', t + 1.5, 0.6); b.hit('crash', t + 1.5, 0.16); },

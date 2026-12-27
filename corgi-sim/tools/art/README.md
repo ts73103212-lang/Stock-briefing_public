@@ -43,16 +43,20 @@
 元絵は `../assets/manga/corgi_sensei_sheet.png`。今の画像は realesrgan-x4plus-anime で4倍にした設定画から作った。
 `--x4` を省くと Lanczos 拡大になり、線が少し甘くなる。
 
-## ダニエレと「鬼」のフランク先生
+## ダニエレと「鬼」のフランク先生（動く絵）
 
-`python tools/art/build_daniele.py` … `chars/daniele_{normal,sharp,closed,sneer,glare}.webp` と `daniele_stand34.webp`
-`python tools/art/build_oni.py` … `frank/oni.webp`（胸像）と `frank/oni_stand34.webp`（立ち絵、348×720）。着せ替えの `body_oni` と `hat_oni` をそのまま着せるので、そちらを直したら `build_items.mjs` → `build_oni.py` の順に動かす
+`python tools/art/build_foe.py 拡大した絵を置いた所 [途中の画像を置く所]`（numpy, scipy, opencv-python-headless, pillow）
 
-どちらも笑顔の頭から目・眉・口を消し（`face_lib.py` の `erase`）、その上に描き直す。
-- ダニエレ: `face_svg.mjs` の `eye` `brow` `taper` `under` を使う。表情は `build_daniele.mjs` の `E`（目）・`B`（眉）・`mouth`（口）
-- 鬼: 目は設定画と同じ茶色の丸い目（`build_oni.mjs` の `eye`）。細い瞳や黄色い目にはしない。本気は、眉と口をほんの少し引き締めることと、装い・オーラ（`build_oni.py` の `aura`）で見せる
+元絵は、利用者が用意した設定画3枚（`src/foe1.webp`＝鬼、`src/foe2.webp`＝ダニエレの立ち絵と顔、`src/foe3.webp`＝ダニエレの表情5つ）。
+realesrgan-x4plus-anime で4倍（6144×4096）にして `s1.png` `s2.png` `s3.png` と名付けて置く。出てくるもの:
+- `public/art/foe/{dan,oni}_*.webp` … 背景を抜いた絵。立ち絵（front, q34, side）は高さ1200、胸から上は高さ900
+- `…_b` `…_1` `…_2` … まばたきと、口の動きの差分（絵の一部だけ）。`dan_front_w` は手に持つ時計、`dan_watch` は幕開けで大きく見せる時計
+- `oni_aura` `oni_eyes` … 鬼が背負う影と、光る目。設定画の白地から、半透明の煙として取り出したもの
+- `src/content/foe.json` … 絵の大きさと、差分を重ねる場所（高さ900の絵の上の座標）
+- `public/art/chars/{daniele,oni}_*.webp` … 丸い顔アイコン
 
-`ART_OUT=<出力先>` を付けると、公開用の絵に触れずに試し書きできる。
+動かすのは `src/ui/components/Puppet.tsx`。絵を横の細い帯に分け、帯ごとに横ずれと縦の伸びを変えて描くので、頭と体を切り分けなくても、首のゆれ・息・笑い・ふるえが出る。
+新しい表情を足すときは、`BOX`（設定画の切り出し位置）、`EYES`（目の形）、`MOUTH`（口の線）に座標を書く。
 
 ## 部屋「鬼の間」
 

@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { JEERS, REACTIONS, RIVAL_LINES } from '../content/lines';
+import { CUTS, JEERS, REACTIONS, RIVAL_LINES } from '../content/lines';
 import { stageById } from '../content/stages';
 import type { CharId, Line } from '../content/types';
 import type { Broker, ReasonTag, Side } from '../engine/broker';
@@ -14,8 +14,8 @@ import { pick, signed } from './lib/fmt';
 import { go, play, route, sheetOpen } from './nav';
 
 export interface Feed { m: number; who: CharId; mood: string; text: string; term?: string; hot?: boolean }
-const RIVAL_MOOD: Record<string, Record<string, string>> = { mirai: { buy: 'think', short: 'think', win: 'happy', lose: 'worry', stop: 'worry', flat: 'think', across: 'worry', after: 'normal' }, daisuke: { buy: 'hype', short: 'cool', win: 'hype', lose: 'panic', stop: 'sorry', flat: 'panic', across: 'hype', after: 'rush' }, kuro: { buy: 'loupe', short: 'doubt', win: 'smile', lose: 'doubt', flat: 'doubt', across: 'loupe', after: 'loupe' }, frank: { buy: 'teach', short: 'teach', win: 'laugh', lose: 'worry', stop: 'worry', idle: 'smile', sell: 'smile', cover: 'smile', flat: 'smile', across: 'teach', after: 'teach' }, daniele: { buy: 'normal', short: 'sharp', win: 'sneer', lose: 'glare', stop: 'closed', idle: 'sharp', flat: 'closed', across: 'sharp', after: 'normal' } };
-const JEER_MOOD: Record<string, string> = { big_win: 'glare', take_profit: 'sharp', stop_hit: 'normal', patience: 'sharp', limit_hit: 'sharp', no_stop: 'glare' };
+const RIVAL_MOOD: Record<string, Record<string, string>> = { mirai: { buy: 'think', short: 'think', win: 'happy', lose: 'worry', stop: 'worry', flat: 'think', across: 'worry', after: 'normal' }, daisuke: { buy: 'hype', short: 'cool', win: 'hype', lose: 'panic', stop: 'sorry', flat: 'panic', across: 'hype', after: 'rush' }, kuro: { buy: 'loupe', short: 'doubt', win: 'smile', lose: 'doubt', flat: 'doubt', across: 'loupe', after: 'loupe' }, frank: { buy: 'teach', short: 'teach', win: 'laugh', lose: 'worry', stop: 'worry', idle: 'smile', sell: 'smile', cover: 'smile', flat: 'smile', across: 'teach', after: 'teach' }, daniele: { buy: 'normal', short: 'sneer', win: 'laugh', lose: 'rage', stop: 'aside', idle: 'sneer', flat: 'aside', across: 'sneer', after: 'normal' } };
+const JEER_MOOD: Record<string, string> = { big_win: 'rage', take_profit: 'aside', stop_hit: 'laugh', patience: 'normal', limit_hit: 'aside', no_stop: 'shout' };
 export const SPEEDS = [0.5, 1, 2, 4, 8] as const;
 export type QtyBy = 'fix' | 'risk' | 'half' | 'max';
 /** rr は損切り幅の何倍で利確するか。tp は値段を直接決めたとき */
@@ -25,6 +25,7 @@ export interface DraftOrder { side: Side; qty: number; limit: number | null; sto
 export class Game {
   readonly frame = signal(0); readonly paused = signal(true); readonly cur = signal(0); readonly feed = signal<Feed[]>([]); readonly draft = signal<DraftOrder | null>(null);
   readonly flash = signal<{ kind: 'bell' | 'lunch' | 'news' | 'close'; title: string; text?: string; id: number } | null>(null); readonly fast = signal(false); readonly alert = signal<number[]>([]);
+  /** 「鬼」とダニエレの割り込み。前に出たとき・抜かれたときに、一日に1回ずつまで */ readonly cut = signal<{ pose: string; text: string; id: number } | null>(null);
   private raf = 0; private last = 0; private acc = 0; private quietUntil = 0; private saved = 0; private fid = 0; private cool = new Map<string, number>(); done = false; at: (() => { x: number; y: number }) | null = null;
   constructor(readonly s: Session) { this.done = s.sim.closed; }
   /** 注文の直後は、同じ場所に別のボタンが現れる。二度押しで反対の注文が出ないよう、少しの間だけ受け付けない */
@@ -43,9 +44,16 @@ export class Game {
   private loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop); const dt = Math.min(0.25, (now - this.last) / 1000); this.last = now; if (this.paused.value || this.done || this.frozen) return;
     this.acc += this.fast.value ? Math.min(140, dt * 1560) : dt * SUB * this.speed; let n = Math.floor(this.acc); if (!n) return; this.acc -= n;
-    while (n-- > 0 && !this.done) { this.s.tick(); this.beforeReport(); this.handle(this.s.drain()); if (this.paused.value) break; if (this.s.sim.closed) { this.finish(); break; } }
+    while (n-- > 0 && !this.done) { this.s.tick(); this.beforeReport(); this.handle(this.s.drain()); this.rally(); if (this.paused.value) break; if (this.s.sim.closed) { this.finish(); break; } }
     this.frame.value++; if (now - this.saved > 6000) this.persist();
   };
+  /** 前の日までの差も入れて、どちらが前にいるか。null=まだ並んでいる */
+  private side: boolean | null | undefined; private cuts = new Set<string>();
+  private rally() {
+    const b = this.s.init.battle, k = b?.key; if ((k !== 'oni' && k !== 'daniele') || this.s.sim.sub || this.s.sim.minute < 0) return; const me = this.s.broker, foe = this.s.rivals[0]!.broker, lead = b!.lead ?? 0, gap = lead + me.equity - me.capital - foe.equity + foe.capital, edge = this.s.init.cfg.capital * 0.003;
+    if (this.side === undefined) this.side = lead ? lead < 0 : this.s.sim.minute > 5 ? gap < 0 : null; const up = gap < -edge ? true : gap > edge ? false : this.side; if (up === this.side || up === null) return; this.side = up; const n = up ? 'up' : 'down'; if (this.fast.value || this.cuts.has(n) || this.flash.value || this.draft.value) return;
+    this.cuts.add(n); const id = ++this.fid; this.cut.value = { ...pick(CUTS[k][n]), id }; sfx('taiko'); buzz([20, 30, 40]); this.quietUntil = performance.now() + 2600; setTimeout(() => { if (this.cut.value?.id === id) this.cut.value = null; }, 2600);
+  }
   /** 株や注文を持ったまま早送りしているときは、決算の5分前に時間を止める。普段の速さに戻すだけでは、考える間がない */
   private beforeReport() { if (!this.fast.value || this.s.sim.sub) return; const B = this.s.broker, x = this.s.sim.stocks.find(s => dueIn(s) === 5 && (B.pos.has(s.idx) || B.pending.some(o => o.stock === s.idx))); if (!x) return; this.fast.value = false; this.acc = 0; this.toggle(true); if (x.idx !== this.cur.value) this.alert.value = [...new Set([...this.alert.value, x.idx])]; sfx('bell'); this.show('news', `${overLunch(x) ? '昼休みのあと、' : 'あと5分で'}${x.spec.company.name}の決算`, `${clock(x.report!.minute)}に発表の予定。${overLunch(x) ? '前場は、あと5分です。' : ''}時間を止めました。またぐか、手じまうかを決めたら、再開を押してください。`); }
   private say(l: Line | Feed, m = this.s.sim.minute) { const f: Feed = 'm' in l ? l : { m, who: l.who, mood: l.mood, text: l.text }; this.feed.value = [...this.feed.value.slice(-59), f]; }

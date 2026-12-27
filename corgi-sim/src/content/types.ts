@@ -6,11 +6,14 @@ export type FrankMood = 'laugh' | 'smile' | 'teach' | 'worry' | 'wonder';
 export type MiraiMood = 'normal' | 'think' | 'worry' | 'surprise' | 'happy';
 export type DaisukeMood = 'normal' | 'hype' | 'cool' | 'rush' | 'panic' | 'sorry';
 export type KuroMood = 'normal' | 'loupe' | 'doubt' | 'smile';
-export type DanieleMood = 'normal' | 'sharp' | 'closed' | 'sneer' | 'glare';
+export type DanieleMood = 'normal' | 'sneer' | 'shout' | 'smile' | 'laugh' | 'aside' | 'shock' | 'rage' | 'closed';
+/** 「鬼」の先生の構え。glare=にらむ、guard=指示棒を構える、shout=声をあげる */
+export type OniPose = 'glare' | 'guard' | 'shout';
 
 /** セリフ1つ。スマホで読むため text は 60字以内。
- *  fx は会話劇の仕掛け（dark=明かりが消える、bolt=雷とともに姿をあらわす）、as は名前を伏せるときの表示、skin は「鬼」の先生 */
-export type Line = Said & { fx?: 'dark' | 'bolt'; as?: string; skin?: 'oni' };
+ *  fx は会話劇の仕掛け（dark=明かりが消える、bolt=雷とともに姿をあらわす、calm=鬼の影が晴れて、いつもの先生に戻る、face=ダニエレと先生が横顔で向かい合う）、
+ *  as は名前を伏せるときの表示、skin は「鬼」の先生（pose は構え） */
+export type Line = Said & { fx?: 'dark' | 'bolt' | 'calm' | 'face'; as?: string; skin?: 'oni'; pose?: OniPose };
 type Said =
   | { who: 'frank'; mood: FrankMood; text: string }
   | { who: 'mirai'; mood: MiraiMood; text: string }

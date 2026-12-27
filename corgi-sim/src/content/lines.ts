@@ -3,7 +3,7 @@
  * 先生=やさしい常体、ミライ=です・ます、ダイスケ=「〜っしょ！」、クロ=「〜だね」「〜かな」。
  * 取引中のセリフ（REACTIONS / RIVAL_LINES）は、この先の値動きをほのめかさないこと。
  */
-import type { DaisukeMood, DanieleMood, FrankMood, KuroMood, Line, MiraiMood } from './types';
+import type { DaisukeMood, DanieleMood, FrankMood, KuroMood, Line, MiraiMood, OniPose } from './types';
 
 export const frank = (mood: FrankMood, text: string): Line => ({ who: 'frank', mood, text });
 export const mirai = (mood: MiraiMood, text: string): Line => ({ who: 'mirai', mood, text });
@@ -11,7 +11,7 @@ export const daisuke = (mood: DaisukeMood, text: string): Line => ({ who: 'daisu
 export const kuro = (mood: KuroMood, text: string): Line => ({ who: 'kuro', mood, text });
 export const daniele = (mood: DanieleMood, text: string): Line => ({ who: 'daniele', mood, text });
 /** 「鬼」になった先生。目が開いている */
-export const oni = (text: string): Line => ({ who: 'frank', mood: 'teach', text, skin: 'oni' });
+export const oni = (pose: OniPose, text: string): Line => ({ who: 'frank', mood: 'teach', text, skin: 'oni', pose });
 
 /** ホームでの雑談と豆知識 */
 export const HOME_TALK: Line[] = [
@@ -81,13 +81,13 @@ export const HOME_TALK: Line[] = [
   daisuke('cool', 'ミライちゃんに教えることが減ってきたな。…最初から無かった説、ある'),
   daisuke('normal', '昨日は大勝ち、今日は大負け。平均したら…電車賃だけ残ったっしょ'),
   // ダニエレ（バトルで会ったあとだけ話す）
-  daniele('normal', '茶がぬるい。相場も、お前も、ぬるい'),
+  daniele('aside', '茶がぬるい。相場も、お前も、ぬるい'),
   daniele('sneer', 'フランクの生徒か。甘いにおいがするな'),
   daniele('normal', '買う理由を10個並べる者ほど、降りる理由を1つも持たん'),
-  daniele('sharp', '迷ったら半分にしろ。できぬなら、席を立て'),
+  daniele('aside', '迷ったら半分にしろ。できぬなら、席を立て'),
   daniele('sneer', 'その損切り、あとで動かす気だろう。顔に書いてあるぞ'),
-  daniele('glare', '時計を合わせろ。1秒の甘えが、穴になる'),
-  daniele('closed', '……フランクが笑っているな。うるさくて、ちょうどいい'),
+  daniele('shout', '時計を合わせろ。1秒の甘えが、穴になる'),
+  daniele('smile', '……フランクが笑っているな。うるさくて、ちょうどいい'),
   // クロさん 8
   kuro('loupe', 'ならせば勝っている人はいるね。毎回勝つ人には、会ったことがないかな'),
   kuro('doubt', '「みんなが言っている」の「みんな」が何人か、数えてみたことはあるかな'),
@@ -351,6 +351,12 @@ export const JEERS: Record<string, string[]> = {
   near_close: ['残り15分だ。まだ握っているのか'],
   forced_close: ['時間切れだ。鐘に負けたな'],
   wait_good: ['手が出ないのか？ 怖いと言え'],
+};
+
+/** 「鬼」とダニエレが、売買の途中で割り込んでくるひとこと。16字以内。up=相手が前に出た、down=君が前に出た。値動きには触れない */
+export const CUTS: Record<'oni' | 'daniele', Record<'up' | 'down', { pose: string; text: string }[]>> = {
+  oni: { up: [{ pose: 'oni_guard', text: '前に出たよ。ついておいで' }, { pose: 'oni_glare', text: 'ここからは、ぼくが前だ' }], down: [{ pose: 'oni_shout', text: '…やるね。なら、本気だ！' }, { pose: 'oni_glare', text: 'その背中、つかまえるよ' }] },
+  daniele: { up: [{ pose: 'dan_laugh', text: 'どうした、もう抜いたぞ' }, { pose: 'dan_sneer', text: 'そこは、私の席だ' }], down: [{ pose: 'dan_rage', text: '……私の前に、立つな' }, { pose: 'dan_shout', text: 'その席、返してもらう！' }] },
 };
 
 /** 同じ相場を売買するライバルのつぶやき。25字以内。 */

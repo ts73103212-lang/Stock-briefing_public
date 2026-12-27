@@ -163,12 +163,14 @@ if __name__ == '__main__':
     for n in ('oni_q34', 'oni_side', 'dan_front', 'dan_q34', 'dan_side'): big[n] = out(*cut(n), BIGH)[0]
     m = split('oni_front', (0, 0, 500, 960), P1, BIGH); big['oni_front'] = np.asarray(Image.open(f'{T}/oni_front.png')); split('oni_front', (0, 0, 500, 960), P1, 900); split('oni_guard', (1150, 625, 1536, 1024), P3, 900); aura(m)
     for n in ('oni_front', 'oni_guard'): im = Image.open(f'{T}/{n}.png'); META[n] = {'w': im.width, 'h': 900}
+    put('dan_watch', watch(out(*cut('dan_front'), 3000)[0])[1])  # 幕開けで、時計だけを大きく見せる
     big['dan_front'], W, at, piv = watch(big['dan_front']); put('dan_front_w', W); k = BIGH / 900; META['dan_front']['watch'] = [round(v / k, 1) for v in (at[0], at[1], W.shape[1], W.shape[0], *piv)]
     for n in META: put(n, big[n] if n in big else np.asarray(Image.open(f'{T}/{n}.png')))
     for n, H in (('oni_aura', 1200), ('oni_eyes', None)):
         im = Image.open(f'{T}/{n}.png'); s = 1200 / 1900; im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS).save(f'{OUT}/{n}.webp', quality=82, alpha_quality=85, method=6)
     def part(n, s, p): im = p.done(); put(f'{n}_{s}', im); META[n].setdefault('parts', {})[s] = [int(p.x0), int(p.y0), im.shape[1], im.shape[0]]
     for n, (kd, E) in EYES.items(): part(n, 'b', lids(n, E, kd, 3 if n.endswith('front') else 5.5 if kd == 'dan' else 6))
+    for n in ('dan_normal', 'dan_front', 'oni_glare', 'oni_front'): META[n]['eye'] = [[round(v, 1) for q in e[0] for v in q] for e in EYES[n][1]]  # 暗がりで目だけを光らせるときの形
     for n, (kd, U, a, b) in MOUTH.items(): part(n, '1', mouth(n, U, a, kd)); part(n, '2', mouth(n, U, b, kd))
     for n, (r, poly) in BIG.items(): part(n, '1', shrink(n, r, poly))
     json.dump(META, open(f'{ROOT}/src/content/foe.json', 'w'), separators=(',', ':'))

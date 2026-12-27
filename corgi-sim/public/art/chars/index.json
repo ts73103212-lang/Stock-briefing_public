@@ -169,52 +169,100 @@
    "char": "mirai"
   },
   {
-   "id": "daniele_closed",
-   "file": "daniele_closed.webp",
-   "kind": "bust",
-   "w": 480,
-   "h": 480,
-   "char": "daniele"
-  },
-  {
-   "id": "daniele_glare",
-   "file": "daniele_glare.webp",
-   "kind": "bust",
-   "w": 480,
-   "h": 480,
-   "char": "daniele"
-  },
-  {
    "id": "daniele_normal",
    "file": "daniele_normal.webp",
-   "kind": "bust",
-   "w": 480,
-   "h": 480,
-   "char": "daniele"
-  },
-  {
-   "id": "daniele_sharp",
-   "file": "daniele_sharp.webp",
-   "kind": "bust",
-   "w": 480,
-   "h": 480,
+   "kind": "face",
+   "w": 240,
+   "h": 240,
    "char": "daniele"
   },
   {
    "id": "daniele_sneer",
    "file": "daniele_sneer.webp",
-   "kind": "bust",
-   "w": 480,
-   "h": 480,
+   "kind": "face",
+   "w": 240,
+   "h": 240,
    "char": "daniele"
   },
   {
-   "id": "daniele_stand34",
-   "file": "daniele_stand34.webp",
-   "kind": "full",
-   "w": 462,
-   "h": 720,
+   "id": "daniele_shout",
+   "file": "daniele_shout.webp",
+   "kind": "face",
+   "w": 240,
+   "h": 240,
    "char": "daniele"
+  },
+  {
+   "id": "daniele_smile",
+   "file": "daniele_smile.webp",
+   "kind": "face",
+   "w": 240,
+   "h": 240,
+   "char": "daniele"
+  },
+  {
+   "id": "daniele_laugh",
+   "file": "daniele_laugh.webp",
+   "kind": "face",
+   "w": 240,
+   "h": 240,
+   "char": "daniele"
+  },
+  {
+   "id": "daniele_aside",
+   "file": "daniele_aside.webp",
+   "kind": "face",
+   "w": 240,
+   "h": 240,
+   "char": "daniele"
+  },
+  {
+   "id": "daniele_shock",
+   "file": "daniele_shock.webp",
+   "kind": "face",
+   "w": 240,
+   "h": 240,
+   "char": "daniele"
+  },
+  {
+   "id": "daniele_rage",
+   "file": "daniele_rage.webp",
+   "kind": "face",
+   "w": 240,
+   "h": 240,
+   "char": "daniele"
+  },
+  {
+   "id": "daniele_closed",
+   "file": "daniele_closed.webp",
+   "kind": "face",
+   "w": 240,
+   "h": 240,
+   "char": "daniele"
+  },
+  {
+   "id": "oni_glare",
+   "file": "oni_glare.webp",
+   "kind": "face",
+   "w": 240,
+   "h": 240,
+   "char": "frank"
+  },
+  {
+   "id": "oni_guard",
+   "file": "oni_guard.webp",
+   "kind": "face",
+   "w": 240,
+   "h": 240,
+   "char": "frank"
+  },
+  {
+   "id": "oni_shout",
+   "file": "oni_shout.webp",
+   "kind": "face",
+   "w": 240,
+   "h": 240,
+   "char": "frank"
   }
  ]
 }

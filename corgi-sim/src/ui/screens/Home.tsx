@@ -28,7 +28,7 @@ const greet = (gap: number): Line => { const h = hour(); return pick(!save.value
 export const homeGap = { v: 1 };
 /** 中断中の相場が何の途中か */
 const whatOf = (i: SessionInit) => { const st = i.stageId ? stageById(i.stageId) : undefined; return i.battle ? `${battleOf(i.battle.key as BattleKey).name}とのバトル・${i.battle.day + 1}日目` : st ? `授業 ${st.id}「${st.title}」` : i.mode === 'daily' ? `今日の相場${i.assisted ? '（復習）' : ''}` : `${i.assisted ? '復習' : 'フリートレード'}・${DIFF_NAME[i.cfg.difficulty - 1]}`; };
-const BUD: Record<Exclude<CharId, 'frank'>, string> = { mirai: 'mirai_stand34', daisuke: 'daisuke_stand34', kuro: 'kuro_stand34', daniele: 'daniele_stand34' };
+const BUD: Record<Exclude<CharId, 'frank'>, string> = { mirai: 'mirai_stand34', daisuke: 'daisuke_stand34', kuro: 'kuro_stand34', daniele: '../foe/dan_q34' };
 
 export function Home() {
   const s = save.value, L = level.value, T = titleNow(L.level, s.battle.win), st = nextStage.value, E = env.value, ms = missions.value, doneN = ms.filter(m => m.done).length, dd = s.daily.date === today();
