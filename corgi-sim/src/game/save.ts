@@ -13,7 +13,7 @@ export type Experience = 'new' | 'some' | 'pro';
 /** v は勝負の決まりの版。2 から、フランク先生より上は損益だけの勝負 */
 export interface BattleRun { key: BattleKey; id: string; me: DayPoints[]; foe: DayPoints[]; v?: number }
 /** 3 から、フランク先生は5日、鬼は5日・ダニエレは7日で持ち越しあり、持ち時間なし */
-export const RULES = 3;
+export const RULES = 4;
 export interface BattleBook { cur: BattleRun | null; win: Partial<Record<BattleKey, number>>; lose: Partial<Record<BattleKey, number>>; seen: boolean;
   /** 解放の条件が今より易しかったころに、もう挑めるようになっていた相手。あとから閉じない */ open: BattleKey[];
   /** ダニエレの登場の場面を見たか */ met?: boolean; /** ダニエレをはじめて越えた日と、合計のもうけ（円） */ crown?: { d: string; me: number; foe: number; days?: number } }

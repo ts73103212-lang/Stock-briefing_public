@@ -33,7 +33,7 @@ export class Session {
   constructor(init: SessionInit) {
     this.init = init; this.sim = new DaySim(init.cfg); this.seal = sealOf(init.cfg.code);
     this.broker = new Broker(this.sim, init.cfg.capital, init.leverage, probUp, !!init.cash, init.battle?.rule); this.peak = init.cfg.capital;
-    this.rivals = (init.battle ? [init.battle.foe] : REGULARS).map(id => new Rival(id, this.sim, init.battle?.foeCapital ?? init.cfg.capital, !!init.cash, { oni: init.battle?.key === 'oni', ...init.battle?.rule, chase: init.battle?.chase, you: this.broker, lead: () => { const r = this.rivals[0]!.broker; return (init.battle?.lead ?? 0) + this.broker.equity - this.broker.capital - (r.equity - r.capital); } }));
+    this.rivals = (init.battle ? [init.battle.foe] : REGULARS).map(id => new Rival(id, this.sim, init.battle?.foeCapital ?? init.cfg.capital, !!init.cash, { oni: init.battle?.key === 'oni', ...init.battle?.rule, lev: init.leverage, chase: init.battle?.chase, you: this.broker, lead: () => { const r = this.rivals[0]!.broker; return (init.battle?.lead ?? 0) + this.broker.equity - this.broker.capital - (r.equity - r.capital); } }));
     this.coaches = this.sim.stocks.map(s => new Coach(s, (init.coach ? init.cfg.difficulty : 5) as Difficulty));
     for (const s of this.sim.stocks) for (const n of s.news) this.seen.add(n); for (const n of this.sim.market.news) this.seen.add(n); // 寄り付き前に出ていた知らせは、速報として流さない
   }

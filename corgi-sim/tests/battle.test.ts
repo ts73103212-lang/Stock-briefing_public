@@ -81,8 +81,8 @@ describe('バトルの進み方', () => {
 describe('損益だけの勝負（フランク先生から上）', () => {
   /** 寄り付いて、値が付いている所まで進める */
   const run = (k: BattleKey, m = 20, me: number[] = [], foe: number[] = [], id = 'MONEY1') => { rich(); startBattle(k); update(s => { s.battle = { ...s.battle, cur: { ...s.battle.cur!, id, me: me.map(P), foe: foe.map(P) } }; }); const x = new Session(battleInit()!); while (x.sim.minute < m || x.sim.stocks[0]!.quoting) x.tick(); return x; };
-  it('持ち金は、クロさんまで300万円、フランク先生と鬼が500万円、ダニエレが1000万円', () => {
-    rich(); for (const B of BATTLES) { startBattle(B.key); const i = battleInit()!, top = ['frank', 'oni', 'daniele'].includes(B.key); expect(i.cfg.capital).toBe(B.key === 'daniele' ? 10_000_000 : top ? 5_000_000 : START_ACCOUNT); expect(new Session(i).rivals[0]!.broker.capital).toBe(i.cfg.capital); expect(!!i.battle!.money).toBe(top); expect(!!i.battle!.rule).toBe(top); }
+  it('持ち金は、クロさんまで300万円、フランク先生と鬼が1000万円、ダニエレが1億円。信用2倍は鬼とダニエレだけ', () => {
+    rich(); for (const B of BATTLES) { startBattle(B.key); const i = battleInit()!, top = ['frank', 'oni', 'daniele'].includes(B.key); expect(i.cfg.capital).toBe(B.key === 'daniele' ? 100_000_000 : top ? 10_000_000 : START_ACCOUNT); if (top) expect(new Session(i).broker.leverage).toBe(B.key === 'frank' ? 1 : 2); expect(new Session(i).rivals[0]!.broker.capital).toBe(i.cfg.capital); expect(!!i.battle!.money).toBe(top); expect(!!i.battle!.rule).toBe(top); }
   });
   it('点は、もうけた金額そのもの。判断の点は付かず、合計の円で決まる', () => {
     const p = battlePoints({ pnlPct: 2.468, pnl: 123_400, judgement: 90, watch: false } as never, true); expect(p).toEqual({ pnl: 123_400, judge: 0, total: 123_400, pct: 2.47 }); expect(matchOf([P(-5000), P(8000)], [P(1000), P(1999)])).toBe('win'); expect(matchOf([P(-5000)], [P(-4999)])).toBe('lose');
@@ -98,10 +98,10 @@ describe('損益だけの勝負（フランク先生から上）', () => {
     const x = run('frank'), b = x.broker; b.order({ stock: 0, side: 1, qty: 100 }); const m = b.pos.get(0)!.trade.entries[0]!.m; while (x.sim.minute < m + 200) x.tick(); expect(b.pos.has(0)).toBe(true); while (!x.sim.closed) x.tick(); expect(b.pos.has(0)).toBe(false); expect(b.trades[0]!.exits[0]).toMatchObject({ why: 'close', price: x.sim.stocks[0]!.last }); expect(b.equity).toBe(b.capital + b.realized);
   });
   it('ふだんの相場とクロさんまでの勝負には、上限がない', () => { expect(run('kuro').broker.capLeft(0)).toBe(Infinity); });
-  it('鬼とダニエレは、その日のもうけと損を次の日の持ち金に持ち越す。フランク先生は毎日500万円から', () => {
+  it('鬼とダニエレは、その日のもうけと損を次の日の持ち金に持ち越す。フランク先生は毎日1000万円から', () => {
     const cap = (k: BattleKey, me: number[], foe: number[]) => { const x = run(k, 20, me, foe); return [x.broker.capital, x.rivals[0]!.broker.capital]; };
-    expect(cap('frank', [300_000], [-200_000])).toEqual([5_000_000, 5_000_000]); expect(cap('oni', [300_000, 100_000], [-200_000, 0])).toEqual([5_400_000, 4_800_000]); expect(cap('daniele', [-1_000_000], [2_000_000])).toEqual([9_000_000, 12_000_000]); expect(cap('oni', [-6_000_000], [0])).toEqual([100_000, 5_000_000]);
-    const x = run('oni', 20, [1_000_000], [0]), b = x.broker; expect(b.maxQty(0, 1) * x.sim.stocks[0]!.ask).toBeLessThanOrEqual(3_000_000); expect((b.maxQty(0, 1) + 100) * x.sim.stocks[0]!.ask * 1.002).toBeGreaterThan(3_000_000);
+    expect(cap('frank', [300_000], [-200_000])).toEqual([10_000_000, 10_000_000]); expect(cap('oni', [300_000, 100_000], [-200_000, 0])).toEqual([10_400_000, 9_800_000]); expect(cap('daniele', [-1_000_000], [2_000_000])).toEqual([99_000_000, 102_000_000]); expect(cap('oni', [-11_000_000], [0])).toEqual([100_000, 10_000_000]);
+    const x = run('oni', 20, [1_000_000], [0]), b = x.broker; expect(b.maxQty(0, 1) * x.sim.stocks[0]!.ask).toBeLessThanOrEqual(5_500_000); expect((b.maxQty(0, 1) + 100) * x.sim.stocks[0]!.ask * 1.002).toBeGreaterThan(5_500_000);
   });
   it('挑戦料は、挑むたびに口座から払う。はじめの300万円を超えた分からしか払えず、やめても勝っても戻らない', () => {
     expect(BATTLES.map(b => feeOf(b.key))).toEqual([0, 0, 0, 0, 100_000, 1_000_000]); rich(3_099_999); expect(canPay(save.value, 'oni')).toBe(false); expect(startBattle('oni')).toBe(false); expect(save.value.battle.cur).toBeNull(); expect(save.value.account).toBe(3_099_999); expect(startBattle('frank')).toBe(true); expect(save.value.account).toBe(3_099_999); quitBattle();
@@ -116,12 +116,21 @@ describe('損益だけの勝負（フランク先生から上）', () => {
     const rides = (k: BattleKey, all: boolean) => { let n = 0; for (let i = 0; i < 10; i++) { const x = run(k, 20, [], [], `RIDE${i}`), b = x.broker, q = b.maxQty(0, 1); if (all && !b.order({ stock: 0, side: 1, qty: q })) continue; const at = x.sim.minute; while (!x.sim.closed) x.tick(); const R = x.rivals[0]!; for (const [id, r] of R.rides) { const t = R.broker.trades.find(z => z.id === id)!; n++; expect(t.stock).toBe(0); expect(t.side).toBe(1); expect(r.k).toBeGreaterThanOrEqual(RIDE.lo); expect(r.k).toBeLessThanOrEqual(RIDE.hi); expect(r.m).toBeGreaterThanOrEqual(at + RIDE.after); expect(t.maxQty).toBeLessThanOrEqual(Math.max(q * RIDE.hi + 100, t.entries.filter(e => e.m < r.m).reduce((a, e) => a + e.qty, 0))); for (const e of t.entries) if (e.m >= r.m) expect(e.pUp).toBeGreaterThan(RIDE.off - 0.01); } } return n; };
     expect(rides('oni', true)).toBeGreaterThan(1); expect(rides('daniele', true)).toBeGreaterThan(1); expect(rides('oni', false)).toBe(0); expect(rides('frank', true)).toBe(0);
   }, 60000);
+  it('相手の信用の倍率と1銘柄の上限は、いつも君と同じ。君より大きくは張れない', () => {
+    for (const k of ['frank', 'oni', 'daniele'] as const) for (const lead of [-3_000_000, 3_000_000]) { const x = run(k, 1, [lead], [0], 'SAME'), f = x.rivals[0]!.broker; expect(f.leverage).toBe(x.broker.leverage); let top = 0, one = 0; while (!x.sim.closed) { x.tick(); const v = [...f.pos.values()].map(p => p.qty * p.avg); top = Math.max(top, v.reduce((a, z) => a + z, 0) / f.equity); one = Math.max(one, ...v.map(z => z / f.equity)); } expect(one).toBeLessThan(0.56); expect(top).toBeLessThan(x.broker.leverage * 1.06); expect(top).toBeGreaterThan(0.25); }
+  }, 30000);
+  it('相手は、自分の注文で値段が動く分を引いて、もうけの見込みがいちばん大きい株数を選ぶ', () => {
+    let cut = 0, all = 0; for (let i = 0; i < 6; i++) { const x = run('daniele', 1, [], [], `BIG${i}`), R = x.rivals[0]!, f = R.broker; while (!x.sim.closed) x.tick(); for (const t of f.trades) { if (R.rides.has(t.id)) continue; all++; const v = t.entries[0]!.price * t.entries[0]!.qty; if (v < f.capital * 0.3) cut++; expect(t.entries[0]!.qty / x.sim.stocks[t.stock]!.spec.dayVolume).toBeLessThan(0.2); } } expect(all).toBeGreaterThan(50); expect(cut / all).toBeGreaterThan(0.2);
+  }, 60000);
+  it('相乗りするのは、相手が先にいるときだけ、一度に1つまで（決算の前は別）', () => {
+    const n = (lead: number) => { let c = 0; for (let i = 0; i < 10; i++) { const x = run('oni', 20, [lead], [0], `RIDE${i}`), b = x.broker; for (const s of [0, 1]) b.order({ stock: s, side: 1, qty: b.maxQty(s, 1) }); while (!x.sim.closed) x.tick(); c += [...x.rivals[0]!.rides.values()].filter(r => !r.report).length; } return c; }; expect(n(-2_000_000)).toBeGreaterThan(n(4_000_000));
+  }, 60000);
   it('前の日までの差を持って始まり、中断しても同じ勝負に戻る', () => {
     const x = run('oni', 60, [900_000], [100_000]); expect(x.init.battle).toMatchObject({ day: 1, lead: 800_000, chase: true, money: true }); const y = Session.resume(JSON.parse(JSON.stringify(x.save()))), T = (s: Session) => s.rivals[0]!.broker.trades.map(t => [t.stock, t.side, t.entries[0]!.m, t.maxQty, t.pnl]); expect(T(y)).toEqual(T(x)); expect(y.rivals[0]!.broker.equity).toBe(x.rivals[0]!.broker.equity);
     const total = (lead: number) => { const z = run('oni', 20, [lead], [0]); while (!z.sim.closed) z.tick(); return z.rivals[0]!.broker.trades.reduce((a, t) => a + t.maxQty * t.entries[0]!.price, 0); }; expect(total(900_000)).toBeGreaterThan(total(-900_000) * 1.15);
   });
   it('手元のお金は、買った代金の分だけへり、売ると戻る。含み損益では動かない', () => {
-    const x = run('frank'), b = x.broker; expect(b.wallet).toBe(5_000_000); b.order({ stock: 0, side: 1, qty: 100 }); const cost = b.trades[0]!.entries[0]!.price * 100, left = b.wallet; expect(left).toBe(5_000_000 - cost); for (let i = 0; i < 40; i++) x.tick(); expect(b.wallet).toBe(left); b.close(0); expect(b.wallet).toBe(5_000_000 + b.realized);
+    const x = run('frank'), b = x.broker; expect(b.wallet).toBe(10_000_000); b.order({ stock: 0, side: 1, qty: 100 }); const cost = b.trades[0]!.entries[0]!.price * 100, left = b.wallet; expect(left).toBe(10_000_000 - cost); for (let i = 0; i < 40; i++) x.tick(); expect(b.wallet).toBe(left); b.close(0); expect(b.wallet).toBe(10_000_000 + b.realized);
   });
   it('ダニエレをはじめて越えた日だけ戴冠があり、日付と合計が残る', () => {
     near('daniele', 9_000_000, 0); const o = finishSession(day('watcher')); expect(o.battle).toMatchObject({ end: 'win', first: true, crown: true }); expect(save.value.battle.crown).toMatchObject({ me: 54_000_000, days: 7 }); expect(titleNow(3, save.value.battle.win)).toMatchObject({ title: KING.title, king: true }); expect(titleNow(3, {}).king).toBe(false);

@@ -1,17 +1,17 @@
 /** バトルの強さを測る。日数・銘柄・差の引き継ぎ・持ち越しまで、本番（store.ts の battleInit）と同じ条件で、ボットに戦わせる。
- *  npx vite-node tools/battle-sim.ts 相手 from to [流儀の上書きjson（{"risk":1.1,"hot":{"risk":2}} など）]
+ *  npx vite-node tools/battle-sim.ts 相手 from to [流儀の上書きjson（{"each":0.4,"behind":{"seats":1}} など。cap で1銘柄の上限、capital で持ち金、lev で信用の倍率、ride で相乗りも変えられる）]
  *  ME=skilled,allin のように、戦わせるボットを選べる。結果は tools/battle-sum.py で集計する。4つに分けて同時に走らせる（tools/battle.sh） */
 import { battleOf, type BattleKey } from '../src/content/battles';
 import { battlePoints, matchOf, sumPoints, type DayPoints } from '../src/engine/battle';
 import { playBot, type BotId } from '../src/engine/bots';
 import { PATTERN_POOL } from '../src/engine/day';
 import { internalEnv } from '../src/engine/env';
-import { KURO, PRO } from '../src/engine/rivals';
+import { KURO, PRO, RIDE } from '../src/engine/rivals';
 import { Rng } from '../src/engine/rng';
 import { Session } from '../src/engine/session';
 
 const [key, from, to, tune] = process.argv.slice(2), B = battleOf(key as BattleKey), $ = B.money;
-if (tune) { const T = JSON.parse(tune), K = (key === 'kuro' ? KURO : PRO[key as 'frank']) as unknown as Record<string, unknown>; Object.assign(K, T, T.hot ? { hot: { ...(K['hot'] as object), ...T.hot } } : {}); }
+if (tune) { const { cap, capital, lev, ride, chase, ...T } = JSON.parse(tune); if (cap && $) $.cap = cap; if (capital && $) $.capital = capital; if (lev) B.leverage = lev; if (ride) Object.assign(RIDE, ride); if (chase === false && $) delete $.chase; const K = (key === 'kuro' ? KURO : PRO[key as 'frank']) as unknown as Record<string, unknown>; Object.assign(K, T, T.behind ? { behind: { ...(K['behind'] as object), ...T.behind } } : {}); }
 const ME: BotId[] = process.env.ME ? process.env.ME.split(',') as BotId[] : ['skilled', 'ace', 'allin', 'yolo'];
 for (let z = Number(from); z < Number(to); z++) for (const m of ME) {
   const me: DayPoints[] = [], foe: DayPoints[] = [], pats = new Rng('bt|SIM' + z).shuffle(PATTERN_POOL[B.d]), purse = (p: DayPoints[]) => Math.max(100_000, $!.capital + ($!.carry ? sumPoints(p) : 0)); let a = 0, b = 0;

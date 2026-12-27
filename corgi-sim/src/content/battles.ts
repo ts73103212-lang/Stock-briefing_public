@@ -68,7 +68,7 @@ export const BATTLES: Battle[] = [
     behind: [kuro('smile', '少し先にいるようだ。もっとも、差は縮むのが普通だね'), kuro('normal', 'リードは忘れることにしているよ。手元が狂うからね')],
   },
   {
-    key: 'frank', foe: 'frank', name: 'フランク先生', title: '先生との手合わせ', style: '3つの銘柄を見わたし、小さく何度も勝ちを積み上げる。1つに寄せず、伸びたら守りを上げていく', days: 5, d: 4, short: true, leverage: 1, stocks: 3, money: { capital: 5_000_000, cap: 0.5 }, bones: 400, need: 3, item: 'face_silver',
+    key: 'frank', foe: 'frank', name: 'フランク先生', title: '先生との手合わせ', style: '3つの銘柄を見わたし、小さく何度も勝ちを積み上げる。1つに寄せず、伸びたら守りを上げていく', days: 5, d: 4, short: true, leverage: 1, stocks: 3, money: { capital: 10_000_000, cap: 0.5 }, bones: 400, need: 3, item: 'face_silver',
     intro: [
       frank('wonder', 'ぼくと勝負？ …うれしいなあ。そう言われる日を、ずっと待っていたんだ'),
       mirai('surprise', '先生、しっぽが見たことない速さです…！'),
@@ -91,7 +91,7 @@ export const BATTLES: Battle[] = [
     behind: [frank('teach', '差は気にしないで。今日の一回目の売買だけを考えよう'), frank('smile', '先生が少し前にいるね。あわてなくて大丈夫だよ')],
   },
   {
-    key: 'oni', foe: 'frank', name: 'フランク先生「鬼」', title: '本気モード', style: '荒れ相場で、手数も一回の大きさも増やしてくる。君が前に出ると、本気で追ってくる', days: 5, d: 5, short: true, leverage: 1, stocks: 3, money: { capital: 5_000_000, cap: 0.5, chase: true, carry: true, fee: 100_000 }, bones: 700, need: 3, item: 'hat_silver', gifts: ['hat_oni', 'body_oni', 'room_oni'],
+    key: 'oni', foe: 'frank', name: 'フランク先生「鬼」', title: '本気モード', style: '荒れ相場で、手数も一回の大きさも増やしてくる。君が前に出ると、本気で追ってくる', days: 5, d: 5, short: true, leverage: 2, stocks: 3, money: { capital: 10_000_000, cap: 0.5, chase: true, carry: true, fee: 100_000 }, bones: 700, need: 3, item: 'hat_silver', gifts: ['hat_oni', 'body_oni', 'room_oni'],
     intro: [
       oni('…来たね。今日は、笑わないよ'),
       daisuke('panic', '先生が…羽織、着てるっしょ…！ 火まで出てるっしょ…！？'),
@@ -119,7 +119,7 @@ export const BATTLES: Battle[] = [
     behind: [oni('差がついたね。あわてたら、荒れ相場に飲まれるよ'), oni('まだ残りの日がある。…深呼吸を、一回')],
   },
   {
-    key: 'daniele', foe: 'daniele', name: 'ダニエレ', title: '頂に立つ者', style: '5つの銘柄を同時に支配し、一日に30回近く刈り取る。先を行かれると、さらに大きく張ってくる', days: 7, d: 5, short: true, leverage: 2, stocks: 5, money: { capital: 10_000_000, cap: 0.5, chase: true, carry: true, fee: 1_000_000 }, bones: 1200, item: 'body_silver',
+    key: 'daniele', foe: 'daniele', name: 'ダニエレ', title: '頂に立つ者', style: '5つの銘柄を同時に支配し、一日に30回近く刈り取る。先を行かれると、さらに大きく張ってくる', days: 7, d: 5, short: true, leverage: 2, stocks: 5, money: { capital: 100_000_000, cap: 0.5, chase: true, carry: true, fee: 1_000_000 }, bones: 1200, item: 'body_silver',
     intro: [
       daniele('sneer', '来たか。…その震えは、武者ぶるいか？ それとも、怖いのか'),
       mirai('worry', 'い、いつつ同時…！？ 画面が、あっちもこっちも動いてます…'),
