@@ -1,9 +1,9 @@
-"""声・曲・効果音を混ぜて <キー>_mix.wav を作り、音量と口のずれを測る。使い方: python mix.py <キー> <曲の速さ>"""
+"""声・曲・効果音を混ぜて <キー>_mix.wav を作り、音量と口のずれを測る。使い方: python mix.py <キー> [曲の速さ]"""
 import sys,json,numpy as np,soundfile as sf,pyloudnorm as pyln
 from scipy import signal as S
 from scipy.ndimage import maximum_filter1d,uniform_filter1d
 import sfx as SX,dsp as D,bgm
-SR=48000; key,bpm=sys.argv[1],float(sys.argv[2]); tl=json.load(open(f'{key}_tl.json')); M=json.load(open(f'{key}_meta.json')); T=tl['T']; N=int(T*SR); mt=pyln.Meter(SR)
+SR=48000; key=sys.argv[1]; tl=json.load(open(f'{key}_tl.json')); M=json.load(open(f'{key}_meta.json')); T=tl['T']; N=int(T*SR); seed=int(tl.get('seed',0)); bpm=float(sys.argv[2]) if len(sys.argv)>2 else 108+seed%6*3.5; mt=pyln.Meter(SR)
 v,_=sf.read(f'{key}_voice.wav'); v=np.pad(v,(0,max(0,N-len(v))))[:N]
 # 声: せりふごとに大きさをそろえる → 低いこもりを切る → 軽く圧縮
 for u in tl['U']:
@@ -12,7 +12,7 @@ for u in tl['U']:
         if r: v[a:b]=x*(.12/r)
 v=D.hp(v,85); v=D.eq(v,('pk',3200,2.0,.8),('pk',300,-1.5,1.0)); v=D.comp(v,thr=-20,ratio=2.6,atk=5,rel=90,mk=3); v=D.st(v)
 v=v*10**((-15.5-mt.integrated_loudness(v))/20)
-b=bgm.make(key+'_bgm',bpm,[(max(0,a),k) for a,k in M['SECS']],T)[:N].astype(float); b=np.pad(b,((0,N-len(b)),(0,0))); b=D.hp(b,45); b=D.eq(b,('pk',2500,-3,.7)); b*=10**((-24.5-mt.integrated_loudness(b))/20)
+b=bgm.make(key+'_bgm',bpm,[(max(0,a),k) for a,k in M['SECS']],T,seed)[:N].astype(float); b=np.pad(b,((0,N-len(b)),(0,0))); b=D.hp(b,45); b=D.eq(b,('pk',2500,-3,.7)); b*=10**((-24.5-mt.integrated_loudness(b))/20)
 env=uniform_filter1d(maximum_filter1d(np.abs(v).max(1),int(.25*SR)),int(.18*SR)); g=10**(-7.0*np.clip(env/.12,0,1)/20); b*=g[:,None]
 fo=int(1.2*SR); b[-fo:]*=np.linspace(1,0,fo)[:,None]**1.5
 s=np.zeros((N+SR*4,2)); AR={'riser':'d','ding':'f','pon':'f','tick':'i'}; cache={}

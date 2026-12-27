@@ -1,0 +1,124 @@
+"""動画の台本の決まり（video_pipeline/rules.py）と、部品の一覧が食い違っていないかの確認。数字と会社名は架空"""
+import copy
+import importlib.util
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+V = Path(__file__).resolve().parents[2] / "video_pipeline"
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(name, V / f"{name}.py")
+    m = importlib.util.module_from_spec(spec)
+    sys.modules[name] = m
+    spec.loader.exec_module(m)
+    return m
+
+
+rules = _load("rules")
+OK = dict(
+    size="v", open="クイズ", view="見方", bg="market",
+    thumb=dict(text="年末は\n{強い}？", face="M.confused"), post=dict(title="26回を数えた"),
+    scenes=[
+        dict(pop=1, say=[{"M.wonder": "年末は、強いんですか？"}]),
+        dict(fig=dict(type="bars", t="A社", items=[["A社", 11.9], ["B社", 4.2]], u="%"), say=[{"K.check": "A社は11.9%。"}]),
+        dict(say=[{"D.hype": "じゃあ{上がる}っしょ！"}]),
+        dict(say=[{"K.warn": "そうとは{限らない}よ。"}, {"F.think": "あなたは、どう見る？"}]),
+        dict(look="end", kind="cards", say=[{"F.smile": "続きは、noteの記事で！"}]),
+    ],
+)
+
+
+def spec(**kw):
+    s = copy.deepcopy(OK)
+    s.update(kw)
+    return s
+
+
+def with_line(who, text, at=0):
+    s = copy.deepcopy(OK)
+    s["scenes"][at]["say"] = [{who: text}]
+    return s
+
+
+def test_good_script_passes():
+    e, w = rules.lint(OK)
+    assert e == [] and w == []
+
+
+@pytest.mark.parametrize("text", ["この株がおすすめ。", "いまが買い時だよ。", "続きは有料部分で。", "必ず上がるよ。", "目標株価は500円。", "口座開設はこちら。", "一緒に買いましょう。", "買っておこう。"])
+def test_advice_and_ads_are_stopped(text):
+    assert rules.lint(with_line("K.cool", text))[0]
+
+
+@pytest.mark.parametrize("who,text", [("F.teach", "A社の株は、来週上がるよ。"), ("M.happy", "日経平均は戻りますね。"), ("K.cool", "相場は下がるはず。")])
+def test_forecast_is_stopped(who, text):
+    assert any("予想" in x for x in rules.lint(with_line(who, text))[0])
+
+
+@pytest.mark.parametrize("text", ["A社の株は、12%上がった。", "上がるとは限らないよ。", "26回中17回は上がったんだ。"])
+def test_facts_are_allowed(text):
+    assert rules.lint(with_line("K.cool", text))[0] == []
+
+
+def test_daisuke_must_be_corrected():
+    s = copy.deepcopy(OK)
+    s["scenes"][3]["say"] = [{"K.cool": "次の話だよ。"}, {"M.note": "わかりました。"}]
+    assert any("正していない" in x for x in rules.lint(s)[0])
+
+
+def test_must_end_with_guide_scene_and_known_parts():
+    s = copy.deepcopy(OK)
+    s["scenes"].pop()
+    assert any("end" in x for x in rules.lint(s)[0])
+    assert any("表情" in x for x in rules.lint(with_line("F.angry", "はい。"))[0])
+    assert any("話者" in x for x in rules.lint(with_line("X", "はい。"))[0])
+    assert rules.lint(spec(open="いつもの"))[0]
+
+
+def test_numbers_must_be_in_article():
+    art = "A社は11.9％上がり、B社は4.2％。26回を数えた。"
+    assert rules.check_numbers(OK, art) == []
+    assert ("図 bars", "4.2") in rules.check_numbers(OK, "A社は11.9％。26回。")
+    s = with_line("K.cool", "売上は1,234億円。")
+    assert ("せりふ", "1234") in rules.check_numbers(s, art)
+    assert rules.check_numbers(s, art + "売上は１，２３４億円") == []
+
+
+def test_similar_to_recent_video_is_reported():
+    a = rules.shape(OK)
+    assert rules.similar(OK, [a])
+    b = dict(a, open="数字", end="crew", first="D", figs=["candle"], bg=["fab"])
+    assert rules.similar(OK, [b]) == []
+
+
+def test_docs_and_parts_agree():
+    md = (V / "FIGS.md").read_text(encoding="utf-8")
+    figs = set(re.findall(r"^FIG\.(\w+)=", (V / "figs.js").read_text(encoding="utf-8"), re.M))
+    assert len(figs) >= 25
+    row = " ".join(m for m in re.findall(r"^\| ([a-z][a-z /]*) \|", md, re.M))
+    assert figs - set(re.findall(r"[a-z]+", row)) == set(), "FIGS.md に説明のない図"
+    rig = json.loads((V / "rig.json").read_text(encoding="utf-8"))
+    want = {f"{w}_{f}" for w, fs in rules.FACES.items() for f in fs}
+    assert want == set(rig), "表情の一覧と rig.json が違う"
+    for n in want:
+        assert (V / "parts" / f"{n}.webp").exists(), n
+    for w, fs in rules.FACES.items():
+        line = next(x for x in md.splitlines() if x.startswith(f"| {w} "))
+        assert all(f in line for f in fs)
+
+
+def test_captions_fit_two_lines():
+    pytest.importorskip("budoux")
+    build = _load("build")
+    text = "でも、海外勢は休み。人が減った市場は、{夜の商店街}みたいなものだよ。"
+    pages = build.pages(text, 13.5)
+    assert all(len(p.split("\n")) <= 2 for p, _ in pages)
+    assert all(build.half(x) <= 14 for p, _ in pages for x in p.split("\n"))
+    joined = "".join(p for p, _ in pages).replace("\n", "")
+    drop = lambda s: re.sub(r"[、。{}]", "", s)
+    assert drop(joined) == drop(text) and "{夜の商店街}" in joined

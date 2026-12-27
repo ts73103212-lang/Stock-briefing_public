@@ -9,7 +9,7 @@ let W,H,X,TL,U={},IMG={},RIG={},SFX=[],SECS=[],MO={};
 const cv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 // ---------- 文字 ----------
 const F=(s,w=800)=>`${w} ${s}px N`, FD=s=>`400 ${s}px D`;
-function parse(str,mul){return str.split('\n').map(l=>{const r=[];let hl=false,b='';for(const ch of l){if(ch==='{'||ch==='}'){if(b)r.push([b,hl]);b='';hl=ch==='{'}else b+=ch}if(b)r.push([b,hl]);return r})}
+function parse(str,mul){return String(str).split('\n').map(l=>{const r=[];let hl=false,b='';for(const ch of l){if(ch==='{'||ch==='}'){if(b)r.push([b,hl]);b='';hl=ch==='{'}else b+=ch}if(b)r.push([b,hl]);return r})}
 function T(str,x,y,o={}){ // o: size,w,dela,color,hl,stroke,sw,align,lh,hs(強調の倍率),a,s(拡大),r(回転),ctx
   const c=o.ctx||X,sz=o.size||48,hs=o.hs||1,L=parse(str),lh=(o.lh||1.32)*sz,al=o.align||'center';c.save();c.translate(x,y);if(o.r)c.rotate(o.r);if(o.s!=null)c.scale(o.s,o.s);if(o.a!=null)c.globalAlpha*=o.a;
   c.textBaseline='alphabetic';c.lineJoin='round';const f=h=>o.dela?FD(sz*(h?hs:1)):F(sz*(h?hs:1),o.w||800);let mw=0;
