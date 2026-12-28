@@ -5,7 +5,7 @@ import { playBot, type BotId } from '../src/engine/bots';
 import type { RivalFill, SeatId } from '../src/engine/rivals';
 import { Session, type SessionInit } from '../src/engine/session';
 import { freshSave, migrate, START_ACCOUNT, type SaveData } from '../src/game/save';
-import { battleInit, beginSession, callMate, canCall, capsOf, dailyInit, daysOf, finishSession, freeInit, matesOf, onboard, placeOf, quitRun, quitSession, replaceSave, runInit, save, startBattle, startRun, stocksOf, toasts, update } from '../src/game/store';
+import { battleInit, beginSession, callMate, canCall, capsOf, dailyInit, daysOf, finishSession, freeInit, matesOf, onboard, placeOf, quitRun, quitSession, recordInit, replaceSave, runInit, save, startBattle, startRun, stocksOf, toasts, update } from '../src/game/store';
 
 const ALL: SeatId[] = ['mirai', 'daisuke', 'kuro', 'frank', 'oni', 'daniele'];
 const win = (n: number) => update(s => { s.battle = { ...s.battle, win: Object.fromEntries(ALL.slice(0, n).map(k => [k, 3])) }; });
@@ -21,7 +21,7 @@ describe('フリートレードの条件', () => {
   });
   it('開いたときに、何が選べるようになったかを一度だけ知らせる', () => {
     win(5); update(s => { s.account = 9_000_000; }); startBattle('daniele'); const Y = (yen: number) => ({ pnl: yen, judge: 0, total: yen, pct: 0 }); const last = () => { update(s => { s.battle = { ...s.battle, cur: { ...s.battle.cur!, me: Array(6).fill(Y(9_000_000)), foe: Array(6).fill(Y(-90_000_000)) } }; }); toasts.value = []; finishSession(play(battleInit()!, 'watcher')); };
-    expect(daysOf(save.value)).not.toContain(7); last(); expect(daysOf(save.value)).toContain(7); expect(text()).toContain('7日連続の勝負'); expect(text()).toContain('呼べるように'); startBattle('daniele'); last(); expect(text()).not.toContain('7日連続の勝負'); expect(text()).not.toContain('呼べるように');
+    expect(daysOf(save.value)).not.toContain(7); last(); expect(daysOf(save.value)).toContain(7); expect(text()).toContain('7日連続'); expect(text()).toContain('呼べるように'); startBattle('daniele'); last(); expect(text()).not.toContain('7日連続'); expect(text()).not.toContain('呼べるように');
   });
   it('元手はえらんだ額。口座の額は関係ない。今日の相場だけは、口座のお金', () => {
     update(s => { s.account = 5_670_000; }); expect(freeInit('CAP-1', 3, 1).cfg.capital).toBe(START_ACCOUNT); expect(freeInit('CAP-1', 3, 5, undefined, { cap: 1e8 }).cfg.capital).toBe(1e8); expect(dailyInit(2).cfg.capital).toBe(5_670_000);
@@ -84,6 +84,10 @@ describe('連続トレード', () => {
     const o = JSON.parse(JSON.stringify(freshSave())) as Record<string, unknown>; delete o.mates; delete o.run; delete (o.settings as Record<string, unknown>).live; const s = migrate(o as never) as SaveData; expect([s.mates, s.run, s.settings.live]).toEqual([[], null, true]);
     begin(); const R = save.value.run!; for (const bad of ['x', 1, [], { ...R, me: null }, { ...R, foe: [[1]] }, { ...R, foe: [] }, { ...R, me: [1, 2, 3], foe: [[1, 2, 3], [1, 2, 3]] }, { ...R, days: 'a' }, { ...R, me: ['a'], foe: [['b'], [1]] }, { ...R, n: 99 }, { ...R, d: 9 }, { ...R, cap: null }, { ...R, seats: ['だれか', 'mirai'] }]) expect(migrate({ ...JSON.parse(JSON.stringify(freshSave())), run: bad } as never)!.run, JSON.stringify(bad)).toBeNull();
     expect(migrate(JSON.parse(JSON.stringify(save.value)) as never)!.run).toEqual(R);
+  });
+  it('前の日と同じ会社は、続けて出ない。日誌からも、同じ一日を作り直せる', () => {
+    win(6); let n = 0; for (let k = 0; k < 6; k++) { startRun({ days: 7, d: 3, n: 5, cap: 100_000_000, seats: [] }); let last: string[] = []; for (let d = 0; d < 7; d++) { const x = new Session(runInit()!), now = x.sim.stocks.map(z => z.spec.company.code); expect(now.filter(c => last.includes(c))).toEqual([]); if (!/-\d$/.test(x.init.cfg.code)) n++; last = now; beginSession(x.init); x.tick(); while (!x.sim.closed) x.tick(); finishSession(x); const y = new Session(recordInit(save.value.records[0]!)!); expect(y.sim.stocks.map(z => [z.spec.company.code, z.spec.prevClose])).toEqual(x.sim.stocks.map(z => [z.spec.company.code, z.spec.prevClose])); } }
+    expect(n).toBeGreaterThan(0);
   });
   it('だれが最後に勝っても、ひとことがある', () => { for (const k of ALL) for (const l of [RUN_END[k].top, RUN_END[k].beaten]) { expect([...l.text].length).toBeLessThanOrEqual(45); expect(l.who).toBe(k === 'oni' ? 'frank' : k); } expect(existsSync('src/content/runs.ts')).toBe(true); });
 });

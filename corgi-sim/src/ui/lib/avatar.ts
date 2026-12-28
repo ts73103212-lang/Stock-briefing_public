@@ -12,5 +12,5 @@ export function avatar(k: SeatId, ready: () => void): HTMLCanvasElement | null {
   made.set(k, 'wait'); const c = CROP[k], im = new Image(); im.onload = () => {
     const e = document.createElement('canvas'); e.width = e.height = N; const g = e.getContext('2d')!; g.beginPath(); g.arc(N / 2, N / 2, N / 2, 0, 7); g.clip(); g.fillStyle = k === 'oni' ? '#5a1620' : '#35588f'; g.fillRect(0, 0, N, N); g.imageSmoothingQuality = 'high'; g.drawImage(im, c.x, c.y, c.s, c.s, 0, 0, N, N);
     made.set(k, e); const f = [...(ask.get(k) ?? [])]; ask.delete(k); f.forEach(x => x());
-  }; im.onerror = () => { made.delete(k); }; im.src = c.src; return null;
+  }; /* 読めなかったら、少しおいてからもう一度 */ im.onerror = () => { setTimeout(() => made.delete(k), 5000); }; im.src = c.src; return null;
 }

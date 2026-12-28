@@ -21,3 +21,9 @@ export const BROTHERS = {
 };
 /** 2人がそろっているか */
 export const brothers = (seats: SeatId[]) => seats.includes('daniele') && (seats.includes('frank') || seats.includes('oni'));
+
+/** フリートレードでの張り方。バトルの説明は、銘柄の数や元手がその日と合わないので分ける */
+export const SEAT_STYLE: Record<SeatId, string> = {
+  mirai: '買いだけ。根拠がそろうまで待ち、損切りを必ず置く', daisuke: '信用2倍でドカンと勝負。勝つ日は大勝ち、負ける日は大負け', kuro: '一日に多くて5回。行きすぎた値動きの反対側に、小さく賭ける',
+  frank: '見込みの強い所にしぼって大きく張る。伸びたら、守りを上げていく', oni: '見込みの強い所に、さらに厚く張る。伸びる間は離さない', daniele: '強い所だけに大きく張って、長く持つ',
+};

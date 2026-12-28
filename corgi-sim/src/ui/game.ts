@@ -3,18 +3,18 @@ import { CUTS, JEERS, REACTIONS, RIVAL_LINES } from '../content/lines';
 import { stageById } from '../content/stages';
 import type { CharId, Line } from '../content/types';
 import type { Broker, ReasonTag, Side } from '../engine/broker';
-import type { RivalFill } from '../engine/rivals';
+import { seatOf, type RivalFill, type SeatId } from '../engine/rivals';
 import { dueIn, overLunch } from '../engine/scenarios/report';
 import { ENGINE, Session, type SavedSession, type SessionEvent, type SessionInit } from '../engine/session';
 import type { StockSim } from '../engine/stock';
 import { clock, CONT, LOT, roundTick, SUB } from '../engine/tse';
-import { beginSession, finishSession, flush, isReal, notify, openPnl, readyInit, save, stageInit, toasts, update } from '../game/store';
+import { beginSession, finishSession, flush, isReal, keepSession, notify, openPnl, readyInit, save, stageInit, toasts, update } from '../game/store';
 import { buzz, heat, sfx } from './lib/audio';
 import { coins, pop } from './lib/fx';
 import { pick, signed } from './lib/fmt';
 import { go, play, route, sheetOpen, term } from './nav';
 
-export interface Feed { m: number; who: CharId; mood: string; text: string; term?: string; hot?: boolean }
+export interface Feed { m: number; who: CharId; mood: string; text: string; term?: string; hot?: boolean; /** 仲間として席についている人の、つぶやき */ seat?: SeatId }
 const RIVAL_MOOD: Record<string, Record<string, string>> = { mirai: { buy: 'think', short: 'think', win: 'happy', lose: 'worry', stop: 'worry', flat: 'think', across: 'worry', after: 'normal' }, daisuke: { buy: 'hype', short: 'cool', win: 'hype', lose: 'panic', stop: 'sorry', flat: 'panic', across: 'hype', after: 'rush' }, kuro: { buy: 'loupe', short: 'doubt', win: 'smile', lose: 'doubt', flat: 'doubt', across: 'loupe', after: 'loupe' }, frank: { buy: 'teach', short: 'teach', win: 'laugh', lose: 'worry', stop: 'worry', idle: 'smile', sell: 'smile', cover: 'smile', flat: 'smile', across: 'teach', after: 'teach' }, daniele: { buy: 'normal', short: 'sneer', win: 'laugh', lose: 'rage', stop: 'aside', idle: 'sneer', flat: 'aside', across: 'sneer', after: 'normal' } };
 const JEER_MOOD: Record<string, string> = { big_win: 'rage', take_profit: 'aside', stop_hit: 'laugh', patience: 'normal', limit_hit: 'aside', no_stop: 'shout' };
 export const SPEEDS = [0.5, 1, 2, 4, 8] as const;
@@ -42,7 +42,7 @@ export class Game {
   start() { this.last = performance.now(); cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.loop); document.addEventListener('visibilitychange', this.vis); addEventListener('pagehide', this.persist); }
   stop() { cancelAnimationFrame(this.raf); document.removeEventListener('visibilitychange', this.vis); removeEventListener('pagehide', this.persist); if (!this.done) this.persist(); }
   private vis = () => { if (document.hidden) { this.onAway?.(); this.persist(); } };
-  persist = () => { if (this.done || this.s.sim.closed) return; this.saved = performance.now(); const a = this.s.save(); update(s => { s.active = a; }); flush(); };
+  persist = () => { if (this.done || this.s.sim.closed) return; this.saved = performance.now(); keepSession(this.s); flush(); };
   pause(v: boolean) { this.paused.value = v; if (!v) this.last = performance.now(); }
   /** 決算の5分前で止まっていた時間を、また動かす */ resume() { this.hold.value = false; this.last = performance.now(); }
   setSpeed(v: number) { update(s => { s.settings = { ...s.settings, speed: v }; }); this.resume(); }
@@ -76,8 +76,8 @@ export class Game {
       else if (e.type === 'afternoon') this.react('afternoon');
       else if (e.type === 'news') { sfx('news'); heat(7000); buzz([20, 60, 20]); if (this.s.broker.pos.size || this.s.broker.pending.length) this.fast.value = false; /* 保有や注文があるときだけ、考える時間を渡す */ if (e.stock >= 0 && e.stock !== this.cur.value) this.alert.value = [...new Set([...this.alert.value, e.stock])]; this.show('news', e.n.title, e.n.body); }
       else if (e.type === 'coach') { if (this.fast.value || performance.now() < this.quietUntil || e.stock !== this.cur.value) continue; this.say({ m, who: 'frank', mood: e.say.mood, text: e.say.text, ...(e.say.term ? { term: e.say.term } : {}) }); }
-      else if (e.type === 'mate') { if (this.fast.value || !save.value.settings.live) continue; const id = ++this.fid, i = e.i; this.hits.value = { ...this.hits.value, [i]: { f: e.f, id } }; setTimeout(() => { if (this.hits.value[i]?.id === id) this.hits.value = { ...this.hits.value, [i]: undefined }; }, 3200); }
-      else if (e.type === 'rival') { if (this.fast.value || (!save.value.settings.rivals && !this.s.init.battle) || performance.now() < this.quietUntil) continue; if (this.s.init.battle?.money || this.s.init.seats?.length) { const k = 'say' + e.who; if (m - (this.cool.get(k) ?? -99) < 12) continue; this.cool.set(k, m); } /* 上の3人は何度も売り買いするので、つぶやきは間をあける */ const L = RIVAL_LINES[e.who][e.act as 'buy']; if (L?.length && Math.random() < 0.75) this.say({ m, who: e.who, mood: RIVAL_MOOD[e.who][e.act] ?? 'normal', text: pick(L) }); }
+      else if (e.type === 'mate') { if (this.fast.value || !save.value.settings.live) continue; const id = ++this.fid, i = e.i; this.hits.value = { ...this.hits.value, [i]: { f: e.f, id } }; setTimeout(() => { if (this.hits.value[i]?.id === id) this.hits.value = { ...this.hits.value, [i]: undefined }; }, /* 速く進めている間は短く。光り続けて、損益が見えなくならないように */ Math.max(700, 2400 / Math.sqrt(Math.max(1, this.speed)))); }
+      else if (e.type === 'rival') { if (this.fast.value || (!save.value.settings.rivals && !this.s.init.battle) || performance.now() < this.quietUntil) continue; if (this.s.init.battle?.money || this.s.init.seats?.length) { const k = 'say' + e.who; if (m - (this.cool.get(k) ?? -99) < 12) continue; this.cool.set(k, m); } /* 上の3人は何度も売り買いするので、つぶやきは間をあける */ const L = RIVAL_LINES[e.who][e.act as 'buy']; if (L?.length && Math.random() < 0.75) this.say({ m, who: e.who, mood: RIVAL_MOOD[e.who][e.act] ?? 'normal', text: pick(L), seat: this.s.init.seats?.find(x => seatOf(x).id === e.who) }); }
       else if (e.type === 'calm') { const c = e.e; if (c.delta < 0) { sfx('down'); buzz([30, 40, 30]); const k = ({ chase: 'chase', nanpin: 'nanpin', revenge: 'revenge', overtrade: 'overtrade', nostop: 'no_stop' } as Record<string, string>)[c.key]; if (k) this.react(k); } else if (c.key === 'patience') this.react('patience'); if (this.s.calmValue < 35) this.react('calm_low', 40); }
       else if (e.type === 'broker') {
         const b = e.e, p = this.xy();
@@ -143,7 +143,7 @@ export function riskQty(x: Session, s: StockSim, d: DraftOrder, pctRisk: number)
 export function startSession(want: SessionInit, again: (() => SessionInit) | null) { const init = readyInit(want); beginSession(init); play.s = new Session(init); play.out = null; play.again = again; play.reviewed = play.outro = false; go({ n: 'trade' }); }
 const restore = (a: SavedSession) => { try { return (a.v ?? 1) === ENGINE ? Session.resume(a) : null; } catch { return null; } };
 /** 同じ条件でもう一度。授業は新しい一日、それ以外は同じ一日の復習になる */
-const againOf = (i: SessionInit) => () => { const st = i.stageId ? stageById(i.stageId) : undefined; return st ? stageInit(st) : { ...i, assisted: true, mode: 'replay' as const }; };
+export const againOf = (i: SessionInit) => () => { const st = i.stageId ? stageById(i.stageId) : undefined; return st ? stageInit(st) : { ...i, assisted: true, mode: 'replay' as const }; };
 /** 読みかけの解説を開き直す */
 export function reopenLast() { const L = save.value.last, x = L && restore(L.s); if (!L || !x) { update(s => { s.last = null; }, true); notify({ t: 'info', text: '更新のため、この日の解説は開けませんでした。成績は残っています' }); return; } play.s = x; play.out = { ...L.out, rivals: x.rivalScores() }; play.again = L.s.init.battle || L.s.init.run ? null : againOf(L.s.init); play.reviewed = false; play.outro = false; if (!toasts.value.length && L.t?.length) toasts.value = L.t; go({ n: 'result' }); }
 /** 中断中の相場があるときは、消してよいか確かめてから始める */

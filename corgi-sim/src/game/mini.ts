@@ -7,7 +7,7 @@ import { FIRST, STAGES } from '../content/stages';
 import { BOND_STORIES } from '../content/stories';
 import { TITLES } from '../content/titles';
 import { PATTERN_IDS, type FeatureId, type StatKey } from '../content/types';
-import { freshSave, openChBefore, openedBefore, type Experience, type SaveData } from './save';
+import { freshSave, markPaid, openChBefore, openedBefore, type Experience, type SaveData } from './save';
 import { tally } from './tally';
 
 /**
@@ -31,7 +31,7 @@ function layout(s: SaveData, p: Port, old = false) {
   p.n(() => Math.round((s.updated - T0) / 60e3), v => { s.updated = T0 + v * 60e3; }, 2 ** 24);
   p.n(() => saveId(s), v => { s.created = v; }, 4096);
   p.n(() => EXP.indexOf(s.exp), v => { s.exp = EXP[v] ?? 'new'; }, 3); p.n(() => EXP.indexOf(s.top), v => { s.top = EXP[v] ?? 'new'; }, 3); p.n(() => Number(s.tutorial), v => { s.tutorial = !!v; }, 2);
-  p.n(() => s.xp, v => { s.xp = v; }, 2 ** 20); p.n(() => s.bones, v => { s.bones = v; }, 2 ** 17); p.n(() => s.bond, v => { s.bond = v; }, 4096); p.n(() => Math.round(s.account / 1000), v => { s.account = v * 1000; }, 2 ** 22); p.n(() => s.restarts, v => { s.restarts = v; }, 16);
+  p.n(() => s.xp, v => { s.xp = v; }, 2 ** 20); p.n(() => s.bones, v => { s.bones = v; }, 2 ** 17); p.n(() => s.bond, v => { s.bond = v; }, 4096); /* 途中の勝負は入らないので、払った挑戦料は戻しておく */ p.n(() => Math.round((s.account + (s.battle.cur ? BATTLES.find(b => b.key === s.battle.cur!.key)?.money?.fee ?? 0 : 0)) / 1000), v => { s.account = v * 1000; }, 2 ** 22); p.n(() => s.restarts, v => { s.restarts = v; }, 16);
   p.bits(10, i => s.features.includes(FEAT[i]!), i => { s.features = [...s.features, FEAT[i]!]; });
   const stage = (i: number) => p.n(() => { const x = STAGES[i] && s.stages[STAGES[i]!.id]; return x ? 1 + (x.stars[0] ? 1 : 0) + (x.stars[1] ? 2 : 0) + (x.stars[2] ? 4 : 0) : 0; }, v => { if (v && STAGES[i]) s.stages = { ...s.stages, [STAGES[i]!.id]: { stars: [!!((v - 1) & 1), !!((v - 1) & 2), !!((v - 1) & 4)], best: 0, plays: 1 } }; }, 9);
   for (let i = 0; i < FIRST; i++) stage(i);
@@ -84,6 +84,6 @@ export function miniCode(s: SaveData): string {
 export function readMini(text: string): SaveData | null {
   const h = /(?:^|#)k([12])([\w-]{2})([\w-]{8,124})$/.exec(text.replace(/\s+/g, '')), m = h?.slice(1), old = h?.[1] === '1'; if (!m || check(m[2]!) !== m[1]) return null;
   let n = 0n; for (let i = m[2]!.length - 1; i >= 0; i--) n = (n << 6n) | BigInt(ABC.indexOf(m[2]![i]!)); const take = (r: number) => { const R = BigInt(r), x = Number(n % R); n /= R; return x; };
-  const s = freshSave(); layout(s, { n: (_g, set, r) => set(take(r)), bits: (len, _g, set) => { for (let i = 0; i < len; i++) if (take(2)) set(i); } }, old); if (old) s.owe = true; else regain(s);
+  const s = freshSave(); layout(s, { n: (_g, set, r) => set(take(r)), bits: (len, _g, set) => { for (let i = 0; i < len; i++) if (take(2)) set(i); } }, old); if (old) s.owe = true; else { regain(s); s.battle = markPaid(s.battle); }
   if (s.updated > Date.now() + 2 * 86400e3) return null; s.onboarded = true; if (s.battle.win.oni) s.features = [...new Set<FeatureId>([...s.features, 'five'])]; s.assets = [{ d: dayOf(s.updated), v: s.account }]; return s;
 }

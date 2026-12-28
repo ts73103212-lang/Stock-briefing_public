@@ -73,7 +73,7 @@ export class Session {
   }
   drain() { const e = this.events; this.events = []; return e; }
   result(): Score { return (this.score ??= evaluate(this.broker, this.calm, this.sim.stocks, this.maxDd)); }
-  rivalScores() { return this.rivals.map(r => ({ id: r.id, ...(r.rule.oni ? { oni: true } : {}), score: evaluate(r.broker, r.calm, this.sim.stocks, r.maxDd), pnlPct: (r.broker.realized / r.broker.capital) * 100, trades: r.broker.trades.length })); }
+  rivalScores() { return this.rivals.map(r => ({ id: r.id, ...(r.rule.oni ? { oni: true } : {}), score: evaluate(r.broker, r.calm, this.sim.stocks, r.maxDd), pnlPct: (r.broker.realized / Math.max(1, r.broker.capital)) * 100, trades: r.broker.trades.length })); }
 
   save(): SavedSession { return { init: this.init, ticks: this.ticks, log: this.log, at: Date.now(), v: ENGINE }; }
   /** 途中から再開。同じ相場コードなので、記録した操作をなぞるだけで完全に元に戻る */

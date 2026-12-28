@@ -7,7 +7,7 @@ import { equip, level, pickTitle, save, toasts, type Toast } from '../../game/st
 import { Rig, Say } from '../components/Frank';
 import { Btn, Count, Guilloche, Header, Icon, Meter, Sheet } from '../components/ui';
 import { sfx } from '../lib/audio';
-import { man, yen } from '../lib/fmt';
+import { man, yen, manLeft } from '../lib/fmt';
 import { go } from '../nav';
 import { Thumb } from './Dress';
 import { roomSrc } from './Home';
@@ -22,14 +22,14 @@ const reachOf = (m: Mark, account: number) => { const i = MARKS.indexOf(m), a = 
 /** 次の節目を、口座の横に小さく出す。押すと「口座の節目」が開く */
 export function NextMark() {
   const s = save.value, m = nextMark(s.marks);
-  return <button type="button" class="card row nmk" onClick={() => { sfx('tap'); go({ n: 'marks' }); }}>{m ? <Thing id={m.items[0]!} /> : <Icon n="medal" cls="gold" />}<span class="grow">{m ? <><span class="row" style={{ justifyContent: 'space-between' }}><b>つぎの節目 <span class="num gold">{man(m.yen)}</span></b><span class="xs t2">あと <span class="num">{man(Math.max(0, m.yen - s.account))}</span></span></span><Meter v={reachOf(m, s.account)} style={{ marginTop: 6 }} /></> : <><b>口座の節目</b><span class="xs t2" style={{ display: 'block' }}>9つ、すべて届きました</span></>}</span><Icon n="next" cls="t3" /></button>;
+  return <button type="button" class="card row nmk" onClick={() => { sfx('tap'); go({ n: 'marks' }); }}>{m ? <Thing id={m.items[0]!} /> : <Icon n="medal" cls="gold" />}<span class="grow">{m ? <><span class="row" style={{ justifyContent: 'space-between' }}><b>つぎの節目 <span class="num gold">{man(m.yen)}</span></b><span class="xs t2">あと <span class="num">{manLeft(m.yen - s.account)}</span></span></span><Meter v={reachOf(m, s.account)} style={{ marginTop: 6 }} /></> : <><b>口座の節目</b><span class="xs t2" style={{ display: 'block' }}>9つ、すべて届きました</span></>}</span><Icon n="next" cls="t3" /></button>;
 }
 
 const PRAISE = ['大きく減ったときは、株数を半分に。次の節目で、また金をねらえるよ', '揺れはあったけれど、ちゃんと立て直せているね。それも腕のうちだよ', '増やすより、減らさないほうがむずかしい。よく守っているね'] as const;
 export function Marks() {
   const s = save.value, m = nextMark(s.marks), at = m ? MARKS.indexOf(m) : MARKS.length, G = s.guard, g = guardOf(G.dd), now = Math.max(0, 1 - s.account / Math.max(1, G.hi)), [pick, setPick] = useState(false), won = MARKS.filter(x => s.marks[x.yen]), gold = won.filter(x => s.marks[x.yen]!.g === 2).length, silver = won.filter(x => s.marks[x.yen]!.g === 1).length;
   return <div class="screen"><Header title="口座の節目" /><div class="scroll"><div class="wrap">
-    <div class="card gilt"><span class="xs t2">運用口座</span><b class="num mk-yen">{yen(s.account)}</b>{m ? <><Meter v={reachOf(m, s.account)} style={{ margin: '8px 0 6px' }} /><div class="row sm" style={{ justifyContent: 'space-between' }}><span>つぎは <b class="num gold">{man(m.yen)}</b></span><span class="t2">あと <b class="num">{man(Math.max(0, m.yen - s.account))}</b></span></div></> : <p class="sm gold" style={{ marginTop: 6 }}>9つの節目に、すべて届きました</p>}<p class="xs t3" style={{ marginTop: 8 }}>1日1回の「今日の相場」と、バトルの賞金で育つ口座です。やり直しはききません。節目に届くと、称号と着せ替えがもらえます。あとで減っても、もらった物はなくなりません。</p></div>
+    <div class="card gilt"><span class="xs t2">運用口座</span><b class="num mk-yen">{yen(s.account)}</b>{m ? <><Meter v={reachOf(m, s.account)} style={{ margin: '8px 0 6px' }} /><div class="row sm" style={{ justifyContent: 'space-between' }}><span>つぎは <b class="num gold">{man(m.yen)}</b></span><span class="t2">あと <b class="num">{manLeft(m.yen - s.account)}</b></span></div></> : <p class="sm gold" style={{ marginTop: 6 }}>9つの節目に、すべて届きました</p>}<p class="xs t3" style={{ marginTop: 8 }}>1日1回の「今日の相場」と、バトルの賞金で育つ口座です。やり直しはききません。節目に届くと、称号と着せ替えがもらえます。あとで減っても、もらった物はなくなりません。</p></div>
     <div class="card"><div class="head"><h2 style={{ fontSize: 17 }}>守りの成績</h2>{(gold > 0 || silver > 0) && <span class="row" style={{ gap: 6 }}>{gold > 0 && <span class="chip mdl g2"><Icon n="shield" />金 <b class="num">{gold}</b></span>}{silver > 0 && <span class="chip mdl g1"><Icon n="shield" />銀 <b class="num">{silver}</b></span>}</span>}</div>
       <div class="kv k3" style={{ margin: '8px 0' }}><div><span class="xs t3">いちばん高い時から</span><b>{down(now)}</b></div><div><span class="xs t3">この区間の最大の減り</span><b>{down(G.dd)}</b></div><div><span class="xs t3">これまでの最大の減り</span><b>{down(G.worst)}</b></div></div>
       <p class="sm t2">節目から次の節目までに、口座の減りを<b class="num">5%</b>以内におさめると「金の守り」、<b class="num">10%</b>以内で「銀の守り」が付きます。{m && (g ? <>いまのところ<b class="gold">「{GUARD_NAME[g]}」</b>です。</> : 'この区間では、もう付きません。次の節目から、また数え直します。')}</p>{s.records.length > 0 && <div style={{ marginTop: 10 }}><Say who="frank" mood={g === 2 ? 'laugh' : 'smile'} text={PRAISE[g]} size={44} /></div>}</div>

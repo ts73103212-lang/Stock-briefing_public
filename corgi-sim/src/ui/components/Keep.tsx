@@ -24,7 +24,7 @@ export function CopyBtn({ text, name, kind = '', box }: { text: () => string; na
 export function BackupSheet({ close }: { close: () => void }) {
   const [k, setK] = useState<'mini' | 'full'>('mini'), box = useRef<HTMLTextAreaElement>(null), s = save.value, code = k === 'mini' ? miniCode(s) : exportCode(s);
   const file = () => { const b = new Blob([exportCode(save.value)], { type: 'text/plain' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `corgi-sensei-${today()}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
-  return <Sheet label="控えを取る" onClose={close}><h2>控えを取る</h2><Seg label="控えの種類" v={k} opts={[{ v: 'mini', name: '短いコード' }, { v: 'full', name: '全部入り' }]} on={setK} /><p class="sm t2" style={{ margin: '8px 0' }}>{k === 'mini' ? 'レベル、口座、骨コイン、授業の★、図鑑、実績、衣装、バトルの勝敗が入ります。日誌と資産グラフは入りません。' : '日誌と資産グラフも、すべて入ります。遊ぶほど長くなるので、メモアプリなどに。'}</p>
+  return <Sheet label="控えを取る" onClose={close}><h2>控えを取る</h2><Seg label="控えの種類" v={k} opts={[{ v: 'mini', name: '短いコード' }, { v: 'full', name: '全部入り' }]} on={setK} /><p class="sm t2" style={{ margin: '8px 0' }}>{k === 'mini' ? 'レベル、口座、骨コイン、授業の★、図鑑、実績、衣装、バトルの勝敗が入ります。日誌と資産グラフ、途中の勝負と連続トレードは入りません（払った挑戦料は、口座に戻しておきます）。' : '日誌と資産グラフも、すべて入ります。中断中の相場だけは入りません。遊ぶほど長くなるので、メモアプリなどに。'}</p>
     <textarea ref={box} class="inp num" readOnly rows={4} value={code} aria-label="控えのコード" onFocus={e => e.currentTarget.select()} /><div class="mt"><CopyBtn key={k} text={() => (k === 'mini' ? miniCode(save.value) : exportCode(save.value))} name="コードをコピー" box={box} /></div>{k === 'full' && !embed && <Btn wide kind="sub" icon="save" onClick={file}>ファイルに保存</Btn>}<Btn wide kind="quiet" onClick={close}>閉じる</Btn></Sheet>;
 }
 /** 控えから戻す。まだ遊んでいなければ、確かめずにそのまま始める */

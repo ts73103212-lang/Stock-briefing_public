@@ -39,7 +39,7 @@ export function opportunity(stocks: StockSim[]): number {
 
 /** 入口の根拠が弱い日は、ほかが完璧でも上位ランクに届かない */
 export function evaluate(b: Broker, calm: CalmEvent[], stocks: StockSim[], maxDdPct = 0): Score {
-  const reviews = b.trades.filter(t => !t.open).map(t => reviewTrade(b, t, stocks)), pnl = Math.round(b.realized), pnlPct = (pnl / b.capital) * 100, c = calmTotal(calm);
+  const reviews = b.trades.filter(t => !t.open).map(t => reviewTrade(b, t, stocks)), pnl = Math.round(b.realized), pnlPct = (pnl / Math.max(1, b.capital)) * 100, c = calmTotal(calm);
   const result = clamp(Math.round(50 + pnlPct * 22), 0, 100);
   if (!reviews.length) {
     const op = opportunity(stocks), j = Math.round(clamp(80 - op * 45, 58, 80)); const total = Math.round(j * 0.85 + 50 * 0.15);

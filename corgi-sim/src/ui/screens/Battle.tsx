@@ -3,13 +3,13 @@ import { BATTLES, battleOf, type Battle as Def, type BattleKey } from '../../con
 import type { Line } from '../../content/types';
 import { sumPoints, type DayPoints } from '../../engine/battle';
 import { DIFF_NAME } from '../../game/economy';
-import { battleInit, battleState, canPay, feeOf, quitBattle, save, startBattle, update, winsLeft, type BattleOut } from '../../game/store';
+import { battleInit, battleNeed, battleOpen, battleState, canPay, feeOf, quitBattle, save, startBattle, update, winsLeft, type BattleOut } from '../../game/store';
 import { START_ACCOUNT } from '../../game/save';
 import { Face, Say } from '../components/Frank';
 import { Btn, Confirm, Header, Icon, Pic, Sheet, type Ask } from '../components/ui';
-import { guardStart, resumeSession, startSession } from '../game';
+import { dropText, guardStart, resumeSession, startSession } from '../game';
 import { sfx } from '../lib/audio';
-import { man, pct, pick, tone, yen, signed } from '../lib/fmt';
+import { man, pct, pick, tone, yen, signed, manNow } from '../lib/fmt';
 import { motionOK } from '../lib/fx';
 import { FoeBook } from '../components/FoeBook';
 import { go, play, type CineKey } from '../nav';
@@ -58,8 +58,9 @@ export function BattleReport({ b, next }: { b: BattleOut; next: () => void }) {
 export function Battle() {
   const s = save.value, oniSeen = battleState(s, 'oni') === 'open', oni = !!s.battle.win.oni, R = s.battle.cur, act = !!s.active?.init.battle, [ask, setAsk] = useState<Ask | null>(null), [help, setHelp] = useState(false), cur = R && battleOf(R.key);
   const start = (B: Def) => {
-    const f = () => begin(B), fee = feeOf(B.key), pay = fee ? `口座から挑戦料${man(fee)}を払います（いま${man(s.account)}）。勝っても、途中でやめても戻りません。` : '';
-    if (R) setAsk({ title: '勝負の途中です', text: `${battleOf(R.key).name}とのバトルは棄権になり、負けとして記録されます。${s.active && !act ? '中断しているほかの相場も消えます。' : ''}${pay}`, ok: pay ? '棄権して払う' : '棄権する', cancel: '戻る', kind: 'sell', on: f });
+    if (!battleOpen(s)) { const zero = battleNeed(s) === '0章'; setAsk({ title: 'バトル', text: zero ? 'アカデミーの0章「準備運動」を終えると挑めます。4話だけの、短い授業です。' : 'アカデミー 1-3 を修了すると挑めます。', ok: zero ? '0章へ' : 'アカデミーへ', cancel: '閉じる', on: () => go(zero ? { n: 'academy', chapter: 0 } : { n: 'academy' }) }); return; }
+    const f = () => begin(B), fee = feeOf(B.key), pay = fee ? `口座から挑戦料${man(fee)}を払います（いま${manNow(s.account)}）。勝っても、途中でやめても戻りません。` : '';
+    if (R) setAsk({ title: '勝負の途中です', text: `${battleOf(R.key).name}とのバトルは棄権になり、負けとして記録されます。${s.active && !act ? dropText() : ''}${pay}`, ok: pay ? '棄権して払う' : '棄権する', cancel: '戻る', kind: 'sell', on: f });
     else if (pay) setAsk({ title: `${B.name}への挑戦権`, text: pay, ok: `${man(fee)}を払って挑む`, cancel: '戻る', on: () => guardStart(f) }); else guardStart(f);
   };
   return <div class="screen"><Header title="バトル" right={<button type="button" class="ibtn" aria-label="ルール" onClick={() => { sfx('tap'); setHelp(true); }}><b style={{ fontSize: 19 }}>？</b></button>} /><div class="scroll"><div class="wrap">
@@ -69,7 +70,7 @@ export function Battle() {
       if (st === 'hint') return <div class="bcard card shade-q oni-q" key={B.key}><div class="fig"><img src="./art/foe/oni_q34.webp" alt="" /></div><div class="grow"><h2>？？？</h2><p class="sm t3">笑わない影が、こちらを見ている。</p></div></div>;
       const lk = st === 'lock', p = BATTLES[BATTLES.indexOf(B) - 1]; return <div class={`bcard card ${w ? 'done' : ''} ${lk ? 'lk' : ''} ${B.key}`} key={B.key}><div class="fig">{B.key === 'oni' && <img class="aur" src="./art/foe/oni_aura.webp" alt="" />}<img src={`./art/${B.key === 'oni' ? 'foe/oni_q34' : B.key === 'daniele' ? 'foe/dan_front' : B.key === 'frank' ? 'frank/stand34' : `chars/${B.foe}_stand34`}.webp`} alt={B.name} /></div>
         <div class="grow"><div class="row" style={{ gap: 6 }}><span class="xs gold clip">{B.title}</span>{w > 0 && <Icon n="crown" cls="gold" />}</div><h2>{B.name}</h2><p class="xs t2">{B.style}</p><div class="row" style={{ flexWrap: 'wrap', gap: 5, margin: '6px 0' }}><span class="chip num">{B.days}日</span>{B.stocks > 1 && <span class="chip gold num">{B.stocks}銘柄</span>}<span class="chip">{DIFF_NAME[B.d - 1]}</span>{!B.short && <span class="chip">現物だけ</span>}{B.leverage > 1 && <span class="chip">信用2倍</span>}{B.money && <span class="chip gold">損益だけで勝負</span>}{B.money?.carry && <span class="chip gold">持ち金を持ち越し</span>}{(w > 0 || l > 0) && <span class="chip num">{w}勝{l}敗</span>}</div>
-          {lk ? <p class="sm t3 row" style={{ gap: 5 }}><Icon n="lock" /><span>{p!.name}に{B.need ? <>あと<b class="num">{winsLeft(s, B.key)}</b>勝すると</> : '勝つと'}挑めます</span></p> : R?.key === B.key ? <p class="sm gold">勝負の途中です</p> : <><Btn wide kind={w ? 'sub' : ''} disabled={!canPay(s, B.key)} onClick={() => start(B)}>{w ? 'もう一度勝負する' : '挑戦する'}</Btn>{!!feeOf(B.key) && <p class="xs t2" style={{ marginTop: 6 }}>挑戦料 <b class="num">{man(feeOf(B.key))}</b>{!canPay(s, B.key) && <>。口座が<b class="num">{man(START_ACCOUNT + feeOf(B.key))}</b>になると挑めます（いま<b class="num">{man(s.account)}</b>）</>}</p>}</>}{!w && !lk && <p class="xs t2 row" style={{ gap: 4, marginTop: 6 }}><Pic n="bone" s={18} /><span>はじめて勝つと <b class="num">{B.bones}</b>{B.gifts ? '＋特別な装いと部屋' : B.item && '＋特別な品'}{B.prize && <>＋<b class="gold">賞金<span class="num">{man(B.prize)}</span></b></>}＋フリートレードの仲間に</span></p>}</div></div>; })}</div>
+          {lk ? <p class="sm t3 row" style={{ gap: 5 }}><Icon n="lock" /><span>{p!.name}に{B.need ? <>あと<b class="num">{winsLeft(s, B.key)}</b>勝すると</> : '勝つと'}挑めます</span></p> : R?.key === B.key ? <p class="sm gold">勝負の途中です</p> : <><Btn wide kind={w ? 'sub' : ''} disabled={!canPay(s, B.key)} onClick={() => start(B)}>{w ? 'もう一度勝負する' : '挑戦する'}</Btn>{!!feeOf(B.key) && <p class="xs t2" style={{ marginTop: 6 }}>挑戦料 <b class="num">{man(feeOf(B.key))}</b>{!canPay(s, B.key) && <>。口座が<b class="num">{man(START_ACCOUNT + feeOf(B.key))}</b>になると挑めます（いま<b class="num">{manNow(s.account)}</b>）</>}</p>}</>}{!w && !lk && <p class="xs t2 row bn" style={{ gap: 4, marginTop: 6 }}><Pic n="bone" s={18} /><span>はじめて勝つと <b class="num">{B.bones}</b>{B.gifts ? '＋特別な装いと部屋' : B.item && '＋特別な品'}{B.prize && <>＋<b class="gold">賞金<span class="num">{man(B.prize)}</span></b></>}。フリートレードにも呼べます</span></p>}</div></div>; })}</div>
   </div></div>
     {help && <Sheet label="バトルのルール" onClose={() => setHelp(false)}><h2>バトルのルール</h2><div class="sm">
       <h3 class="rl">どの勝負も同じこと</h3><ul class="ul"><li>二人とも、同じ銘柄・同じ値動き・同じ持ち金で始めます。日が変わると、銘柄も地合いも変わります。</li><li>15:30の大引けで、持ったままの株（空売りも）は自動で清算され、その日の結果に入ります。</li><li>相手も、先の値動きは知りません。君と同じチャートだけを見て売買します。</li><li>全部の日の合計が高いほうの勝ち。同じなら、挑んだ君の勝ちです。</li><li>途中で中断しても、続きから遊べます。やめたり、別の相手や1日目からやり直したりすると、負けになります。</li><li>空売りや信用2倍を使う相手とは、君も同じものを使えます。ミライちゃんとは、おたがい現物の買いだけです。</li><li>一日が終わると、相手がどこで売り買いしたかを見られます。</li><li>はじめて勝った相手は、フリートレードに呼んで、一緒に取引できるようになります。</li><li>勝負の損益は、君の口座には入りません。口座に入るのは、はじめて勝ったときの賞金だけです。フランク先生は<b>50万円</b>{oniSeen && <>、「鬼」の先生は<b>100万円</b></>}。</li></ul>

@@ -1,6 +1,7 @@
 import type { Outcome, Toast } from './store';
 import type { FeatureId, PatternId, StatKey } from '../content/types';
 import type { Slot } from '../content/items';
+import { PATTERN_IDS } from '../content/types';
 import { SEAT_IDS, SEATS, type SeatId } from '../engine/rivals';
 import type { SavedSession } from '../engine/session';
 import { BATTLES, type BattleKey } from '../content/battles';
@@ -17,12 +18,15 @@ export interface BattleRun { key: BattleKey; id: string; me: DayPoints[]; foe: D
 /** 3 から、フランク先生は5日、鬼は5日・ダニエレは7日で持ち越しあり、持ち時間なし */
 export const RULES = 4;
 /** 途中の連続トレード（フリートレード）。me と foe は、終わった日の損益（円）。foe は仲間ごと */
-export interface FreeRun { id: string; days: number; d: 1 | 2 | 3 | 4 | 5; n: number; cap: number; seats: SeatId[]; me: number[]; foe: number[][] }
+export interface FreeRun { id: string; days: number; d: 1 | 2 | 3 | 4 | 5; n: number; cap: number; seats: SeatId[]; me: number[]; foe: number[][]; /** 前の日に出た会社。続けて出さない */ prev?: string[] }
 export interface BattleBook { cur: BattleRun | null; win: Partial<Record<BattleKey, number>>; lose: Partial<Record<BattleKey, number>>; seen: boolean;
   /** 解放の条件が今より易しかったころに、もう挑めるようになっていた相手。あとから閉じない */ open: BattleKey[];
+  /** 賞金を渡し終えた相手。1.8.0 の画面に新しい欄を消されても残るよう、ここに置く */ paid?: Partial<Record<BattleKey, number>>;
   /** ダニエレの登場の場面を見たか */ met?: boolean; /** ダニエレをはじめて越えた日と、合計のもうけ（円） */ crown?: { d: string; me: number; foe: number; days?: number } }
 /** 1.4.0 までの条件（1つ前の相手に1勝）で、もう挑めた相手 */
 export const openedBefore = (w: BattleBook['win']): BattleKey[] => BATTLES.filter((b, i) => i > 0 && !!w[BATTLES[i - 1]!.key]).map(b => b.key);
+/** もう勝っている相手の賞金は、渡し終えたことにする */
+export const markPaid = (b: BattleBook): BattleBook => { const p = BATTLES.filter(x => x.prize && b.win[x.key]); return p.length ? { ...b, paid: { ...b.paid, ...Object.fromEntries(p.map(x => [x.key, 1])) } } : b; };
 /** 1.5.0 までの決まりで、経験に合わせて最初から開いていた章 */
 export const openChBefore = (e: Experience) => (e === 'pro' ? 6 : e === 'some' ? 3 : 0);
 /** はじめる章の1つ前まで。飛ばした章は開いておく */
@@ -53,7 +57,7 @@ export interface SaveData {
   achievements: Record<string, number>;
   missions: { date: string; ids: string[]; prog: Record<string, number>; claimed: string[]; bonus: boolean };
   /** date は記録を付けた日、started は始めた日。途中でやめた日も、もう一度本番にはならない */
-  daily: { date: string; best: number; days: string[]; started?: string; /** 本番の条件。復習では、これをそのまま作り直す */ cfg?: DayConfig };
+  daily: { date: string; best: number; /** 終えた日 */ days: string[]; /** 途中でやめて、清算した日 */ quit?: string[]; started?: string; /** 本番の条件。復習では、これをそのまま作り直す */ cfg?: DayConfig };
   /** 授業を始めた回数。同じ一日を下見してからやり直せないよう、始めるたびに増やす */
   tries: Record<string, number>;
   login: { last: string; streak: number };
@@ -85,21 +89,37 @@ export const freshSave = (): SaveData => ({
 const KEY = 'corgi-sim/save', BAK = 'corgi-sim/save-prev';
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const isNum = (x: unknown) => typeof x === 'number' && Number.isFinite(x), nums = (x: unknown): x is number[] => Array.isArray(x) && x.every(isNum);
+const strs = (x: unknown) => Array.isArray(x) && x.every(v => typeof v === 'string');
 /** 続きから遊べる形の、連続トレードの途中経過か */
 const runOk = (q: unknown) => isObj(q) && typeof q.id === 'string' && [3, 5, 7].includes(q.days as number) && [1, 2, 3, 4, 5].includes(q.d as number) && [1, 3, 5].includes(q.n as number) && isNum(q.cap) && (q.cap as number) > 0
-  && Array.isArray(q.seats) && q.seats.length <= SEATS && q.seats.every(k => SEAT_IDS.includes(k as SeatId)) && nums(q.me) && q.me.length < (q.days as number) && Array.isArray(q.foe) && q.foe.length === q.seats.length && q.foe.every(f => nums(f) && f.length === (q.me as number[]).length);
+  && Array.isArray(q.seats) && q.seats.length <= SEATS && q.seats.every((k, i, a) => SEAT_IDS.includes(k as SeatId) && a.indexOf(k) === i) && !(q.seats.includes('frank') && q.seats.includes('oni')) && nums(q.me) && q.me.length < (q.days as number) && (q.prev === undefined || strs(q.prev)) && Array.isArray(q.foe) && q.foe.length === q.seats.length && q.foe.every(f => nums(f) && f.length === (q.me as number[]).length);
+
+const only = <V>(x: Record<string, V>, ok: (v: unknown, k: string) => boolean) => Object.fromEntries(Object.entries(x).filter(([k, v]) => ok(v, k)));
+/** 続きを開ける形か。中の条件まで見る */
+const activeOk = (a: unknown) => { if (!isObj(a) || !Array.isArray(a.log) || !isNum(a.ticks) || !isObj(a.init)) return false; const { cfg: c, battle: b } = a.init; return isObj(c) && typeof c.code === 'string' && isNum(c.capital) && strs(c.patterns) && (!b || (isObj(b) && BATTLES.some(x => x.key === b.key))); };
+const daysOk = (x: unknown) => Array.isArray(x) && x.every(p => isObj(p) && isNum(p.total) && isNum(p.pnl));
+const recordOk = (r: unknown) => isObj(r) && isNum(r.at) && typeof r.code === 'string' && typeof r.mode === 'string' && (PATTERN_IDS as readonly string[]).includes(r.pat as string) && [r.d, r.pnl, r.pct, r.cap, r.j, r.n].every(isNum) && nums(r.ax);
+/** 入れ物の中まで見て、形の違う中身を捨てる。1つ壊れただけで、画面が開けなくならないように */
+function tidy(s: SaveData) {
+  const f = freshSave() as unknown as Record<string, Record<string, unknown>>, o = s as unknown as Record<string, Record<string, unknown>>;
+  for (const k of ['settings', 'missions', 'daily', 'login', 'pet', 'guard', 'battle']) { const a = f[k]!, b = { ...o[k]! }; for (const [n, v] of Object.entries(a)) if (v !== null && (Array.isArray(v) ? !Array.isArray(b[n]) : isObj(v) ? !isObj(b[n]) : typeof b[n] !== typeof v || (typeof v === 'number' && !isNum(b[n])))) b[n] = v; o[k] = b; }
+  for (const k of ['stats', 'tries', 'achievements']) o[k] = only(o[k]!, isNum); for (const k of ['win', 'lose']) o.battle![k] = only(o.battle![k] as Record<string, unknown>, isNum);
+  s.stages = only(s.stages, v => isObj(v) && Array.isArray(v.stars)); s.patterns = only(s.patterns, v => isObj(v) && isNum(v.n)); s.marks = only(s.marks, isObj); s.records = s.records.filter(recordOk); s.assets = s.assets.filter(a => isObj(a) && typeof a.d === 'string' && isNum(a.v)); s.missions.ids = s.missions.ids.filter(x => typeof x === 'string'); s.daily.days = s.daily.days.filter(x => typeof x === 'string'); if (s.daily.quit && !strs(s.daily.quit)) delete s.daily.quit;
+}
 
 /** 欠けた項目は初期値で補い、型の違う項目は捨てる。版が上がったらここに移行処理を足す */
 export function migrate(x: unknown): SaveData | null {
   if (!isObj(x) || x.v !== 1 || typeof x.xp !== 'number') return null; const f = freshSave() as unknown as Record<string, unknown>, out: Record<string, unknown> = { ...f };
   for (const k of Object.keys(f)) { const a = f[k], b = x[k]; if (b === undefined) continue; if (a === null || (k === 'active' || k === 'env' || k === 'last')) out[k] = b; else if (Array.isArray(a)) { if (Array.isArray(b)) out[k] = b; } else if (isObj(a)) { if (isObj(b)) out[k] = { ...a, ...b }; } else if (typeof a === typeof b && (typeof b !== 'number' || Number.isFinite(b))) out[k] = b; }
-  const s = out as unknown as SaveData; if (x.top === undefined) s.top = s.exp; if (typeof x.openCh !== 'number') { s.openCh = openChBefore(s.top); s.must = !s.onboarded; } s.xp = Math.max(0, s.xp); s.bones = Math.max(0, Math.round(s.bones)); if (s.active && (!isObj(s.active) || !Array.isArray(s.active.log))) s.active = null; if (s.last && (!isObj(s.last) || !isObj(s.last.s) || !isObj(s.last.out))) s.last = null;
-  const R = s.battle.cur; if (R && (!isObj(R) || typeof R.id !== 'string' || !BATTLES.some(b => b.key === R.key) || !Array.isArray(R.me) || !Array.isArray(R.foe) || R.me.length !== R.foe.length)) s.battle = { ...s.battle, cur: null };
+  const s = out as unknown as SaveData; tidy(s); if (x.top === undefined) s.top = s.exp; if (typeof x.openCh !== 'number') { s.openCh = openChBefore(s.top); s.must = !s.onboarded; } s.xp = Math.max(0, s.xp); s.bones = Math.max(0, Math.round(s.bones)); if (!activeOk(s.active)) s.active = null; if (s.last && (!isObj(s.last) || !isObj(s.last.s) || !isObj(s.last.out))) s.last = null;
+  const R = s.battle.cur; if (R && (!isObj(R) || typeof R.id !== 'string' || !BATTLES.some(b => b.key === R.key) || !daysOk(R.me) || !daysOk(R.foe) || R.me.length !== R.foe.length)) s.battle = { ...s.battle, cur: null };
   // 決まりが変わった相手との途中の勝負は、負けにせずに取り消す
   const C = s.battle.cur; if (C && C.v !== RULES && BATTLES.findIndex(b => b.key === C.key) >= 2) { s.battle = { ...s.battle, cur: null }; if (s.active?.init?.battle) s.active = null; }
   if (!runOk(s.run)) s.run = null;
   if (!isObj(x.battle) || !Array.isArray(x.battle.open)) s.battle = { ...s.battle, open: openedBefore(s.battle.win) };
   if (!isObj(x.marks)) s.owe = s.onboarded;
+  // 1.10.0 と 1.11.0 の記録には、渡した印がない。勝っている相手の分は、もう渡してある
+  if (!isObj(s.battle.paid)) { delete s.battle.paid; if (isObj(x.marks)) s.battle = markPaid(s.battle); }
   // 前の版で「鬼」に勝っている人にも、あとから足した品を渡す
   if (s.battle.win.oni) s.owned = [...new Set([...s.owned, ...(BATTLES.find(b => b.key === 'oni')!.gifts ?? [])])];
   if (![0.5, 1, 2, 4, 8].includes(s.settings.speed)) s.settings = { ...s.settings, speed: s.settings.speed < 0.5 ? 0.5 : 1 }; delete (s.settings as unknown as Record<string, unknown>)['music']; return s;
