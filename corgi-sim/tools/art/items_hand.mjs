@@ -7,7 +7,7 @@ const PALM = 'M340,395L377.4,414.6L377.2,419C376.6,424 375.6,428 377,432.6L379,4
 /** 握りから下に出る柄と、指のすき間からのぞく柄 */
 // main にも柄を丸ごと描く（着せると手に隠れる。ショップの一覧で柄が欠けて見えないように）
 let shadow = true;
-const grip = (g, draw, clip = PALM) => {
+export const grip = (g, draw, clip = PALM) => {
   shadow = false; g.g(SHEET); draw(g); g.end(); shadow = true;
   g.on('front').g(SHEET).clip(clip); draw(g); g.end().end().on('main');
 };

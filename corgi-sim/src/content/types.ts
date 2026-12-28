@@ -118,7 +118,7 @@ export type Goal =
 export type Difficulty = 1 | 2 | 3 | 4 | 5; // 見習い・一人前・熟練・相場師・鬼
 
 /** 遊びながら解放される機能 */
-export type FeatureId = 'limit' | 'short' | 'board' | 'indicators' | 'margin' | 'multi' | 'daily' | 'dojo' | 'free' | 'oni';
+export type FeatureId = 'limit' | 'short' | 'board' | 'indicators' | 'margin' | 'multi' | 'five' | 'daily' | 'dojo' | 'free' | 'oni';
 
 export interface Stage {
   id: string;              // '0-1' 〜 '6-5'
@@ -152,7 +152,7 @@ export type StatKey =
   | 'calmDays' | 'goodLosses' | 'skillWins' | 'watchDays' | 'dailyDone' | 'drills' | 'drillHits' | 'loginDays'
   | 'bestStreak' | 'patternsSeen' | 'patternsBoth' | 'level' | 'itemsOwned' | 'bond' | 'stagesCleared'
   | 'stars' | 'beatDaisuke' | 'beatKuro' | 'beatMirai' | 'shortTrades' | 'limitOrders' | 'termsRead'
-  | 'parallels' | 'proverbs' | 'pets' | 'reviews' | 'bestScore' | 'bigR' | 'battleWins' | 'battleRank';
+  | 'parallels' | 'proverbs' | 'pets' | 'reviews' | 'bestScore' | 'bigR' | 'battleWins' | 'battleRank' | 'marks' | 'guards';
 
 export interface Achievement {
   id: string;

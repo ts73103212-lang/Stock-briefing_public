@@ -2,19 +2,22 @@ import { computed, signal } from '@preact/signals';
 import { ACHIEVEMENTS, MISSIONS } from '../content/achievements';
 import { BATTLES, battleOf, type BattleKey } from '../content/battles';
 import { itemById, type Item, type Slot } from '../content/items';
+import { guardOf, nextMark, type Mark, type MarkLog } from '../content/marks';
 import { PROVERBS } from '../content/proverbs';
 import { FIRST, LATER, PATH, stageById, STAGES } from '../content/stages';
+import { titleNow } from '../content/titles';
 import { PATTERN_IDS, type Achievement, type FeatureId, type Goal, type Mission, type MissionKind, type PatternId, type Proverb, type Stage, type StatKey } from '../content/types';
 import { battlePoints, matchOf, sumPoints, type DayPoints } from '../engine/battle';
 import { PATTERN_POOL } from '../engine/day';
 import { wasTextbook } from '../engine/debrief';
 import { dayEnv, internalEnv, parseEnv } from '../engine/env';
 import { hash32, makeCode, Rng } from '../engine/rng';
-import type { Trade } from '../engine/broker';
-import { ENGINE, type Session, type SessionInit } from '../engine/session';
+import type { Broker, Trade } from '../engine/broker';
+import { ENGINE, Session, type SavedSession, type SessionInit } from '../engine/session';
 import { levelOf, sessionReward, type Reward } from './economy';
 import { cameFrom, forget, mirror, offer, recover } from './keep';
 import { freshSave, loadSave, newerSave, RULES, SKIP, START_ACCOUNT, wipeSave, writeSave, type Experience, type SaveData, type SessionRecord, type Settings } from './save';
+import { tally } from './tally';
 
 export const save = signal<SaveData>(loadSave());
 let timer = 0, dirty = false;
@@ -42,13 +45,13 @@ const peak = (s: SaveData, k: StatKey, v: number) => { if (v > stat(s, k)) s.sta
 export const setting = <K extends keyof Settings>(k: K, v: Settings[K]) => update(s => { s.settings = { ...s.settings, [k]: v }; });
 
 /** 獲得のお知らせ。画面側が順番に表示する */
-export type Toast = { t: 'ach'; a: Achievement } | { t: 'mission'; m: Mission } | { t: 'level'; from: number; to: number } | { t: 'feature'; f: FeatureId } | { t: 'item'; i: Item } | { t: 'proverb'; p: Proverb } | { t: 'info'; text: string };
+export type Toast = { t: 'ach'; a: Achievement } | { t: 'mission'; m: Mission } | { t: 'level'; from: number; to: number } | { t: 'feature'; f: FeatureId } | { t: 'item'; i: Item } | { t: 'proverb'; p: Proverb } | { t: 'info'; text: string } | { t: 'mark'; m: Mark; g: MarkLog['g'] };
 export const toasts = signal<Toast[]>([]);
 export const notify = (x: Toast) => { toasts.value = [...toasts.value, x]; };
 
 export const FEATURE_NAME: Record<FeatureId, { name: string; desc: string }> = {
   free: { name: 'フリートレード', desc: '好きな銘柄と難易度で遊べる' }, daily: { name: '今日の相場', desc: '日替わりの相場に挑戦できる' }, limit: { name: '指値注文', desc: '値段を決めて待ちぶせできる' }, indicators: { name: '分析ツール', desc: 'ボリンジャーバンド・RSI・価格帯別出来高' },
-  dojo: { name: '先読み道場', desc: '分かれ道の見込みを当てる練習' }, board: { name: '板と歩み値', desc: '注文の並びと約定の流れが見える' }, short: { name: '空売り', desc: '値下がりをねらう売買。損に上限がないので注意' }, margin: { name: '信用倍率2倍', desc: '熟練以上のフリートレードで、余力が2倍に。リスクも2倍' }, multi: { name: '3銘柄同時', desc: '3つの銘柄を見比べて売買できる' }, oni: { name: '難易度「鬼」', desc: 'フランク先生の本気' },
+  dojo: { name: '先読み道場', desc: '分かれ道の見込みを当てる練習' }, board: { name: '板と歩み値', desc: '注文の並びと約定の流れが見える' }, short: { name: '空売り', desc: '値下がりをねらう売買。損に上限がないので注意' }, margin: { name: '信用倍率2倍', desc: '熟練以上のフリートレードで、余力が2倍に。リスクも2倍' }, multi: { name: '3銘柄同時', desc: 'フリートレードで、3つの銘柄を見比べて売買できる' }, five: { name: '5銘柄同時', desc: 'フリートレードで、5つの銘柄から選んで売買できる' }, oni: { name: '難易度「鬼」', desc: 'フランク先生の本気' },
 };
 export function unlock(s: SaveData, f: FeatureId, quiet = false) { if (s.features.includes(f)) return; s.features = [...s.features, f]; if (!quiet) notify({ t: 'feature', f }); }
 export function grantItem(s: SaveData, id: string, quiet = false) { const i = itemById(id); if (!i || s.owned.includes(id)) return; s.owned = [...s.owned, id]; bump(s, 'itemsOwned'); if (!quiet) notify({ t: 'item', i }); }
@@ -78,7 +81,7 @@ export const nextStage = computed(() => courseOf(save.value).find(x => !save.val
 
 /** 1日1回の来訪処理。間が空いても責めない（連続は1日までなら途切れない） */
 export function visit(): { days: number; bonus: number } | null {
-  const s0 = save.value, t = today(); if (!s0.onboarded) return null; if (s0.login.last === t) { if (s0.missions.date !== t) update(s => rollMissions(s, t), true); return null; } const gap = s0.login.last ? dayDiff(s0.login.last, t) : 1; let bonus = 0;
+  if (save.value.onboarded && save.value.owe) update(settleOwed, true); const s0 = save.value, t = today(); if (!s0.onboarded) return null; if (s0.login.last === t) { if (s0.missions.date !== t) update(s => rollMissions(s, t), true); return null; } const gap = s0.login.last ? dayDiff(s0.login.last, t) : 1; let bonus = 0;
   // 端末の日付が戻っている間は、来訪に数えない。大きくずれていたときだけ、数え始めの日を直す
   if (gap < 0) { update(s => { if (gap < -2) s.login = { ...s.login, last: t }; if (s.missions.date !== t) rollMissions(s, t); }, true); return null; }
   update(s => { const streak = gap <= 2 ? s.login.streak + 1 : 1; bonus = 20 + Math.min(7, streak) * 5; s.login = { last: t, streak }; s.bones += bonus; bump(s, 'loginDays'); peak(s, 'bestStreak', streak); rollMissions(s, t); checkAch(s); }, true);
@@ -92,10 +95,46 @@ export function progress(s: SaveData, kind: MissionKind, n = 1, ok: (m: Mission)
   if (!s.missions.bonus && s.missions.ids.length && s.missions.claimed.length === s.missions.ids.length) { s.missions = { ...s.missions, bonus: true }; s.bones += 100; s.bond += 2; notify({ t: 'info', text: 'ミッションをすべて達成！ 骨コイン+100' }); }
 }
 export function checkAch(s: SaveData) {
-  s.stats = { ...s.stats, bond: s.bond, patternsSeen: PATTERN_IDS.filter(p => (s.patterns[p]?.tb ?? 0) + (s.patterns[p]?.bt ?? 0) > 0).length, patternsBoth: PATTERN_IDS.filter(p => s.patterns[p]?.tb && s.patterns[p]?.bt).length, stagesCleared: Object.keys(s.stages).length, stars: Object.values(s.stages).reduce((a, x) => a + x.stars.filter(Boolean).length, 0), proverbs: s.proverbs.length, termsRead: s.terms.length, itemsOwned: Math.max(0, s.owned.length - 4), level: levelOf(s.xp).level };
+  s.stats = { ...s.stats, ...tally(s) };
   for (const a of ACHIEVEMENTS) if (!s.achievements[a.id] && stat(s, a.stat) >= a.need) { s.achievements = { ...s.achievements, [a.id]: Date.now() }; s.bones += a.bones; notify({ t: 'ach', a }); if (a.item) grantItem(s, a.item); }
 }
 export const addBond = (s: SaveData, n: number) => { s.bond += n; };
+
+// ───────── 運用口座 ─────────
+/** いま名のる称号 */
+export const myTitle = computed(() => titleNow(levelOf(save.value.xp).level, save.value.battle.win, save.value.title, save.value.marks));
+export const pickTitle = (pick: string) => update(s => { s.title = pick; }, true);
+/** 節目に届いたか。1回で2つ越えることもある。渡したものは、あとで口座が減っても取り上げない */
+function reach(s: SaveData, d = today()) { const g = guardOf(s.guard.dd); for (let m = nextMark(s.marks); m && s.account >= m.yen; m = nextMark(s.marks)) { s.marks = { ...s.marks, [m.yen]: { d, g } }; s.guard = { ...s.guard, hi: s.account, dd: 0 }; for (const i of m.items) grantItem(s, i, true); notify({ t: 'mark', m, g }); } }
+/** 口座のお金を動かす。売買の損益は、守りの成績に入れる。賞金と挑戦料（flow）は、減った割合が変わらないよう、最高額もいっしょに動かす */
+export function moveAccount(s: SaveData, yen: number, flow = false) {
+  const was = s.account, G = s.guard, t = today(); s.account = Math.max(0, Math.round(was + yen)); s.assets = [...s.assets.filter(z => z.d !== t), { d: t, v: s.account }].slice(-400);
+  if (flow) s.guard = { ...G, hi: Math.max(s.account, was > 0 ? Math.round((G.hi * s.account) / was) : s.account) }; else { const hi = Math.max(G.hi, s.account), dd = 1 - s.account / Math.max(1, hi); s.guard = { hi, dd: Math.max(G.dd, dd), worst: Math.max(G.worst, dd) }; }
+  reach(s);
+}
+/** 損益が口座に残る相場か（復習、授業、バトルは残らない） */
+export const isReal = (i: SessionInit) => !i.assisted && (i.mode === 'free' || i.mode === 'daily');
+/** いま全部を成行で手じまいしたときの、一日の損益（株数が多いときのすべりも入れる） */
+export const cutPnl = (b: Broker): number => { let y = b.realized; for (const p of b.pos.values()) y += p.side * (b.quote(p.stock, p.side > 0 ? -1 : 1, p.qty) - p.avg) * p.qty; return Math.round(y); };
+/** 中断した相場の、その時点の損益。建玉は、いま手じまいできる値段で数える。開けない記録（作り方が変わった、壊れた）では 0 */
+function openPnlOf(a: SavedSession): number { if ((a.v ?? 1) !== ENGINE) return 0; try { return cutPnl(Session.resume(a).broker); } catch { return 0; } }
+/** 本番の相場を途中でやめたら、その時の値段で全部を手じまいして、損益を口座に入れる。見てから無かったことにはできない */
+function walkOut(s: SaveData) { const a = s.active; if (!a || !isReal(a.init)) return; s.active = null; const yen = openPnlOf(a); if (yen) moveAccount(s, yen); }
+/** 中断中の本番の、いまの損益 */
+export const openPnl = (): number => (save.value.active ? openPnlOf(save.value.active) : 0);
+/** 始める直前の条件。中断中の本番を清算し、フリートレードの元手を、いまの口座に合わせる */
+export function readyInit(i: SessionInit): SessionInit { if (save.value.active && isReal(save.value.active.init)) quitSession(); return i.mode === 'free' && !i.assisted ? { ...i, cfg: { ...i.cfg, capital: Math.round(save.value.account) } } : i; }
+/** いまの相場をやめる */
+export const quitSession = () => update(s => { walkOut(s); s.active = null; }, true);
+/** フリートレードで同時に見られる銘柄の数。3つは授業 5-2 の修了か、クロさんに挑めるようになったら。5つは、ダニエレに挑めるようになったら */
+const openStocks = (s: SaveData) => { if (battleState(s, 'kuro') === 'open') unlock(s, 'multi'); if (battleState(s, 'daniele') === 'open') { unlock(s, 'multi'); unlock(s, 'five'); } };
+export const stocksOf = (s: SaveData): (1 | 3 | 5)[] => (s.features.includes('five') ? [1, 3, 5] : s.features.includes('multi') ? [1, 3] : [1]);
+/** 1.9.0 までの記録に、それまでの分の節目と、勝った相手の賞金を渡す。減りは資産グラフから数える（ちょうど10万円きざみの減りは挑戦料とみる） */
+function settleOwed(s: SaveData) {
+  if (!s.owe) return; s.owe = false; const now = s.account, log = s.assets; s.guard = { hi: START_ACCOUNT, dd: 0, worst: 0 }; s.account = START_ACCOUNT;
+  for (const a of [...log, { d: today(), v: now }]) { const d = a.v - s.account; if (s.account < 900_000 && a.v === START_ACCOUNT) { s.account = a.v; s.guard = { ...s.guard, hi: a.v, dd: 0 }; continue; } s.account = a.v; const G = s.guard; if (d < 0 && d % 100_000 === 0) s.guard = { ...G, hi: Math.max(a.v, G.hi + d) }; else { const hi = Math.max(G.hi, a.v), dd = 1 - a.v / Math.max(1, hi); s.guard = { hi, dd: Math.max(G.dd, dd), worst: Math.max(G.worst, dd) }; } reach(s, a.d); }
+  s.assets = log; const won = BATTLES.filter(b => b.prize && s.battle.win[b.key]).reduce((n, b) => n + b.prize!, 0); if (won) { notify({ t: 'info', text: `これまでのバトルの賞金、${won / 10_000}万円が口座に入りました` }); moveAccount(s, won, true); } openStocks(s); checkAch(s);
+}
 
 // ───────── 相場の用意 ─────────
 /** 信用取引（空売りか信用2倍）がまだ開いていなければ、現物だけの口座。同じ日に、同じお金で同じ銘柄を買い直せない */
@@ -138,21 +177,21 @@ export function battleInit(): SessionInit | null {
 }
 const drop = (s: SaveData) => { const R = s.battle.cur; if (!R) return; s.battle = { ...s.battle, cur: null, lose: { ...s.battle.lose, [R.key]: (s.battle.lose[R.key] ?? 0) + 1 } }; };
 /** 新しい勝負を始める。挑戦料が払えなければ、何もせずに false */
-export function startBattle(key: BattleKey): boolean { if (!canPay(save.value, key)) return false; const fee = feeOf(key); update(s => { drop(s); if (fee) { s.account -= fee; const t = today(); s.assets = [...s.assets.filter(z => z.d !== t), { d: t, v: s.account }].slice(-400); } if (s.active?.init.battle) s.active = null; s.battle = { ...s.battle, seen: true, cur: { key, id: makeCode(new Rng(`${Date.now()}|${performance.now()}|${salt++}`)), me: [], foe: [], v: RULES } }; }, true); return true; }
+export function startBattle(key: BattleKey): boolean { if (save.value.active && isReal(save.value.active.init)) quitSession(); if (!canPay(save.value, key)) return false; const fee = feeOf(key); update(s => { drop(s); if (fee) moveAccount(s, -fee, true); if (s.active?.init.battle) s.active = null; s.battle = { ...s.battle, seen: true, cur: { key, id: makeCode(new Rng(`${Date.now()}|${performance.now()}|${salt++}`)), me: [], foe: [], v: RULES } }; }, true); return true; }
 /** 途中でやめたら、その勝負は負け */
 export const quitBattle = () => update(s => { drop(s); if (s.active?.init.battle) s.active = null; }, true);
-export interface BattleOut { key: BattleKey; day: number; days: number; me: DayPoints[]; foe: DayPoints[]; end: 'win' | 'lose' | null; first: boolean; /** 戴冠の場面を見せるか */ crown?: boolean }
+export interface BattleOut { /** 口座に入った賞金 */ prize?: number; key: BattleKey; day: number; days: number; me: DayPoints[]; foe: DayPoints[]; end: 'win' | 'lose' | null; first: boolean; /** 戴冠の場面を見せるか */ crown?: boolean }
 function settleBattle(s: SaveData, x: Session, reward: Reward): BattleOut | null {
   const b = x.init.battle, R = s.battle.cur, rv = x.rivalScores()[0]; if (!b || !R || !rv || R.key !== b.key || R.me.length !== b.day || !x.init.cfg.code.startsWith(`BT-${R.id}-`)) return null;
   const B = battleOf(R.key), me = [...R.me, battlePoints(x.result(), !!B.money)], foe = [...R.foe, battlePoints(rv.score, !!B.money)], end = me.length >= B.days ? matchOf(me, foe) : null, first = end === 'win' && !s.battle.win[B.key];
   if (!end) { s.battle = { ...s.battle, cur: { ...R, me, foe } }; return { key: B.key, day: b.day, days: B.days, me, foe, end, first }; }
   s.battle = { ...s.battle, cur: null, [end]: { ...s.battle[end], [B.key]: (s.battle[end][B.key] ?? 0) + 1 } };
   const crown = end === 'win' && B.key === 'daniele' && !s.battle.crown; if (crown) s.battle = { ...s.battle, crown: { d: today(), me: sumPoints(me), foe: sumPoints(foe), days: B.days } };
-  if (end === 'win') { const n = first ? B.bones : Math.round(B.bones / 5), e = Math.round(n * 0.6); reward.parts.push({ name: `${B.name}に勝利${first ? '（はじめて）' : ''}`, xp: e, bones: n }); reward.xp += e; reward.bones += n; bump(s, 'battleWins'); peak(s, 'battleRank', BATTLES.indexOf(B) + 1); if (first && B.item) grantItem(s, B.item); if (first) for (const g of B.gifts ?? []) grantItem(s, g); }
-  return { key: B.key, day: b.day, days: B.days, me, foe, end, first, ...(crown ? { crown } : {}) };
+  if (end === 'win') { const n = first ? B.bones : Math.round(B.bones / 5), e = Math.round(n * 0.6); reward.parts.push({ name: `${B.name}に勝利${first ? '（はじめて）' : ''}`, xp: e, bones: n }); reward.xp += e; reward.bones += n; bump(s, 'battleWins'); peak(s, 'battleRank', BATTLES.indexOf(B) + 1); if (first && B.item) grantItem(s, B.item); if (first) for (const g of B.gifts ?? []) grantItem(s, g); if (first && B.prize) moveAccount(s, B.prize, true); openStocks(s); }
+  return { key: B.key, day: b.day, days: B.days, me, foe, end, first, ...(first && B.prize ? { prize: B.prize } : {}), ...(crown ? { crown } : {}) };
 }
 /** 取引を始めるときの記録。下見してからのやり直しを、本番として数えないため */
-export function beginSession(i: SessionInit) { update(s => { s.last = null; if (s.active?.init.battle && !i.battle) { drop(s); s.active = null; } if (i.mode === 'daily' && !i.assisted) s.daily = { ...s.daily, started: today(), cfg: { ...i.cfg, env: { ...i.cfg.env, notes: [] } } }; if (i.stageId) s.tries = { ...s.tries, [i.stageId]: (s.tries[i.stageId] ?? 0) + 1 }; }, true); }
+export function beginSession(i: SessionInit) { update(s => { s.last = null; walkOut(s); if (s.active?.init.battle && !i.battle) { drop(s); s.active = null; } if (i.mode === 'daily' && !i.assisted) s.daily = { ...s.daily, started: today(), cfg: { ...i.cfg, env: { ...i.cfg.env, notes: [] } } }; if (i.stageId) s.tries = { ...s.tries, [i.stageId]: (s.tries[i.stageId] ?? 0) + 1 }; }, true); }
 /** 日誌に残っている一日を、そのまま作り直す */
 export function recordInit(r: SessionRecord): SessionInit | null { const st = r.stage ? stageById(r.stage) : undefined; return r.pats && r.env ? { cfg: { code: r.code, difficulty: r.d, patterns: r.pats, env: r.env, capital: r.cap, ...(r.lesson ? lessonOf(st) : {}) }, mode: 'replay', leverage: save.value.features.includes('margin') && r.d >= 3 ? 2 : 1, coach: save.value.settings.coach, assisted: true, ...(st?.cash ? { cash: true } : cashOf(save.value)) } : null; }
 /** 相場コードの書き方のゆれ（全角、小文字、いろいろな横棒、横棒の抜け）をそろえる */
@@ -177,7 +216,7 @@ export function judgeGoal(g: Goal, x: Session): boolean {
 }
 /** 一度も売買しなかった日には、達成にならない目標 */
 const NEED_TRADE: Goal['id'][] = ['no_chase', 'no_nanpin', 'use_stop', 'use_target', 'risk_under', 'tag_all', 'flat_by_close'];
-export interface Outcome { reward: Reward; goals: { text: string; ok: boolean; fresh: boolean }[] | null; firstClear: boolean; proverb: Proverb | null; stamps: { id: PatternId; tb: boolean; fresh: boolean }[]; xpFrom: number; rescued: boolean; rivals: ReturnType<Session['rivalScores']>; battle?: BattleOut }
+export interface Outcome { reward: Reward; goals: { text: string; ok: boolean; fresh: boolean }[] | null; firstClear: boolean; proverb: Proverb | null; stamps: { id: PatternId; tb: boolean; fresh: boolean }[]; xpFrom: number; rescued: boolean; rivals: ReturnType<Session['rivalScores']>; battle?: BattleOut; /** 口座の動き */ acct?: { from: number; to: number } }
 
 /** 清算は1つの取引につき1回だけ。もう一度呼ばれても、前の結果を返す */
 const settled = new WeakMap<Session, Outcome>();
@@ -196,7 +235,7 @@ export function finishSession(x: Session): Outcome {
     }
     if (I.battle) { const b = settleBattle(s, x, reward); if (b) out.battle = b; }
     s.bones += reward.bones; addXp(s, reward.xp); s.bond += I.assisted ? 0 : 1;
-    if (I.mode === 'free') { s.account = Math.max(0, Math.round(s.account + sc.pnl)); const t = today(), a = s.assets.filter(z => z.d !== t); s.assets = [...a, { d: t, v: s.account }].slice(-400); }
+    if (isReal(I)) { const from = s.account; moveAccount(s, sc.pnl); out.acct = { from, to: s.account }; }
     if (I.mode === 'daily' && !I.assisted) { const t = I.cfg.code.slice(4); s.daily = { ...s.daily, ...(t === today() ? { date: t, best: sc.judgement } : {}), days: [...s.daily.days.filter(d => d !== t), t].slice(-400) }; bump(s, 'dailyDone'); progress(s, 'daily'); }
     if (!I.assisted) {
       bump(s, 'sessions'); bump(s, 'trades', T.length); bump(s, 'wins', T.filter(t => t.pnl > 0).length); if (!sc.watch && sc.rank === 'S') bump(s, 'sRanks'); if (!sc.watch && sc.rank === 'A') bump(s, 'aRanks');
@@ -221,7 +260,7 @@ export const closeLast = () => { if (save.value.last) update(s => { s.last = nul
 /** 解説を最後まで読んだごほうび */
 export function finishReview() { let n = 0; update(s => { n = 12; s.bones += n; bump(s, 'reviews'); progress(s, 'review'); checkAch(s); }); return n; }
 export const needsRescue = computed(() => save.value.account < 900_000);
-export function rescue() { update(s => { s.account = START_ACCOUNT; s.restarts++; s.assets = [...s.assets, { d: today(), v: s.account }]; }, true); }
+export function rescue() { update(s => { s.account = START_ACCOUNT; s.guard = { ...s.guard, hi: START_ACCOUNT, dd: 0 }; s.restarts++; s.assets = [...s.assets, { d: today(), v: s.account }]; }, true); }
 
 export function buy(i: Item): boolean { if (save.value.bones < i.price || save.value.owned.includes(i.id)) return false; update(s => { s.bones -= i.price; grantItem(s, i.id, true); s.equip = { ...s.equip, [i.slot]: i.id }; s.bond += 1; checkAch(s); }, true); return true; }
 export const equip = (slot: Slot, id: string | null) => update(s => { s.equip = { ...s.equip, [slot]: slot === 'room' ? id ?? 'room_study' : id }; });

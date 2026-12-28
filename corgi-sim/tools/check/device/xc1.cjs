@@ -5,7 +5,7 @@ run(async x => { const { p, w, chk, go } = x;
   await p.click('.duo .mini >> nth=0'); await w(400); await chk('mission'); await p.keyboard.press('Escape'); await w(250);
   await go({ n: 'market' }); await chk('market'); await p.click('text=今日の地合い'); await w(400); await chk('season'); await p.keyboard.press('Escape'); await w(250);
   await p.click('.btn:has-text("相場コード")'); await w(400); await chk('code'); await p.keyboard.press('Escape'); await w(250);
-  await p.click('text=3銘柄を同時に'); await w(400); await chk('market3', false);
+  await p.click('[aria-label="銘柄の数"] button:has-text("3銘柄")'); await w(400); await chk('market3', false);
   await go({ n: 'learn' }); await chk('learn'); await go({ n: 'academy', chapter: 1 }); await chk('acad'); await p.click('.slots button:nth-child(5)'); await w(300); await chk('acad5', false);
   await go({ n: 'book' }); await chk('book'); await p.click('.pat:not(.un)'); await w(400); await chk('bookp'); await p.keyboard.press('Escape'); await w(250);
   await go({ n: 'terms' }); await chk('terms'); await p.evaluate(() => { nav.term.value = 'vwap'; }); await w(400); await chk('term'); await p.keyboard.press('Escape'); await w(250);

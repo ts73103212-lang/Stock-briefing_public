@@ -19,7 +19,8 @@ import { Gauge } from '../components/plots';
 import { Btn, Count, Guilloche, Icon, Meter, Pic, Stars, Term } from '../components/ui';
 import { startSession } from '../game';
 import { BattleReport, finale, playDay } from './Battle';
-import { pct, pick, signed, tone, yen } from '../lib/fmt';
+import { NextMark } from './Marks';
+import { pct, pick, signed, tone } from '../lib/fmt';
 import { buzz, sfx } from '../lib/audio';
 import { coins, confetti, sparks } from '../lib/fx';
 import { go, hold, play, setOnBack } from '../nav';
@@ -97,6 +98,6 @@ function Rewards() {
     {o.goals && stage && <div class="card gilt"><div class="head"><h2>今日の目標</h2><Stars s={save.value.stages[stage.id]!.stars} size={24} /></div><ul class="goals" style={{ marginTop: 6 }}>{o.goals.map((g, i) => <li class={`row ${g.ok ? '' : 't3'}`} key={i}><Icon n={g.ok ? 'starFull' : 'star'} /><span class="grow">{g.text}</span>{g.fresh && <span class="chip gold">NEW</span>}</li>)}</ul></div>}
     <div class="card"><h2 style={{ fontSize: 17 }}>相場図鑑のスタンプ</h2>{o.stamps.map((x, i) => <div class="row" key={i} style={{ marginTop: 8 }}><span class="stampm on">{x.tb ? '教科書' : '裏切り'}</span><div class="grow"><b>{PATTERNS[x.id].name}</b><div class="xs t2">{x.fresh ? 'はじめて押したスタンプです！' : '2種類そろうと、図鑑の1ページが完成します。'}</div></div>{x.fresh && <span class="chip gold">NEW</span>}</div>)}</div>
     {o.proverb && <div class="card gilt pv"><div class="row"><Pic n="scrollCard" s={54} /><div class="grow"><span class="xs t3">格言カード {'★'.repeat(o.proverb.rarity)}</span><h2 style={{ fontSize: 20, color: 'var(--gold-hi)' }}>{o.proverb.text}</h2></div></div><p class="sm t2" style={{ marginTop: 6 }}>{o.proverb.meaning}</p></div>}
-    {I.mode === 'free' && <div class="row card"><span class="grow sm t2">運用口座</span><b class="num" style={{ fontSize: 20 }}>{yen(save.value.account)}</b></div>}
+    {o.acct && <><div class="row card"><span class="grow"><span class="sm t2" style={{ display: 'block' }}>運用口座</span><span class={`num sm ${tone(o.acct.to - o.acct.from)}`}>{signed(o.acct.to - o.acct.from)}円</span></span><b class="num" style={{ fontSize: 22 }}><Count v={t ? o.acct.to : o.acct.from} from={o.acct.from} ms={1100} />円</b></div><NextMark /></>}
     <div class="col" style={{ gap: 10 }}>{o.battle && <Btn wide icon="next" onClick={() => (o.battle!.end ? finale(o.battle!) : playDay())}>{o.battle.end ? '決着の場面へ' : `${o.battle.day + 2}日目へ進む`}</Btn>}{canNext ? <Btn wide icon="next" onClick={() => leave(() => go({ n: 'academy', chapter: nx.chapter }))}>次の授業へ</Btn> : play.again && I.mode === 'free' ? <Btn wide icon="chart" onClick={() => go({ n: 'market' })}>次の相場を選ぶ</Btn> : null}{play.again && <Btn wide kind="sub" icon="replay" onClick={() => { const a = play.again!; startSession(a(), a); }}>{I.mode === 'free' || I.mode === 'replay' ? '同じ相場コードで復習する' : 'もう一度挑戦する'}</Btn>}<Btn wide kind={!canNext && !play.again && !o.battle ? '' : 'sub'} icon="home" onClick={() => leave(() => go({ n: 'home' }))}>ホームに戻る</Btn></div></>;
 }

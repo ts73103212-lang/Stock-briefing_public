@@ -76,6 +76,17 @@ export const ITEMS: Item[] = [
   { id: 'hat_oni', slot: 'hat', name: '額の鬼面', desc: '顔はかくさない。本気は、額に上げておく。', rarity: 4, price: 0, how: 'バトルでフランク先生「鬼」に勝つ', secret: true },
   { id: 'body_oni', slot: 'body', name: '鬼の羽織', desc: 'すそは炎でも、頭の中は静かに。', rarity: 4, price: 0, how: 'バトルでフランク先生「鬼」に勝つ', secret: true },
   { id: 'room_oni', slot: 'room', name: '鬼の間', desc: '勝った人だけが通される、先生の奥座敷。', rarity: 4, price: 0, how: 'バトルでフランク先生「鬼」に勝つ', secret: true },
+  // 口座の節目のごほうび（どの節目でもらうかは marks.ts）。次の節目の品だけ、着せ替えに並んで試着できる
+  { id: 'neck_leaf', slot: 'neck', name: '若葉のブローチ', desc: '芽が出たら、水をやりすぎないこと。', rarity: 2, price: 0, how: '口座が350万円の節目に届く', secret: true },
+  { id: 'hand_neko', slot: 'hand', name: '招き猫', desc: 'クロさんに、似ていると言わないこと。', rarity: 2, price: 0, how: '口座が400万円の節目に届く', secret: true },
+  { id: 'hat_captain', slot: 'hat', name: '船長の帽子', desc: '風を読む人の、白い帽子。', rarity: 3, price: 0, how: '口座が500万円の節目に届く', secret: true },
+  { id: 'body_captain', slot: 'body', name: '船長のコート', desc: '金ボタンは、無事に帰った航海の数。', rarity: 3, price: 0, how: '口座が700万円の節目に届く', secret: true },
+  { id: 'hand_senryo', slot: 'hand', name: '千両箱', desc: '重い。けれど、しっぽは軽い。', rarity: 4, price: 0, how: '口座が1,000万円の節目に届く', secret: true },
+  { id: 'body_kinran', slot: 'body', name: '金襴の陣羽織', desc: '大台に乗った日の、晴れ着。', rarity: 4, price: 0, how: '口座が1,000万円の節目に届く', secret: true },
+  { id: 'room_kin', slot: 'room', name: '黄金の茶室', desc: '金の壁に、湯の音だけ。', rarity: 4, price: 0, how: '口座が2,000万円の節目に届く', secret: true },
+  { id: 'hat_shachi', slot: 'hat', name: '金のしゃちほこ', desc: '天守のてっぺんから、火の用心。', rarity: 4, price: 0, how: '口座が3,000万円の節目に届く', secret: true },
+  { id: 'body_royal', slot: 'body', name: '王さまのマント', desc: '引きずるほど長い。脚が短いから、なおさら。', rarity: 4, price: 0, how: '口座が5,000万円の節目に届く', secret: true },
+  { id: 'room_tenshu', slot: 'room', name: '月夜の天守', desc: '城下の灯が、ぜんぶ見える。', rarity: 4, price: 0, how: '口座が1億円の節目に届く', secret: true },
 ];
 
 export const itemById = (id: string): Item | undefined => ITEMS.find(i => i.id === id);

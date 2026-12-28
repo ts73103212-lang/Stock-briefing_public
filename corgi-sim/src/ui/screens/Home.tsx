@@ -3,14 +3,13 @@ import { GREETINGS, HOME_TALK, PET_LINES } from '../../content/lines';
 import { battleOf, type BattleKey } from '../../content/battles';
 import { seasonOf } from '../../content/seasons';
 import { BOND_STORIES } from '../../content/stories';
-import { titleNow } from '../../content/titles';
 import type { CharId, FrankMood, Line } from '../../content/types';
 import { stageById } from '../../content/stages';
 import { VOL_LABEL } from '../../engine/env';
 import type { SessionInit } from '../../engine/session';
 import { DIFF_NAME } from '../../game/economy';
 import { storageOk } from '../../game/save';
-import { battleOpen, dailyOpen, env, grantItem, level, missions, needsRescue, nextStage, pet, prepped, rescue, save, today, update } from '../../game/store';
+import { battleOpen, dailyOpen, env, grantItem, level, missions, myTitle, needsRescue, nextStage, pet, prepped, rescue, save, today, update } from '../../game/store';
 import { charName, Rig, Typed } from '../components/Frank';
 import { Feedback } from '../components/Feedback';
 import { flipFull, HomeGuide } from '../components/Keep';
@@ -31,7 +30,7 @@ const whatOf = (i: SessionInit) => { const st = i.stageId ? stageById(i.stageId)
 const BUD: Record<Exclude<CharId, 'frank'>, string> = { mirai: 'mirai_stand34', daisuke: 'daisuke_stand34', kuro: 'kuro_stand34', daniele: '../foe/dan_q34' };
 
 export function Home() {
-  const s = save.value, L = level.value, T = titleNow(L.level, s.battle.win), st = nextStage.value, E = env.value, ms = missions.value, doneN = ms.filter(m => m.done).length, dd = s.daily.date === today();
+  const s = save.value, L = level.value, T = myTitle.value, st = nextStage.value, E = env.value, ms = missions.value, doneN = ms.filter(m => m.done).length, dd = s.daily.date === today();
   const [line, setLine] = useState<Line>(() => greet(homeGap.v)), last = useRef<Exclude<CharId, 'frank'>>((['mirai', 'daisuke', 'kuro'] as const)[(new Date().getDate() + s.records.length) % 3]!); if (line.who !== 'frank') last.current = line.who; const buddy = last.current; const [talk, setTalk] = useState(true), [hop, setHop] = useState(0), [mis, setMis] = useState(false), [ask, setAsk] = useState<Ask | null>(null), [fb, setFb] = useState(false), [hs, setHs] = useState(false), guide = OS !== 'pc' && !standalone() && !s.guided && s.records.length >= 1, box = useRef<HTMLDivElement>(null);
   const told = () => update(z => { z.seenItems = [...z.seenItems, 'ch0']; }, true);
   const story = BOND_STORIES.find(b => s.bond >= b.bond && !s.stories.includes(b.bond));
@@ -40,7 +39,7 @@ export function Home() {
   useEffect(() => { const t = setInterval(() => { if (!document.hidden) chat(); }, 16000); return () => clearInterval(t); }, []);
   const main = s.active ? { t: '続きから', h: '中断した相場に戻る', d: whatOf(s.active.init), on: () => resumeSession(s.active!) } : s.last ? { t: '前回の相場', h: '解説の続きを読む', d: '先生が、まだ話し足りないみたいです', on: reopenLast } : s.battle.cur ? { t: 'バトル', h: `${battleOf(s.battle.cur.key).name}・${s.battle.cur.me.length + 1}日目`, d: '勝負の続きが待っています', on: () => go({ n: 'battle' }) } : st && (s.exp === 'new' || dd || (s.must ? !st.chapter || st.chapter === s.openCh + 1 : st.chapter === 1)) ? { t: '今日の授業', h: `${st.id} ${st.title}`, d: st.teach, on: () => go({ n: 'academy', chapter: st.chapter }) } : dailyOpen() && s.features.includes('daily') ? { t: '今日の相場', h: '日替わりの相場に挑む', d: '難易度ごとに、中身が変わります', on: () => go({ n: 'market' }) } : { t: '相場に出る', h: 'フリートレード', d: '好きな銘柄と難易度で', on: () => go({ n: 'market' }) };
   return <div class="screen home"><img class="bg" src={roomSrc(s.equip.room)} alt="" /><div class="shade" />
-    <header class="bar"><button type="button" class="lv" onClick={() => go({ n: 'records' })} aria-label={`レベル${L.level} ${T.title}`}><span class="rk"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="18.5" fill="none" stroke="#24407a" stroke-width="3.5" /><circle cx="21" cy="21" r="18.5" fill="none" stroke="#e8c871" stroke-width="3.5" stroke-linecap="round" pathLength="100" stroke-dasharray={`${(L.into / L.need) * 100} 100`} transform="rotate(-90 21 21)" /></svg>{L.level}</span><span style={{ minWidth: 0 }}><b class={`clip ${T.king ? 'king' : ''}`}>{T.king && <Icon n="crown" />}{T.title}</b><span class="xs t2 num">{man(s.account)}</span></span></button><span class="grow" /><Bones />{canFull && !standalone() && <IBtn n="expand" cls={full.value ? 'fs on' : 'fs'} label={full.value ? '全画面をやめる' : '全画面にする'} onClick={() => void flipFull()} />}<IBtn n="settings" label="設定" onClick={() => go({ n: 'settings' })} /></header>
+    <header class="bar"><button type="button" class="lv" onClick={() => go({ n: 'records' })} aria-label={`レベル${L.level} ${T.title}`}><span class="rk"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="18.5" fill="none" stroke="#24407a" stroke-width="3.5" /><circle cx="21" cy="21" r="18.5" fill="none" stroke="#e8c871" stroke-width="3.5" stroke-linecap="round" pathLength="100" stroke-dasharray={`${(L.into / L.need) * 100} 100`} transform="rotate(-90 21 21)" /></svg>{L.level}</span><span style={{ minWidth: 0 }}><b class={`clip ${T.king || T.gold ? 'king' : ''}`}>{T.king && <Icon n="crown" />}{T.title}</b><span class="xs t2 num">{man(s.account)}</span></span></button><span class="grow" /><Bones />{canFull && !standalone() && <IBtn n="expand" cls={full.value ? 'fs on' : 'fs'} label={full.value ? '全画面をやめる' : '全画面にする'} onClick={() => void flipFull()} />}<IBtn n="settings" label="設定" onClick={() => go({ n: 'settings' })} /></header>
     <div class="stagebox" ref={box}><div class="bub"><button type="button" class="say tail-b" style={{ width: '100%', '--tx': line.who === 'frank' ? '45%' : '82%' }} onClick={() => chat()} aria-live="polite"><b class="who">{charName(line.who)}</b><Typed key={line.text} text={line.text} onDone={() => setTalk(false)} /></button></div>
       <button type="button" class="hero" onClick={stroke} aria-label="フランク先生をなでる"><Rig mood={line.who === 'frank' ? (line.mood as FrankMood) : 'smile'} talk={talk && line.who === 'frank'} hop={hop} /></button><img class={`buddy ${buddy}`} key={buddy} src={`./art/chars/${BUD[buddy]}.webp`} alt={charName(buddy)} onClick={() => { sfx('tap'); chat(buddy); }} style={line.who === buddy ? { translate: '0 -3%' } : {}} /></div>
     <div class="dock"><div class="wrap">

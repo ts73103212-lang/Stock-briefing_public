@@ -3,6 +3,7 @@ import type { FeatureId, PatternId, StatKey } from '../content/types';
 import type { Slot } from '../content/items';
 import type { SavedSession } from '../engine/session';
 import { BATTLES, type BattleKey } from '../content/battles';
+import type { MarkLog } from '../content/marks';
 import type { DayPoints } from '../engine/battle';
 import type { Quadrant, Rank } from '../engine/evaluate';
 import type { DayConfig, MarketEnv } from '../engine/types';
@@ -32,6 +33,8 @@ export interface SessionRecord {
   /** 同じ一日を作り直すための条件 */
   pats?: PatternId[]; env?: MarketEnv; lesson?: boolean;
 }
+/** 口座の守りの成績。hi は前の節目からのいちばん高い額、dd は前の節目から、worst はこれまでで、口座がいちばん減った割合（0〜1）。1日の終わりの口座で数え、挑戦料と賞金は入れない */
+export interface Guard { hi: number; dd: number; worst: number }
 export interface SaveData {
   v: 1; created: number; updated: number;
   onboarded: boolean; exp: Experience; /** これまでに選んだ、いちばん上の経験。開いた難易度や章は、経験を下げても閉じない */ top: Experience; tutorial: boolean;
@@ -55,6 +58,9 @@ export interface SaveData {
   terms: string[]; proverbs: string[]; stories: number[]; seenItems: string[];
   records: SessionRecord[]; assets: { d: string; v: number }[];
   battle: BattleBook;
+  /** 届いた口座の節目（鍵は額） */ marks: Record<string, MarkLog>; guard: Guard;
+  /** 名のる称号。空なら自動（titles.ts の titleNow） */ title: string;
+  /** 1.9.0 までの記録。それまでの分の節目と賞金を、まだ渡していない */ owe: boolean;
   /** 感想のお願いを出したか */
   asked: boolean;
   /** ホーム画面に置く案内を見たか */
@@ -70,7 +76,7 @@ export const freshSave = (): SaveData => ({
   xp: 0, bones: 120, bond: 0, account: START_ACCOUNT, restarts: 0, stats: {},
   owned: ['hat_top', 'neck_tie', 'hand_pointer', 'room_study'], equip: { hat: 'hat_top', neck: 'neck_tie', hand: 'hand_pointer', room: 'room_study' },
   stages: {}, openCh: 0, must: true, features: [], patterns: {}, achievements: {}, missions: { date: '', ids: [], prog: {}, claimed: [], bonus: false }, daily: { date: '', best: 0, days: [] },
-  login: { last: '', streak: 0 }, pet: { date: '', n: 0 }, terms: [], proverbs: [], stories: [], seenItems: [], records: [], assets: [], active: null, env: null, tries: {}, last: null, battle: { cur: null, win: {}, lose: {}, seen: false, open: [] }, asked: false, guided: false,
+  login: { last: '', streak: 0 }, pet: { date: '', n: 0 }, terms: [], proverbs: [], stories: [], seenItems: [], records: [], assets: [], active: null, env: null, tries: {}, last: null, battle: { cur: null, win: {}, lose: {}, seen: false, open: [] }, marks: {}, guard: { hi: START_ACCOUNT, dd: 0, worst: 0 }, title: '', owe: false, asked: false, guided: false,
 });
 
 const KEY = 'corgi-sim/save', BAK = 'corgi-sim/save-prev';
@@ -85,6 +91,7 @@ export function migrate(x: unknown): SaveData | null {
   // 決まりが変わった相手との途中の勝負は、負けにせずに取り消す
   const C = s.battle.cur; if (C && C.v !== RULES && BATTLES.findIndex(b => b.key === C.key) >= 2) { s.battle = { ...s.battle, cur: null }; if (s.active?.init?.battle) s.active = null; }
   if (!isObj(x.battle) || !Array.isArray(x.battle.open)) s.battle = { ...s.battle, open: openedBefore(s.battle.win) };
+  if (!isObj(x.marks)) s.owe = s.onboarded;
   // 前の版で「鬼」に勝っている人にも、あとから足した品を渡す
   if (s.battle.win.oni) s.owned = [...new Set([...s.owned, ...(BATTLES.find(b => b.key === 'oni')!.gifts ?? [])])];
   if (![0.5, 1, 2, 4, 8].includes(s.settings.speed)) s.settings = { ...s.settings, speed: s.settings.speed < 0.5 ? 0.5 : 1 }; delete (s.settings as unknown as Record<string, unknown>)['music']; return s;

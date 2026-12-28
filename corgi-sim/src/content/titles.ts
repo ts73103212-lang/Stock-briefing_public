@@ -1,3 +1,5 @@
+import { MARKS } from './marks';
+
 /** レベルに応じた称号。level に達した時点で名のれる。note は先生からのひとこと（30字以内）。 */
 export const TITLES: { level: number; title: string; note: string }[] = [
   { level: 1, title: 'まっさらな見習い', note: '白いノートは、書きがいがあるね' },
@@ -22,8 +24,13 @@ export const TITLES: { level: number; title: string; note: string }[] = [
 
 /** ダニエレに勝った人だけの、このゲームで最高の称号。レベルの称号より優先して名のる */
 export const KING = { title: '相場の王', note: '頂の椅子は、君のものだ' };
-/** いま名のる称号 */
-export const titleNow = (level: number, win: Partial<Record<string, number>>): { title: string; note: string; king: boolean } => (win.daniele ? { ...KING, king: true } : { ...titleForLevel(level), king: false });
+export interface Named { title: string; note: string; king: boolean; /** 口座の節目でもらった称号 */ gold?: boolean }
+/** 名のれる称号。pick は保存に使う名前（L=レベル、M=口座の節目、K=相場の王）。並びは、もらいにくいものが上 */
+export function titlesOf(level: number, win: Partial<Record<string, number>>, marks: Record<string, unknown> = {}): (Named & { pick: string; from: string })[] {
+  return [...(win.daniele ? [{ pick: 'K', ...KING, king: true, from: 'ダニエレに勝つ' }] : []), ...MARKS.filter(m => marks[m.yen]).reverse().map(m => ({ pick: `M${m.yen / 10_000}`, title: m.title, note: m.note, king: false, gold: true, from: `口座が${m.yen >= 1e8 ? '1億円' : `${(m.yen / 10_000).toLocaleString('ja-JP')}万円`}に届く` })), ...TITLES.filter(t => t.level <= level).reverse().map(t => ({ pick: `L${t.level}`, title: t.title, note: t.note, king: false, from: `レベル${t.level}` }))];
+}
+/** いま名のる称号。選んでいなければ、いちばん新しいレベルの称号（ダニエレに勝っていれば、相場の王） */
+export const titleNow = (level: number, win: Partial<Record<string, number>>, pick = '', marks: Record<string, unknown> = {}): Named => (pick && titlesOf(level, win, marks).find(t => t.pick === pick)) || (win.daniele ? { ...KING, king: true } : { ...titleForLevel(level), king: false });
 /** そのレベルで名のれる、いちばん上の称号 */
 export const titleForLevel = (level: number): (typeof TITLES)[number] =>
   TITLES.reduce((best, t) => (t.level <= level ? t : best), TITLES[0]!);

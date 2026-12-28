@@ -7,7 +7,7 @@ import { dueIn, overLunch } from '../engine/scenarios/report';
 import { ENGINE, Session, type SavedSession, type SessionEvent, type SessionInit } from '../engine/session';
 import type { StockSim } from '../engine/stock';
 import { clock, CONT, LOT, roundTick, SUB } from '../engine/tse';
-import { beginSession, finishSession, flush, notify, save, stageInit, toasts, update } from '../game/store';
+import { beginSession, finishSession, flush, isReal, notify, openPnl, readyInit, save, stageInit, toasts, update } from '../game/store';
 import { buzz, heat, sfx } from './lib/audio';
 import { coins, pop } from './lib/fx';
 import { pick, signed } from './lib/fmt';
@@ -137,14 +137,14 @@ export function cashPlan(B: Broker, i: number, side: Side, qty: number, fill = B
 export function qtyOf(x: Session, s: StockSim, d: DraftOrder): number { const max = maxOf(x.broker, s.idx, d); return d.by === 'risk' ? riskQty(x, s, d, 1) : d.by === 'max' ? max : d.by === 'half' ? Math.min(max, Math.max(LOT, Math.floor(max / 2 / LOT) * LOT)) : Math.min(max, d.qty || LOT); }
 export function riskQty(x: Session, s: StockSim, d: DraftOrder, pctRisk: number): number { const px = entryPx(s, d), r = d.stop === null ? px * s.spec.sigma * 1.1 : Math.max(s.tickYen, Math.abs(px - d.stop)); const q = Math.floor((x.broker.equity * pctRisk) / 100 / r / LOT) * LOT; return Math.max(0, Math.min(Math.max(LOT, q), maxOf(x.broker, s.idx, d))); }
 
-export function startSession(init: SessionInit, again: (() => SessionInit) | null) { beginSession(init); play.s = new Session(init); play.out = null; play.again = again; play.reviewed = play.outro = false; go({ n: 'trade' }); }
+export function startSession(want: SessionInit, again: (() => SessionInit) | null) { const init = readyInit(want); beginSession(init); play.s = new Session(init); play.out = null; play.again = again; play.reviewed = play.outro = false; go({ n: 'trade' }); }
 const restore = (a: SavedSession) => { try { return (a.v ?? 1) === ENGINE ? Session.resume(a) : null; } catch { return null; } };
 /** 同じ条件でもう一度。授業は新しい一日、それ以外は同じ一日の復習になる */
 const againOf = (i: SessionInit) => () => { const st = i.stageId ? stageById(i.stageId) : undefined; return st ? stageInit(st) : { ...i, assisted: true, mode: 'replay' as const }; };
 /** 読みかけの解説を開き直す */
 export function reopenLast() { const L = save.value.last, x = L && restore(L.s); if (!L || !x) { update(s => { s.last = null; }, true); notify({ t: 'info', text: '更新のため、この日の解説は開けませんでした。成績は残っています' }); return; } play.s = x; play.out = { ...L.out, rivals: x.rivalScores() }; play.again = L.s.init.battle ? null : againOf(L.s.init); play.reviewed = false; play.outro = false; if (!toasts.value.length && L.t?.length) toasts.value = L.t; go({ n: 'result' }); }
 /** 中断中の相場があるときは、消してよいか確かめてから始める */
-export const dropText = () => (save.value.active?.init.battle ? '新しく始めると、中断しているバトルは棄権になり、負けとして記録されます。' : '新しく始めると、中断した相場は消えます。');
+export const dropText = () => (save.value.active?.init.battle ? '新しく始めると、中断しているバトルは棄権になり、負けとして記録されます。' : save.value.active && isReal(save.value.active.init) ? `新しく始めると、中断した相場はその時の値段で手じまいになります。損益${signed(openPnl())}円が口座に入り、続きは遊べません。` : '新しく始めると、中断した相場は消えます。');
 export const askStart = signal<(() => void) | null>(null);
 export const guardStart = (f: () => void) => { if (save.value.active) askStart.value = f; else f(); };
 export function resumeSession(a: SavedSession) {

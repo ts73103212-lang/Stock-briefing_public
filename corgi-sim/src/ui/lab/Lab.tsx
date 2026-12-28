@@ -3,6 +3,7 @@ import { ACHIEVEMENTS } from '../../content/achievements';
 import { BATTLES, battleOf, type BattleKey } from '../../content/battles';
 import { GLOSSARY } from '../../content/glossary';
 import { ITEMS } from '../../content/items';
+import { MARKS } from '../../content/marks';
 import { PROVERBS } from '../../content/proverbs';
 import { stageById, STAGES } from '../../content/stages';
 import { BOND_STORIES, OPENING, SEATED } from '../../content/stories';
@@ -10,7 +11,7 @@ import { PATTERN_IDS, type FeatureId, type Line, type PatternId } from '../../co
 import type { DayPoints } from '../../engine/battle';
 import { Session } from '../../engine/session';
 import { DIFF_NAME } from '../../game/economy';
-import { battleInit, beginSession, checkAch, finishSession, freeInit, newCode, notify, resetAll, save, stageInit, startBattle, toasts, today, update, visit } from '../../game/store';
+import { battleInit, beginSession, checkAch, finishSession, freeInit, moveAccount, newCode, notify, resetAll, save, stageInit, startBattle, toasts, today, update, visit } from '../../game/store';
 import { Btn, Icon, Sheet } from '../components/ui';
 import { startSession } from '../game';
 import { sfx } from '../lib/audio';
@@ -25,7 +26,7 @@ const rich = () => { if (save.value.account < 5_000_000) update(s => { s.account
  * 作った人が中身を確かめるための画面。`vite build --mode lab` で作った版だけに入る（ふつうの版の配布物には含まれない）。
  */
 const open = signal(false);
-const ALL: FeatureId[] = ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi', 'oni'];
+const ALL: FeatureId[] = ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi', 'oni', 'five'];
 const LADDER: BattleKey[] = ['mirai', 'daisuke', 'kuro', 'frank', 'oni', 'daniele'];
 const quiet = (f: () => void) => { const n = toasts.value.length; f(); toasts.value = toasts.value.slice(0, n); };
 /** 何人目まで勝ったことにするか */
@@ -55,6 +56,12 @@ function skipDay(k: BattleKey) { if (!save.value.onboarded) unlockAll(); rich();
 function lesson(id: string) { if (!save.value.onboarded) unlockAll(); const st = stageById(id)!; go({ n: 'story', title: `${st.id} ${st.title}`, lines: st.intro, then: () => startSession(stageInit(st), () => stageInit(st)), back }); }
 /** 新しく始めた人のアカデミーの開き方。遊んだ記録は変わるので、最後に「全機能を開放」で戻す */
 function academy(exp: 'new' | 'some' | 'pro', zero: boolean) { update(s => { s.onboarded = s.must = true; s.exp = s.top = exp; s.openCh = { new: 0, some: 2, pro: 3 }[exp]; s.stages = zero ? Object.fromEntries(['0-1', '0-2', '0-3', '0-4'].map(i => [i, { stars: [true, true, true] as [boolean, boolean, boolean], best: 90, plays: 1 }])) : {}; }, true); go({ n: 'academy' }); }
+/** 節目をまだ1つも受け取っていない口座にする */
+const bare = (yen: number, n = 0) => { if (!save.value.onboarded) unlockAll(); const ids = new Set(MARKS.flatMap(m => m.items)); update(s => { s.active = null; s.owe = false; s.title = ''; s.account = yen; s.marks = Object.fromEntries(MARKS.slice(0, n).map((m, i) => [m.yen, { d: today(), g: (i % 3) as 0 | 1 | 2 }])); s.guard = { hi: yen, dd: 0, worst: 0.12 }; s.owned = [...s.owned.filter(i => !ids.has(i)), ...MARKS.slice(0, n).flatMap(m => m.items)]; if (ids.has(s.equip.room ?? '')) s.equip = { ...s.equip, room: 'room_study' }; }, true); };
+/** i番目の節目に届いたところ */
+function mark(i: number, silent = false) { bare(Math.round(MARKS[i]!.yen * 0.97), i); go({ n: 'home' }); const f = () => update(s => { moveAccount(s, Math.round(MARKS[i]!.yen * 1.004) - s.account); }, true); if (silent) quiet(f); else f(); }
+/** 節目がまだ無かった版で、520万円まで行ってから減り、鬼まで勝っている人が、はじめてこの版を開いたとき */
+function owed() { bare(4_300_000); update(s => { s.owe = true; s.assets = [3_000_000, 3_600_000, 3_420_000, 5_200_000, 4_300_000].map((v, i) => ({ d: `2026-12-2${i}`, v })); s.battle = { ...s.battle, win: wins(5) }; }, true); go({ n: 'home' }); visit(); }
 function day(code: string, d: 1 | 2 | 3 | 4 | 5, pat: PatternId) { const i = freeInit(code, d, 1, pat); startSession({ ...i, mode: 'free', assisted: false }, null); }
 
 const Row = ({ t, children }: { t: string; children: preact.ComponentChildren }) => <div class="row" style={{ flexWrap: 'wrap', gap: 6, padding: '6px 0', borderTop: '1px solid var(--line)' }}><b class="sm" style={{ width: 96, flex: 'none' }}>{t}</b><div class="row grow" style={{ flexWrap: 'wrap', gap: 6 }}>{children}</div></div>;
@@ -73,9 +80,12 @@ export function LabButton() {
       <Row t="新しい授業">{STAGES.slice(30).map(x => <B key={x.id} n={`${x.id} ${x.title}`} on={() => lesson(x.id)} />)}</Row>
       <Row t="席に座った後"><B n="株は初めて" on={() => scene('君の席', SEATED.new)} /><B n="少しやったことがある" on={() => scene('君の席', SEATED.some)} /><B n="ふだんから取引" on={() => scene('君の席', SEATED.pro)} /></Row>
       <Row t="章の開き方"><B n="初めて・0章の前" on={() => academy('new', false)} /><B n="初めて・0章の後" on={() => academy('new', true)} /><B n="少し・0章の後" on={() => academy('some', true)} /><B n="ふだんから・0章の後" on={() => academy('pro', true)} /></Row>
+      <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>口座の節目</h2><p class="xs t3" style={{ marginBottom: 6 }}>押すと、口座をその金額まで増やして、届いたときのお祝いを出します。1つ前までの節目は、受け取り済みにします。</p>
+      <Row t="届いた場面">{MARKS.map((m, i) => <B key={m.yen} n={`${(m.yen / 10_000).toLocaleString('ja-JP')}万円 ${m.title}`} on={() => mark(i)} />)}</Row>
+      <Row t="そのほか"><B n="節目の画面（まだ0個）" on={() => { bare(3_000_000); go({ n: 'marks' }); }} /><B n="節目の画面（5つめまで）" on={() => { mark(4, true); go({ n: 'marks' }); }} /><B n="前の版から来た人の初回" on={owed} /><B n="5銘柄で始める" on={() => { if (!save.value.onboarded) unlockAll(); startSession(freeInit(newCode(), 3, 5), null); }} /></Row>
       <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>物語</h2><Row t="はじまり"><B n="オープニング" on={() => scene('相場アカデミーへ', OPENING)} /></Row><Row t="先生との絆">{BOND_STORIES.map(b => <B key={b.bond} n={b.title} on={() => scene(b.title, b.lines, 'room_study')} />)}</Row>
       <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>そのほか</h2><Row t="お知らせ"><B n="昇級証書" on={() => { go({ n: 'home' }); notify({ t: 'level', from: 9, to: 10 }); }} /><B n="新しい機能" on={() => { go({ n: 'home' }); notify({ t: 'feature', f: 'margin' }); }} /><B n="特別な品" on={() => { go({ n: 'home' }); notify({ t: 'item', i: ITEMS.find(i => i.id === 'body_silver')! }); }} /></Row>
-      <Row t="数字"><B n="骨コイン+10,000" on={() => update(z => { z.bones += 10_000; }, true)} /><B n="口座を1,000万円に" on={() => update(z => { z.account = 10_000_000; }, true)} /><B n="口座を80万円に（再起）" on={() => update(z => { z.account = 800_000; }, true)} /></Row>
+      <Row t="数字"><B n="骨コイン+10,000" on={() => update(z => { z.bones += 10_000; }, true)} /><B n="口座を1,000万円に（節目は動かさない）" on={() => update(z => { z.account = 10_000_000; }, true)} /><B n="口座を80万円に（再起）" on={() => update(z => { z.account = 800_000; }, true)} /></Row>
       <Row t="最初から"><B n="記録を消して、はじめから" on={() => { resetAll(); play.s = null; go({ n: 'title' }); }} /></Row>
       <Btn wide kind="quiet" cls="mt" onClick={() => { open.value = false; }}>閉じる</Btn></Sheet></div>}</>;
 }

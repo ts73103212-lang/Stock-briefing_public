@@ -3,7 +3,7 @@ export const body = {};
 const def = (id, thumb, opt, fn) => { body[id] = { thumb, opt, make() { const g = new Item(id, opt); reseed(5); fn(g); return g; } }; };
 
 /** えりの内側から胸毛がふわっとはみ出す毛並み。edge は上→下の点列、side は外側の向き(-1:左 1:右) */
-function ruff(g, edge, side, step = 21, amp = 11, fill = '#fdebd0') {
+export function ruff(g, edge, side, step = 21, amp = 11, fill = '#fdebd0') {
   const F = resample(edge, 3), P = []; let out = '', back = [];
   for (let k = 0; k < F.length - 4; k += Math.max(4, Math.round(step / 3 * (.7 + rnd() * .75)))) P.push(F[k]);
   P.push(F[F.length - 1]); const n = P.length - 1;
@@ -19,13 +19,13 @@ function ruff(g, edge, side, step = 21, amp = 11, fill = '#fdebd0') {
 }
 // 裾の落ち影は体の内側だけに落とす
 const LEGS = 'M232,770L238,800L246,828L262,858L274,890L340,892L374,862L424,864L452,892L520,892L530,862L546,838L556,812L566,770Z';
-const hemShade = (g, d) => g.clip(LEGS).p(d, '#a85f22', 0, 0, 'opacity=".34"').end();
+export const hemShade = (g, d) => g.clip(LEGS).p(d, '#a85f22', 0, 0, 'opacity=".34"').end();
 
 // 体の外周（毛先より少し外）
-const LEFT = 'C282,582 264,626 248,660C232,690 217,722 212,752C209,782 214,806 222,826';
-const RIGHT = 'C592,806 598,776 594,740C590,700 576,650 556,598';
+export const LEFT = 'C282,582 264,626 248,660C232,690 217,722 212,752C209,782 214,806 222,826';
+export const RIGHT = 'C592,806 598,776 594,740C590,700 576,650 556,598';
 /** 上着の胴。hem は左裾→右裾の曲線 */
-const coat = (hem, neckL = '322,442', neckR = '534,442') => `M${neckL}C308,448 296,456 286,466C296,500 300,530 292,560${LEFT}${hem}${RIGHT}C540,560 538,500 552,466C548,456 542,448 ${neckR}`;
+export const coat = (hem, neckL = '322,442', neckR = '534,442') => `M${neckL}C308,448 296,456 286,466C296,500 300,530 292,560${LEFT}${hem}${RIGHT}C540,560 538,500 552,466C548,456 542,448 ${neckR}`;
 
 /** 右の広袖（はっぴ・羽織）。腕の後ろ(main)と手前(front)の両方に描く */
 function wideSleeveR(g, fill, deco, inner) {
@@ -264,8 +264,8 @@ def('body_oni', [176, 420, 470, 470], {}, g => {
 });
 
 // ---------------------------------------------------------------- サンタの服
-const slim = 'M322,442C298,444 274,454 258,470C234,498 206,538 200,566C198,588 208,606 218,618C238,622 262,612 280,596C296,568 306,540 308,508C310,484 314,462 322,442Z';
-function slimSleeveR(g, fill, deco, cuff) {
+export const slim = 'M322,442C298,444 274,454 258,470C234,498 206,538 200,566C198,588 208,606 218,618C238,622 262,612 280,596C296,568 306,540 308,508C310,484 314,462 322,442Z';
+export function slimSleeveR(g, fill, deco, cuff) {
   g.on('main').ink('M546,460C568,468 592,498 606,534L520,560C528,520 530,486 546,460Z', fill(g));
   const po = 'M513,540C522,556 540,563 560,561C582,558 600,548 608,530C616,556 612,586 594,606C580,620 562,624 550,616C534,600 520,572 513,540Z';
   for (const l of ['main', 'front']) { g.on(l).ink(po, fill(g)).clip(po); deco(g); g.end().p(po, 'none', OL, 3); cuff(g); }

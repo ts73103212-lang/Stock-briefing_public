@@ -3,9 +3,7 @@ import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath }
 const here = path.dirname(fileURLToPath(import.meta.url)), OUT = path.join(here, '../../public/art/items');
 fs.mkdirSync(OUT, { recursive: true });
 const sets = [];
-for (const f of ['items_hats', 'items_wear', 'items_body', 'items_hand']) {
-  if (fs.existsSync(path.join(here, f + '.mjs'))) sets.push(Object.values(await import(`./${f}.mjs`))[0]);
-}
+for (const f of ['hats', 'wear', 'body', 'hand', 'marks']) sets.push((await import(`./items_${f}.mjs`))[f]);
 const index = {}; let bad = 0;
 for (const set of sets) for (const [id, it] of Object.entries(set)) {
   const g = it.make(), e = { thumb: it.thumb };

@@ -78,6 +78,12 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'bond_50', name: 'しっぽは正直', desc: 'なつき度50になる', stat: 'bond', need: 50, bones: 200, tier: 2 },
   { id: 'bond_200', name: 'ひざの上の先生', desc: 'なつき度200になる', stat: 'bond', need: 200, bones: 800, tier: 4 },
   { id: 'items_15', name: '先生、着道楽', desc: '着せ替えを15個集める', stat: 'itemsOwned', need: 15, bones: 200, tier: 2 },
+
+  // 運用口座
+  { id: 'mark_3', name: '船は進む', desc: '口座の節目に3つ届く', stat: 'marks', need: 3, bones: 200, tier: 2 },
+  { id: 'mark_9', name: '口座の地図、完成', desc: '口座の節目に9つ全部届く', stat: 'marks', need: 9, bones: 2000, tier: 4 },
+  { id: 'guard_1', name: '守りの人', desc: '金の守りで口座の節目に届く', stat: 'guards', need: 1, bones: 150, tier: 2 },
+  { id: 'guard_5', name: '揺れない手', desc: '金の守りで口座の節目に5つ届く', stat: 'guards', need: 5, bones: 800, tier: 3 },
 ];
 
 /** 日替わり候補。1日3つ抽選する。どれも数分〜15分で終わる内容にする。 */

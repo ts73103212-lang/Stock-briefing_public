@@ -10,7 +10,7 @@ export type CineKey = 'frank' | 'oni' | 'daniele' | 'crown';
 
 export type Tab = 'home' | 'market' | 'learn' | 'dress' | 'records';
 export type Route =
-  | { n: 'title' } | { n: 'onboard' } | { n: Tab } | { n: 'settings' } | { n: 'battle' } | { n: 'academy'; chapter?: number } | { n: 'dojo' } | { n: 'book'; open?: string } | { n: 'terms'; open?: string } | { n: 'proverbs' } | { n: 'achievements' }
+  | { n: 'title' } | { n: 'onboard' } | { n: Tab } | { n: 'settings' } | { n: 'battle' } | { n: 'academy'; chapter?: number } | { n: 'dojo' } | { n: 'book'; open?: string } | { n: 'terms'; open?: string } | { n: 'proverbs' } | { n: 'achievements' } | { n: 'marks' }
   | { n: 'story'; title: string; lines: Line[]; room?: string; /** 流す曲 */ bgm?: Track | null; then: () => void; back?: () => void }
   | { n: 'versus'; k: 'oni' | 'daniele'; then: () => void }
   | { n: 'cine'; k: CineKey; then: () => void; back: () => void; /** 最後のボタンの文 */ cta?: string }

@@ -141,7 +141,7 @@ export const STAGES: Stage[] = [
     outro: [
       frank('smile', '損切りが動いても、落ち込まないで。決めたとおりに働いただけなんだ'),
       mirai('happy', '保険料だと思ったら、ちょっと気が楽になりました'),
-      frank('laugh', 'ひとりで練習したい日は、フリートレードもあるよ。口座が減っても、やり直せる部屋なんだ'),
+      frank('laugh', 'ひとりで試したい日は、フリートレードもあるよ。勝ちも負けも、君の口座に残る。…大丈夫、減っても、立て直す道はあるからね'),
     ],
     unlock: 'free',
     terms: ['stop_loss', 'stop_order', 'trend'],

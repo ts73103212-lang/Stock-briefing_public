@@ -30,7 +30,7 @@
 
 ## アイテムの足し方
 
-1. `items_hats / items_wear / items_body / items_hand.mjs` のどれかに `def('<id>', [仮のthumb], {}, g => { … })` を足す。
+1. `items_hats / items_wear / items_body / items_hand / items_marks.mjs`（marks は口座の節目の品）のどれかに `def('<id>', [仮のthumb], {}, g => { … })` を足す。
    必ず笑顔の頭・立ち絵に合わせて描く。道具は `svgkit.mjs`（`g.ink` 主線つきの面、`g.gold` 金属、`g.clip` 影の切り抜き、`g.on('back'|'front')` レイヤー切替）
 2. `node tools/art/build_items.mjs`
 3. `node tools/art/preview.mjs <出力先> --only <id> --head all` で5表情ぶんを目で見る
@@ -61,3 +61,7 @@ realesrgan-x4plus-anime で4倍（6144×4096）にして `s1.png` `s2.png` `s3.p
 ## 部屋「鬼の間」
 
 `node tools/art/build_room_oni.mjs [出力先.webp]` … `rooms/room_oni.webp`（1600×1200）。一点透視で、`F`（床）`C`（天井）`W`（左右の壁）に奥行きを渡すと画面の位置が出る。兜・面・紋は着せ替えの部品（`hat_kabuto` `oniMask` `oniMon`）を使い回す。まんなかの下は先生が立つので空けておく。
+
+## 部屋「黄金の茶室」「月夜の天守」
+
+`node tools/art/build_rooms_marks.mjs [kin|tenshu] [出力先フォルダ]` … `rooms/room_kin.webp` と `room_tenshu.webp`（1600×1200）。縦長の画面では、まんなかの幅550ほどだけが見える。

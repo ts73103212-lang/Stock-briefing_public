@@ -54,10 +54,10 @@ describe('バトルの進み方', () => {
     expect(Object.fromEntries(BATTLES.map(b => [b.key, b.stocks]))).toEqual({ mirai: 1, daisuke: 1, kuro: 3, frank: 3, oni: 3, daniele: 5 });
     rich(); for (const B of BATTLES) { startBattle(B.key); const i = battleInit()!; expect(new Set(i.cfg.patterns).size).toBe(B.stocks); const x = new Session(i); expect(x.sim.stocks).toHaveLength(B.stocks); expect(new Set(x.sim.stocks.map(s => s.spec.company.code)).size).toBe(B.stocks); expect(x.rivals[0]!.broker.sim).toBe(x.sim); expect(!!i.cash).toBe(B.key === 'mirai'); }
   });
-  it('3日間を最後まで戦うと勝敗が一度だけ付き、口座のお金は動かない', () => {
+  it('3日間を最後まで戦うと勝敗が一度だけ付き、口座には、勝負の損益ではなく、はじめて勝った賞金だけが入る', () => {
     startBattle('mirai'); const codes = new Set<string>(); let last: Session | null = null;
     for (let d = 0; d < 3; d++) { const x = day(); expect(x.init.battle).toMatchObject({ foe: 'mirai', day: d, days: 3 }); expect(x.rivals.map(r => r.id)).toEqual(['mirai']); expect(x.init.cfg.capital).toBe(START_ACCOUNT); codes.add(x.init.cfg.code); const o = finishSession(x); expect(o.battle!.day).toBe(d); expect(!!o.battle!.end).toBe(d === 2); expect(o.battle!.me).toHaveLength(d + 1); last = x; }
-    expect(codes.size).toBe(3); const b = save.value.battle; expect(b.cur).toBeNull(); expect((b.win.mirai ?? 0) + (b.lose.mirai ?? 0)).toBe(1); expect(save.value.account).toBe(START_ACCOUNT);
+    expect(codes.size).toBe(3); const b = save.value.battle; expect(b.cur).toBeNull(); expect((b.win.mirai ?? 0) + (b.lose.mirai ?? 0)).toBe(1); expect(save.value.account).toBe(START_ACCOUNT + (b.win.mirai ? battleOf('mirai').prize! : 0));
     const k = JSON.stringify([save.value.battle, save.value.bones, save.value.xp, save.value.records.length]); finishSession(last!); expect(JSON.stringify([save.value.battle, save.value.bones, save.value.xp, save.value.records.length])).toBe(k);
   });
   it('はじめて勝つと大きなごほうびと特別な品。2回目は5分の1', () => {
