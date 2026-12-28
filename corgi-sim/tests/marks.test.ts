@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BATTLES } from '../src/content/battles';
+import { BATTLES, battleOf } from '../src/content/battles';
 import { ITEMS } from '../src/content/items';
 import { GUARD_NAME, guardOf, MARKS, nextMark } from '../src/content/marks';
 import { titleNow, titlesOf } from '../src/content/titles';
@@ -28,27 +28,32 @@ describe('口座の節目', () => {
     move(499_999); expect(got()).toEqual([]); move(1); expect(got()).toEqual([350]); expect(save.value.owned).toContain('neck_leaf'); expect(toasts.value.filter(t => t.t === 'mark')).toHaveLength(1);
     move(1_600_000); expect(got()).toEqual([350, 400, 500]); expect(toasts.value.filter(t => t.t === 'mark')).toHaveLength(3); move(-2_000_000); expect(got()).toEqual([350, 400, 500]); move(2_000_000); expect(toasts.value.filter(t => t.t === 'mark')).toHaveLength(3); expect(nextMark(save.value.marks)!.yen).toBe(7_000_000);
   });
-  it('フリートレードを終えた日の損益で、節目に届く', () => { update(s => { s.account = 3_499_000; }); let k = 0; for (; k < 40 && !got().length; k++) { const x = start(freeInit(`MK-${k}`, 2, 1)); playBot('textbook', x); const a = save.value.account, o = finishSession(x); expect(o.acct).toEqual({ from: a, to: save.value.account }); expect(save.value.account).toBe(Math.round(a + x.result().pnl)); } expect(got()[0]).toBe(350); expect(save.value.records).toHaveLength(k); });
+  it('今日の相場を終えた日の損益で、節目に届く', () => { update(s => { s.account = 3_499_000; }); let k = 0; for (; k < 40 && !got().length; k++) { const x = start({ ...freeInit(`MK-${k}`, 2, 1), mode: 'daily' }); playBot('textbook', x); const a = save.value.account, o = finishSession(x); expect(o.acct).toEqual({ from: a, to: save.value.account }); expect(save.value.account).toBe(Math.round(a + x.result().pnl)); } expect(got()[0]).toBe(350); expect(save.value.records).toHaveLength(k); });
 });
 
 describe('口座が動く道', () => {
-  it('今日の相場の本番は、損益が口座に入る。元手は300万円のまま。復習は動かない', () => {
-    update(s => { s.account = 8_000_000; s.marks = Object.fromEntries(MARKS.slice(0, 4).map(m => [m.yen, { d: '', g: 0 as const }])); }); const x = start(dailyInit(2)); expect(x.init.cfg.capital).toBe(START_ACCOUNT); playBot('textbook', x); finishSession(x); const v = 8_000_000 + Math.round(x.result().pnl); expect(save.value.account).toBe(v); expect(save.value.assets.at(-1)!.v).toBe(v);
+  it('今日の相場の本番は、口座のお金で挑んで、損益が口座に入る。復習は動かない', () => {
+    update(s => { s.account = 8_000_000; s.marks = Object.fromEntries(MARKS.slice(0, 4).map(m => [m.yen, { d: '', g: 0 as const }])); }); const x = start(dailyInit(2)); expect(x.init.cfg.capital).toBe(8_000_000); playBot('textbook', x); finishSession(x); const v = 8_000_000 + Math.round(x.result().pnl); expect(save.value.account).toBe(v); expect(save.value.assets.at(-1)!.v).toBe(v);
     const y = start(dailyInit(2)); expect(y.init.assisted).toBe(true); playBot('yolo', y); expect(finishSession(y).acct).toBeUndefined(); expect(save.value.account).toBe(v);
   });
-  it('途中でやめると、その時の値段で手じまいした損益が口座に入る。見てから、無かったことにはできない', () => {
-    for (const make of [() => freeInit('QUIT-01', 3, 1), () => dailyInit(3)]) { const a = save.value.account; hold(make()); const p = openPnl(); expect(p).not.toBe(0); quitSession(); expect(save.value.active).toBeNull(); expect(save.value.account).toBe(a + p); quitSession(); expect(save.value.account).toBe(a + p); }
+  it('フリートレードは、最後まで遊んでも、途中でやめても、口座が動かない', () => {
+    for (let k = 0; k < 3; k++) { const x = start(freeInit(`FREE-${k}`, 3, 1)); playBot('churn', x); expect(Math.round(x.result().pnl)).not.toBe(0); const o = finishSession(x); expect(o.acct).toBeUndefined(); expect(save.value.account).toBe(START_ACCOUNT); }
+    hold(freeInit('FREE-Q', 3, 1)); quitSession(); expect(save.value.active).toBeNull(); expect(save.value.account).toBe(START_ACCOUNT); hold(freeInit('FREE-R', 3, 1)); start(freeInit('FREE-S', 3, 1)); expect(save.value.account).toBe(START_ACCOUNT); expect(got()).toEqual([]);
   });
-  it('中断したまま別の相場を始めても、同じように清算される。元手は、清算したあとの口座になる', () => {
-    const next = freeInit('NEXT-01', 3, 1); hold(freeInit('QUIT-02', 3, 1)); const p = openPnl(); expect(p).not.toBe(0); const x = start(next); expect(save.value.account).toBe(START_ACCOUNT + p); expect(x.init.cfg.capital).toBe(START_ACCOUNT + p); expect(save.value.active).toBeNull();
-    hold(freeInit('QUIT-03', 3, 1)); const q = openPnl(), a = save.value.account; startBattle('mirai'); expect(save.value.account).toBe(a + q);
+  it('今日の相場を途中でやめると、その時の値段で手じまいした損益が口座に入る。見てから、無かったことにはできない', () => {
+    for (const make of [() => dailyInit(3)]) { const a = save.value.account; hold(make()); const p = openPnl(); expect(p).not.toBe(0); quitSession(); expect(save.value.active).toBeNull(); expect(save.value.account).toBe(a + p); quitSession(); expect(save.value.account).toBe(a + p); }
+  });
+  it('今日の相場を中断したまま別の相場を始めても、同じように清算される', () => {
+    const next = freeInit('NEXT-01', 3, 1); hold(dailyInit(3)); const p = openPnl(); expect(p).not.toBe(0); const x = start(next); expect(save.value.account).toBe(START_ACCOUNT + p); expect(x.init.cfg.capital).toBe(START_ACCOUNT); expect(save.value.active).toBeNull();
+    hold({ ...freeInit('QUIT-03', 3, 1), mode: 'daily' }); const q = openPnl(), a = save.value.account; expect(q).not.toBe(0); startBattle('mirai'); expect(save.value.account).toBe(a + q);
   });
   it('復習と、作り方が変わって開けなくなった相場では、口座は動かない', () => {
-    hold({ ...freeInit('QUIT-04', 3, 1), assisted: true, mode: 'replay' }); quitSession(); expect(save.value.account).toBe(START_ACCOUNT); hold(freeInit('QUIT-05', 3, 1)); update(s => { s.active = { ...s.active!, v: 1 }; }); expect(openPnl()).toBe(0); quitSession(); expect(save.value.account).toBe(START_ACCOUNT); expect(save.value.active).toBeNull();
+    hold({ ...freeInit('QUIT-04', 3, 1), assisted: true, mode: 'replay' }); quitSession(); expect(save.value.account).toBe(START_ACCOUNT); hold({ ...freeInit('QUIT-05', 3, 1), mode: 'daily' }); update(s => { s.active = { ...s.active!, v: 1 }; }); expect(openPnl()).toBe(0); quitSession(); expect(save.value.account).toBe(START_ACCOUNT); expect(save.value.active).toBeNull();
   });
-  it('賞金は、ミライ5万・ダイスケ5万・クロ10万・フランク10万円。はじめて勝ったときだけ', () => {
-    expect(BATTLES.map(b => (b.prize ?? 0) / 10_000)).toEqual([5, 5, 10, 10, 0, 0]);
-    for (let k = 0; k < 2; k++) { const a = save.value.account; startBattle('mirai'); update(s => { s.battle = { ...s.battle, cur: { ...s.battle.cur!, me: [{ pnl: 200, judge: 100, total: 300, pct: 5 }, { pnl: 200, judge: 100, total: 300, pct: 5 }], foe: [{ pnl: 0, judge: 0, total: 0, pct: 0 }, { pnl: 0, judge: 0, total: 0, pct: 0 }] } }; }); const x = new Session(battleInit()!); beginSession(x.init); playBot('textbook', x); const o = finishSession(x); expect(o.battle).toMatchObject({ end: 'win', first: !k }); expect(o.battle!.prize).toBe(k ? undefined : 50_000); expect(save.value.account).toBe(a + (k ? 0 : 50_000)); }
+  it('賞金は、フランク先生50万円と「鬼」100万円だけ。はじめて勝ったときだけ', () => {
+    expect(BATTLES.map(b => (b.prize ?? 0) / 10_000)).toEqual([0, 0, 0, 50, 100, 0]); update(s => { s.account = 20_000_000; });
+    const Y = (yen: number) => ({ pnl: yen, judge: 0, total: yen, pct: 0 });
+    for (const [key, prize] of [['mirai', 0], ['frank', 500_000], ['oni', 1_000_000]] as const) for (let k = 0; k < 2; k++) { startBattle(key); update(s => { const n = battleOf(key).days - 1; s.battle = { ...s.battle, cur: { ...s.battle.cur!, me: Array(n).fill(Y(9_000_000)), foe: Array(n).fill(Y(0)) } }; }); const a = save.value.account; const x = new Session(battleInit()!); beginSession(x.init); playBot('watcher', x); const o = finishSession(x), won = k || !prize ? 0 : prize; expect(o.battle).toMatchObject({ end: 'win', first: !k }); expect(o.battle!.prize).toBe(won || undefined); expect(save.value.account).toBe(a + won); }
   });
 });
 
@@ -58,7 +63,7 @@ describe('同時に見られる銘柄の数', () => {
     update(s => { s.features = s.features.filter(f => f !== 'multi'); }); expect(stocksOf(save.value)).toEqual([1]); win({ mirai: 1, daisuke: 1 }); visit(); expect(battleState(save.value, 'kuro')).not.toBe('open'); expect(stocksOf(save.value)).toEqual([1]);
     win({ mirai: 1, daisuke: 2 }); visit(); expect(battleState(save.value, 'kuro')).toBe('open'); expect(stocksOf(save.value)).toEqual([1, 3]); win({ mirai: 1, daisuke: 2, kuro: 2, frank: 3 }); visit(); expect(stocksOf(save.value)).toEqual([1, 3]); win({ mirai: 1, daisuke: 2, kuro: 2, frank: 3, oni: 1 }); visit(); expect(stocksOf(save.value)).toEqual([1, 3, 5]);
   });
-  it('5銘柄のフリートレードは、どの難易度でも、ちがう型の5銘柄で最後まで遊べる', () => { for (const d of [1, 2, 3, 4, 5] as const) { const x = start(freeInit(`FIVE-${d}`, d, 5)); expect(x.sim.stocks).toHaveLength(5); expect(new Set(x.init.cfg.patterns).size).toBe(5); expect(new Set(x.sim.stocks.map(s => s.spec.company.code)).size).toBe(5); playBot('textbook', x); expect(x.sim.closed).toBe(true); const a = save.value.account; finishSession(x); expect(save.value.account).toBe(Math.max(0, Math.round(a + x.result().pnl))); } }, 20_000);
+  it('5銘柄のフリートレードは、どの難易度でも、ちがう型の5銘柄で最後まで遊べる', () => { for (const d of [1, 2, 3, 4, 5] as const) { const x = start(freeInit(`FIVE-${d}`, d, 5)); expect(x.sim.stocks).toHaveLength(5); expect(new Set(x.init.cfg.patterns).size).toBe(5); expect(new Set(x.sim.stocks.map(s => s.spec.company.code)).size).toBe(5); playBot('textbook', x); expect(x.sim.closed).toBe(true); const a = save.value.account; finishSession(x); expect(save.value.account).toBe(a); } }, 20_000);
 });
 
 describe('守りの成績', () => {
@@ -75,7 +80,7 @@ describe('前の版の記録', () => {
   const old = (f: (s: SaveData) => void): SaveData => { const s = freshSave(); s.onboarded = true; f(s); const o = JSON.parse(JSON.stringify(s)) as Record<string, unknown>; for (const k of ['marks', 'guard', 'title', 'owe']) delete o[k]; return migrate(o as never)!; };
   it('それまでの資産の動きから、節目と品、減った幅を渡す。勝った相手の賞金も、まとめて1回だけ入る', () => {
     replaceSave(old(s => { s.account = 4_300_000; s.assets = [{ d: '2026-12-20', v: 3_000_000 }, { d: '2026-12-21', v: 3_600_000 }, { d: '2026-12-22', v: 3_420_000 }, { d: '2026-12-23', v: 5_200_000 }, { d: '2026-12-24', v: 4_200_000 }]; s.battle.win = { mirai: 2, daisuke: 2, kuro: 2, frank: 3, oni: 1 }; })); toasts.value = []; expect(save.value.owe).toBe(true); visit();
-    expect(got()).toEqual([350, 400, 500]); expect(save.value.marks[3_500_000]).toEqual({ d: '2026-12-21', g: 2 }); expect(save.value.marks[5_000_000]!.d).toBe('2026-12-23'); expect(save.value.account).toBe(4_300_000 + 300_000); expect(save.value.guard.worst).toBeCloseTo(0.05, 2); expect(stocksOf(save.value)).toEqual([1, 3, 5]); expect(toasts.value.some(t => t.t === 'info' && t.text.includes('30万円'))).toBe(true); expect(save.value.assets).toHaveLength(6);
+    expect(got()).toEqual([350, 400, 500]); expect(save.value.marks[3_500_000]).toEqual({ d: '2026-12-21', g: 2 }); expect(save.value.marks[5_000_000]!.d).toBe('2026-12-23'); expect(save.value.account).toBe(4_300_000 + 1_500_000); expect(save.value.guard.worst).toBeCloseTo(0.05, 2); expect(stocksOf(save.value)).toEqual([1, 3, 5]); expect(toasts.value.some(t => t.t === 'info' && t.text.includes('150万円'))).toBe(true); expect(save.value.assets).toHaveLength(6);
     const a = save.value.account; visit(); expect(save.value.account).toBe(a); expect(save.value.owe).toBe(false);
   });
   it('はじめての人には、渡し忘れはない', () => { expect(save.value.owe).toBe(false); const a = save.value.account; visit(); expect(save.value.account).toBe(a); });

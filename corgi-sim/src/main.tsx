@@ -10,6 +10,7 @@ import './styles/preopen.css';
 import './styles/keep.css';
 import './styles/marks.css';
 import './styles/album.css';
+import './styles/mates.css';
 import { App, updateReady } from './ui/App';
 import { homeGap } from './ui/screens/Home';
 

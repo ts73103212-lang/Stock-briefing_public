@@ -54,10 +54,10 @@ describe('バトルの進み方', () => {
     expect(Object.fromEntries(BATTLES.map(b => [b.key, b.stocks]))).toEqual({ mirai: 1, daisuke: 1, kuro: 3, frank: 3, oni: 3, daniele: 5 });
     rich(); for (const B of BATTLES) { startBattle(B.key); const i = battleInit()!; expect(new Set(i.cfg.patterns).size).toBe(B.stocks); const x = new Session(i); expect(x.sim.stocks).toHaveLength(B.stocks); expect(new Set(x.sim.stocks.map(s => s.spec.company.code)).size).toBe(B.stocks); expect(x.rivals[0]!.broker.sim).toBe(x.sim); expect(!!i.cash).toBe(B.key === 'mirai'); }
   });
-  it('3日間を最後まで戦うと勝敗が一度だけ付き、口座には、勝負の損益ではなく、はじめて勝った賞金だけが入る', () => {
+  it('3日間を最後まで戦うと勝敗が一度だけ付き、勝負の損益は口座に入らない', () => {
     startBattle('mirai'); const codes = new Set<string>(); let last: Session | null = null;
     for (let d = 0; d < 3; d++) { const x = day(); expect(x.init.battle).toMatchObject({ foe: 'mirai', day: d, days: 3 }); expect(x.rivals.map(r => r.id)).toEqual(['mirai']); expect(x.init.cfg.capital).toBe(START_ACCOUNT); codes.add(x.init.cfg.code); const o = finishSession(x); expect(o.battle!.day).toBe(d); expect(!!o.battle!.end).toBe(d === 2); expect(o.battle!.me).toHaveLength(d + 1); last = x; }
-    expect(codes.size).toBe(3); const b = save.value.battle; expect(b.cur).toBeNull(); expect((b.win.mirai ?? 0) + (b.lose.mirai ?? 0)).toBe(1); expect(save.value.account).toBe(START_ACCOUNT + (b.win.mirai ? battleOf('mirai').prize! : 0));
+    expect(codes.size).toBe(3); const b = save.value.battle; expect(b.cur).toBeNull(); expect((b.win.mirai ?? 0) + (b.lose.mirai ?? 0)).toBe(1); expect(save.value.account).toBe(START_ACCOUNT); expect(battleOf('mirai').prize).toBeUndefined();
     const k = JSON.stringify([save.value.battle, save.value.bones, save.value.xp, save.value.records.length]); finishSession(last!); expect(JSON.stringify([save.value.battle, save.value.bones, save.value.xp, save.value.records.length])).toBe(k);
   });
   it('はじめて勝つと大きなごほうびと特別な品。2回目は5分の1', () => {
@@ -106,10 +106,10 @@ describe('損益だけの勝負（フランク先生から上）', () => {
     expect(cap('frank', [300_000], [-200_000])).toEqual([10_000_000, 10_000_000]); expect(cap('oni', [300_000, 100_000], [-200_000, 0])).toEqual([10_400_000, 9_800_000]); expect(cap('daniele', [-1_000_000], [2_000_000])).toEqual([99_000_000, 102_000_000]); expect(cap('oni', [-11_000_000], [0])).toEqual([100_000, 10_000_000]);
     const x = run('oni', 20, [1_000_000], [0]), b = x.broker; expect(b.maxQty(0, 1) * x.sim.stocks[0]!.ask).toBeLessThanOrEqual(5_500_000); expect((b.maxQty(0, 1) + 100) * x.sim.stocks[0]!.ask * 1.002).toBeGreaterThan(5_500_000);
   });
-  it('挑戦料は、挑むたびに口座から払う。はじめの300万円を超えた分からしか払えず、やめても勝っても戻らない', () => {
+  it('挑戦料は、挑むたびに口座から払う。はじめの300万円を超えた分からしか払えず、やめても勝っても戻らない（勝ったときに入るのは、はじめての賞金だけ）', () => {
     expect(BATTLES.map(b => feeOf(b.key))).toEqual([0, 0, 0, 0, 100_000, 1_000_000]); rich(3_099_999); expect(canPay(save.value, 'oni')).toBe(false); expect(startBattle('oni')).toBe(false); expect(save.value.battle.cur).toBeNull(); expect(save.value.account).toBe(3_099_999); expect(startBattle('frank')).toBe(true); expect(save.value.account).toBe(3_099_999); quitBattle();
     rich(3_200_000); expect(startBattle('oni')).toBe(true); expect(save.value.account).toBe(3_100_000); expect(save.value.assets[save.value.assets.length - 1]!.v).toBe(3_100_000); quitBattle(); expect(save.value.account).toBe(3_100_000); expect(startBattle('oni')).toBe(true); expect(startBattle('oni')).toBe(false); expect(save.value.account).toBe(START_ACCOUNT); expect(save.value.battle.cur).toBeTruthy();
-    near('oni', 9_000_000, 0); const v = save.value.account; expect(finishSession(day('watcher')).battle!.end).toBe('win'); expect(save.value.account).toBe(v);
+    near('oni', 9_000_000, 0); const v = save.value.account; expect(finishSession(day('watcher')).battle!.end).toBe('win'); expect(save.value.account).toBe(v + 1_000_000); near('oni', 9_000_000, 0); const w = save.value.account; expect(finishSession(day('watcher')).battle!.end).toBe('win'); expect(save.value.account).toBe(w);
   });
   it('鬼に勝つと、羽織と面と「鬼の間」をもらえる。前の版で勝っていた人にも渡す', () => {
     const G = battleOf('oni').gifts!; expect(G).toEqual(['hat_oni', 'body_oni', 'room_oni']); for (const g of G) expect(ITEMS.find(i => i.id === g), g).toMatchObject({ rarity: 4, price: 0 }); near('oni', 9_000_000, 0); finishSession(day('watcher')); expect(save.value.owned).toEqual(expect.arrayContaining([...G, 'hat_silver']));

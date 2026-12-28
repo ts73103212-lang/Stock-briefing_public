@@ -3,6 +3,7 @@ import { CUTS, JEERS, REACTIONS, RIVAL_LINES } from '../content/lines';
 import { stageById } from '../content/stages';
 import type { CharId, Line } from '../content/types';
 import type { Broker, ReasonTag, Side } from '../engine/broker';
+import type { RivalFill } from '../engine/rivals';
 import { dueIn, overLunch } from '../engine/scenarios/report';
 import { ENGINE, Session, type SavedSession, type SessionEvent, type SessionInit } from '../engine/session';
 import type { StockSim } from '../engine/stock';
@@ -26,6 +27,7 @@ export class Game {
   readonly frame = signal(0); readonly paused = signal(true); readonly cur = signal(0); readonly feed = signal<Feed[]>([]); readonly draft = signal<DraftOrder | null>(null);
   readonly flash = signal<{ kind: 'bell' | 'lunch' | 'news' | 'close'; title: string; text?: string; id: number } | null>(null); readonly fast = signal(false); readonly alert = signal<number[]>([]);
   /** 「鬼」とダニエレの割り込み。前に出たとき・抜かれたときに、一日に1回ずつまで */ readonly cut = signal<{ pose: string; text: string; id: number } | null>(null);
+  /** 仲間がいま売り買いした印（何番目の仲間か → 中身）。少しの間だけ、札を光らせる */ readonly hits = signal<Record<number, { f: RivalFill; id: number } | undefined>>({});
   private raf = 0; private last = 0; private acc = 0; private quietUntil = 0; private saved = 0; private fid = 0; private cool = new Map<string, number>(); done = false; at: (() => { x: number; y: number }) | null = null;
   constructor(readonly s: Session) { this.done = s.sim.closed; this.paused.value = s.sim.minute < 0; }
   /** 注文の直後は、同じ場所に別のボタンが現れる。二度押しで反対の注文が出ないよう、少しの間だけ受け付けない */
@@ -74,7 +76,8 @@ export class Game {
       else if (e.type === 'afternoon') this.react('afternoon');
       else if (e.type === 'news') { sfx('news'); heat(7000); buzz([20, 60, 20]); if (this.s.broker.pos.size || this.s.broker.pending.length) this.fast.value = false; /* 保有や注文があるときだけ、考える時間を渡す */ if (e.stock >= 0 && e.stock !== this.cur.value) this.alert.value = [...new Set([...this.alert.value, e.stock])]; this.show('news', e.n.title, e.n.body); }
       else if (e.type === 'coach') { if (this.fast.value || performance.now() < this.quietUntil || e.stock !== this.cur.value) continue; this.say({ m, who: 'frank', mood: e.say.mood, text: e.say.text, ...(e.say.term ? { term: e.say.term } : {}) }); }
-      else if (e.type === 'rival') { if (this.fast.value || (!save.value.settings.rivals && !this.s.init.battle) || performance.now() < this.quietUntil) continue; if (this.s.init.battle?.money) { if (m - (this.cool.get('foe') ?? -99) < 12) continue; this.cool.set('foe', m); } /* 上の3人は何度も売り買いするので、つぶやきは間をあける */ const L = RIVAL_LINES[e.who][e.act as 'buy']; if (L?.length && Math.random() < 0.75) this.say({ m, who: e.who, mood: RIVAL_MOOD[e.who][e.act] ?? 'normal', text: pick(L) }); }
+      else if (e.type === 'mate') { if (this.fast.value || !save.value.settings.live) continue; const id = ++this.fid, i = e.i; this.hits.value = { ...this.hits.value, [i]: { f: e.f, id } }; setTimeout(() => { if (this.hits.value[i]?.id === id) this.hits.value = { ...this.hits.value, [i]: undefined }; }, 3200); }
+      else if (e.type === 'rival') { if (this.fast.value || (!save.value.settings.rivals && !this.s.init.battle) || performance.now() < this.quietUntil) continue; if (this.s.init.battle?.money || this.s.init.seats?.length) { const k = 'say' + e.who; if (m - (this.cool.get(k) ?? -99) < 12) continue; this.cool.set(k, m); } /* 上の3人は何度も売り買いするので、つぶやきは間をあける */ const L = RIVAL_LINES[e.who][e.act as 'buy']; if (L?.length && Math.random() < 0.75) this.say({ m, who: e.who, mood: RIVAL_MOOD[e.who][e.act] ?? 'normal', text: pick(L) }); }
       else if (e.type === 'calm') { const c = e.e; if (c.delta < 0) { sfx('down'); buzz([30, 40, 30]); const k = ({ chase: 'chase', nanpin: 'nanpin', revenge: 'revenge', overtrade: 'overtrade', nostop: 'no_stop' } as Record<string, string>)[c.key]; if (k) this.react(k); } else if (c.key === 'patience') this.react('patience'); if (this.s.calmValue < 35) this.react('calm_low', 40); }
       else if (e.type === 'broker') {
         const b = e.e, p = this.xy();
@@ -142,13 +145,13 @@ const restore = (a: SavedSession) => { try { return (a.v ?? 1) === ENGINE ? Sess
 /** 同じ条件でもう一度。授業は新しい一日、それ以外は同じ一日の復習になる */
 const againOf = (i: SessionInit) => () => { const st = i.stageId ? stageById(i.stageId) : undefined; return st ? stageInit(st) : { ...i, assisted: true, mode: 'replay' as const }; };
 /** 読みかけの解説を開き直す */
-export function reopenLast() { const L = save.value.last, x = L && restore(L.s); if (!L || !x) { update(s => { s.last = null; }, true); notify({ t: 'info', text: '更新のため、この日の解説は開けませんでした。成績は残っています' }); return; } play.s = x; play.out = { ...L.out, rivals: x.rivalScores() }; play.again = L.s.init.battle ? null : againOf(L.s.init); play.reviewed = false; play.outro = false; if (!toasts.value.length && L.t?.length) toasts.value = L.t; go({ n: 'result' }); }
+export function reopenLast() { const L = save.value.last, x = L && restore(L.s); if (!L || !x) { update(s => { s.last = null; }, true); notify({ t: 'info', text: '更新のため、この日の解説は開けませんでした。成績は残っています' }); return; } play.s = x; play.out = { ...L.out, rivals: x.rivalScores() }; play.again = L.s.init.battle || L.s.init.run ? null : againOf(L.s.init); play.reviewed = false; play.outro = false; if (!toasts.value.length && L.t?.length) toasts.value = L.t; go({ n: 'result' }); }
 /** 中断中の相場があるときは、消してよいか確かめてから始める */
-export const dropText = () => (save.value.active?.init.battle ? '新しく始めると、中断しているバトルは棄権になり、負けとして記録されます。' : save.value.active && isReal(save.value.active.init) ? `新しく始めると、中断した相場はその時の値段で手じまいになります。損益${signed(openPnl())}円が口座に入り、続きは遊べません。` : '新しく始めると、中断した相場は消えます。');
+export const dropText = () => (save.value.active?.init.battle ? '新しく始めると、中断しているバトルは棄権になり、負けとして記録されます。' : save.value.active?.init.run ? '新しく始めると、中断している連続トレードは、ここで終わりになります。' : save.value.active && isReal(save.value.active.init) ? `新しく始めると、中断した相場はその時の値段で手じまいになります。損益${signed(openPnl())}円が口座に入り、続きは遊べません。` : '新しく始めると、中断した相場は消えます。');
 export const askStart = signal<(() => void) | null>(null);
 export const guardStart = (f: () => void) => { if (save.value.active) askStart.value = f; else f(); };
 export function resumeSession(a: SavedSession) {
   const x = restore(a);
   if (!x) { update(s => { s.active = null; }, true); notify({ t: 'info', text: '更新のため、中断した相場は続けられません。成績と口座は無事です' }); return; }
-  play.s = x; play.out = null; play.again = a.init.battle ? null : againOf(a.init); play.reviewed = play.outro = false; go({ n: 'trade' }); }
+  play.s = x; play.out = null; play.again = a.init.battle || a.init.run ? null : againOf(a.init); play.reviewed = play.outro = false; go({ n: 'trade' }); }
 export const nowClock = (s: Session) => (s.sim.minute < 0 ? '8:59' : s.sim.closed ? '15:30' : clock(s.sim.minute));

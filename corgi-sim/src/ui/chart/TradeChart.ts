@@ -1,4 +1,6 @@
 import type { Pending, Position, Trade } from '../../engine/broker';
+import type { SeatId } from '../../engine/rivals';
+import { avatar } from '../lib/avatar';
 import type { StockSim } from '../../engine/stock';
 import { AM, BARS, clock, roundTick } from '../../engine/tse';
 import type { History } from '../../engine/history';
@@ -15,6 +17,7 @@ export interface Pin { m: number; price: number; n: number; on: boolean; tone: -
 export interface Draft { side: 1 | -1; price: number; stop: number | null; target: number | null }
 export interface ChartState {
   stock: StockSim; tf: TF; ind: Ind; pos?: Position | null; trades: Trade[]; pending: Pending[]; draft?: Draft | null; pins?: Pin[]; range?: [number, number] | null;
+  /** 仲間の売買。顔の印で、買いは足の下、売りは足の上に出す */ mates?: { k: SeatId; trades: Trade[] }[] | undefined;
   hideNames: boolean;           // 熟練以上では脚本由来の線の名前を伏せる
   review?: boolean;             // 解説用（1日全体を表示）
   drag?: (k: 'stop' | 'target', p: number, done: boolean) => void;
@@ -106,6 +109,10 @@ export class TradeChart {
     const path = (f: (i: number) => number | null, col: string, w: number, dash: number[] = []) => { g.strokeStyle = col; g.lineWidth = w; g.lineJoin = 'round'; g.setLineDash(dash); g.beginPath(); let on = false; for (let i = i0; i <= i1; i++) { const v = f(i); if (v === null) { on = false; continue; } const x = X(i), y = Y(v); if (on) g.lineTo(x, y); else g.moveTo(x, y); on = true; } g.stroke(); g.setLineDash([]); };
     if (S.ind.ma) { path(i => (i >= 74 ? sma(75, i) : null), LINE.ma75, 1.5, [6, 3]); path(i => (i >= 24 ? sma(25, i) : null), LINE.ma25, 1.6); path(i => (i >= 4 ? sma(5, i) : null), LINE.ma5, 1.3); }
     if (S.ind.vwap && S.tf !== 'D') path(i => D.vwap[i] ?? null, LINE.vwap, 2.4);
+    // 仲間の売買
+    if (S.mates && S.tf !== 'D') { const R = W < 480 ? 8.5 : 10, put: { x: number; y: number }[] = [], back = () => this.dirty(); for (const q of S.mates) { const im = avatar(q.k, back), did = new Set<string>(); for (const t of q.trades) { if (t.stock !== s.idx) continue; for (const [m, up] of [...t.entries.map(e => [e.m, t.side > 0] as const), ...t.exits.map(e => [e.m, t.side < 0] as const)]) {
+      const i = D.ofMinute(m), id = `${i}${up}`; if (i < i0 || i > i1 || did.has(id)) continue; did.add(id); const x = X(i), z = up ? 1 : -1, tip = up ? Y(D.l[i]!) + 3 : Y(D.h[i]!) - 3; let y = tip + z * (R + 5); for (let k = 0; k < 4 && put.some(o => Math.hypot(o.x - x, o.y - y) < R * 1.7); k++) y += z * R * 1.7; y = Math.max(R + 2, Math.min(pH - R - 2, y)); put.push({ x, y });
+      const col = up ? this.up : this.down; g.fillStyle = col; g.beginPath(); g.moveTo(x, tip); g.lineTo(x - 4, tip + z * 6); g.lineTo(x + 4, tip + z * 6); g.closePath(); if (Math.abs(y - tip) < R + 8) g.fill(); g.beginPath(); g.arc(x, y, R + 1.5, 0, 7); g.fill(); if (im) g.drawImage(im, x - R, y - R, R * 2, R * 2); } } } }
     // 自分の売買
     if (S.tf !== 'D') for (const t of S.trades) {
       if (t.stock !== s.idx) continue; const E = t.entries.map(e => ({ m: e.m, p: e.price, side: t.side })), Q = t.exits.map(e => ({ m: e.m, p: e.price, side: -t.side as 1 | -1 }));

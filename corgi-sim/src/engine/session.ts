@@ -4,7 +4,7 @@ import { Coach, type CoachSay } from './coach';
 import { DaySim, type StepInfo } from './day';
 import { evaluate, type Score } from './evaluate';
 import { calmOnEntry, calmOnExit, calmOnLoosen, calmTotal, type CalmEvent } from './judge';
-import { REGULARS, Rival, type RivalId } from './rivals';
+import { REGULARS, Rival, SEATS, seatOf, type RivalFill, type RivalId, type SeatId } from './rivals';
 import { sealOf } from './rng';
 import { probUp } from './tape';
 import type { DayConfig, News } from './types';
@@ -15,14 +15,16 @@ export interface LoggedAction { t: number; a: Action }
 export type SessionMode = 'free' | 'daily' | 'stage' | 'replay' | 'battle';
 /** バトルの1日。相手と、何日目かだけを持つ */
 export interface BattleDay { foe: RivalId; day: number; days: number; key: string; short: boolean; /** 損益だけの勝負か */ money?: boolean; rule?: HouseRule; /** 相手は、リードされると本気を出すか */ chase?: boolean; /** 前の日までに、君が先に行っている金額（円） */ lead?: number; /** 日ごとの損益を、次の日の持ち金に持ち越すか */ carry?: boolean; /** 持ち越しの勝負での、今日の相手の持ち金 */ foeCapital?: number }
-export interface SessionInit { cfg: DayConfig; mode: SessionMode; stageId?: string; leverage: number; coach: boolean; assisted?: boolean; battle?: BattleDay; /** 現物だけの相場。同じ日に売ったお金は、同じ銘柄の買いに使えない（信用取引が開くと外れる） */ cash?: boolean }
+/** 連続トレードの1日。base は初日の元手、purses は今日の仲間の持ち金（前の日までの損益を持ち越した額） */
+export interface RunDay { id: string; day: number; days: number; base: number; purses: number[] }
+export interface SessionInit { cfg: DayConfig; mode: SessionMode; stageId?: string; leverage: number; coach: boolean; assisted?: boolean; battle?: BattleDay; /** 現物だけの相場。同じ日に売ったお金は、同じ銘柄の買いに使えない（信用取引が開くと外れる） */ cash?: boolean; /** フリートレードに呼んだ仲間。いなければ、いつもの3人が同席する */ seats?: SeatId[]; run?: RunDay }
 /** 相場の作り方が変わる変更（乱数の使い方・係数・シナリオの分岐など）をしたら1つ増やす。中断データは再計算で復元するため、版が違うと別の展開になる */
 export const ENGINE = 4;
 export interface SavedSession { init: SessionInit; ticks: number; log: LoggedAction[]; at: number; v?: number }
 
 export type SessionEvent =
   | { type: 'broker'; e: BrokerEvent } | { type: 'calm'; e: CalmEvent } | { type: 'coach'; say: CoachSay; stock: number } | { type: 'news'; n: News; stock: number }
-  | { type: 'open' } | { type: 'lunch' } | { type: 'afternoon' } | { type: 'closed' } | { type: 'rival'; who: RivalId; act: string; price: number };
+  | { type: 'open' } | { type: 'lunch' } | { type: 'afternoon' } | { type: 'closed' } | { type: 'rival'; who: RivalId; act: string; price: number } | { type: 'mate'; /** 何番目の仲間か */ i: number; f: RivalFill };
 
 /** 1回のプレイ。画面からもテスト用ボットからも同じ入口で動かす */
 export class Session {
@@ -33,7 +35,8 @@ export class Session {
   constructor(init: SessionInit) {
     this.init = init; this.sim = new DaySim(init.cfg); this.seal = sealOf(init.cfg.code);
     this.broker = new Broker(this.sim, init.cfg.capital, init.leverage, probUp, !!init.cash, init.battle?.rule); this.peak = init.cfg.capital;
-    this.rivals = (init.battle ? [init.battle.foe] : REGULARS).map(id => new Rival(id, this.sim, init.battle?.foeCapital ?? init.cfg.capital, !!init.cash, { oni: init.battle?.key === 'oni', ...init.battle?.rule, lev: init.leverage, chase: init.battle?.chase, you: this.broker, lead: () => { const r = this.rivals[0]!.broker; return (init.battle?.lead ?? 0) + this.broker.equity - this.broker.capital - (r.equity - r.capital); } }));
+    const b = init.battle, seats = !b && init.seats?.length ? [...new Set(init.seats)].slice(0, SEATS) : null;
+    this.rivals = (b ? [{ id: b.foe, oni: b.key === 'oni' }] : (seats ?? REGULARS).map(seatOf)).map(({ id, oni }, i) => new Rival(id, this.sim, init.battle?.foeCapital ?? init.run?.purses[i] ?? init.cfg.capital, !!init.cash, { oni, ...init.battle?.rule, lev: init.leverage, chase: init.battle?.chase, you: this.broker, lead: () => { const r = this.rivals[0]!.broker; return (init.battle?.lead ?? 0) + this.broker.equity - this.broker.capital - (r.equity - r.capital); } }));
     this.coaches = this.sim.stocks.map(s => new Coach(s, (init.coach ? init.cfg.difficulty : 5) as Difficulty));
     for (const s of this.sim.stocks) for (const n of s.news) this.seen.add(n); for (const n of this.sim.market.news) this.seen.add(n); // 寄り付き前に出ていた知らせは、速報として流さない
   }
@@ -42,7 +45,7 @@ export class Session {
   tick(): StepInfo {
     const before = this.sim.minute, info = this.sim.step(); this.ticks++; const m = this.sim.minute;
     if (before < 0) this.events.push({ type: 'open' }); if (m === 150 && this.sim.sub === 0) this.events.push({ type: 'afternoon' });
-    this.broker.onTick(); this.collect(); for (const r of this.rivals) r.onTick();
+    this.broker.onTick(); this.collect(); this.rivals.forEach((r, i) => { r.onTick(); const F = r.fills.splice(0); if (this.init.seats?.length) for (const f of F) this.events.push({ type: 'mate', i, f }); });
     this.sim.stocks.forEach((s, i) => { for (const n of s.news) if (!this.seen.has(n)) { this.seen.add(n); this.events.push({ type: 'news', n, stock: i }); } });
     for (const n of this.sim.market.news) if (!this.seen.has(n)) { this.seen.add(n); this.events.push({ type: 'news', n, stock: -1 }); }
     if (info.minuteEnd) {
@@ -70,7 +73,7 @@ export class Session {
   }
   drain() { const e = this.events; this.events = []; return e; }
   result(): Score { return (this.score ??= evaluate(this.broker, this.calm, this.sim.stocks, this.maxDd)); }
-  rivalScores() { return this.rivals.map(r => ({ id: r.id, score: evaluate(r.broker, r.calm, this.sim.stocks, r.maxDd), pnlPct: (r.broker.realized / r.broker.capital) * 100, trades: r.broker.trades.length })); }
+  rivalScores() { return this.rivals.map(r => ({ id: r.id, ...(r.rule.oni ? { oni: true } : {}), score: evaluate(r.broker, r.calm, this.sim.stocks, r.maxDd), pnlPct: (r.broker.realized / r.broker.capital) * 100, trades: r.broker.trades.length })); }
 
   save(): SavedSession { return { init: this.init, ticks: this.ticks, log: this.log, at: Date.now(), v: ENGINE }; }
   /** 途中から再開。同じ相場コードなので、記録した操作をなぞるだけで完全に元に戻る */

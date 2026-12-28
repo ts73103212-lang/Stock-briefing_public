@@ -9,6 +9,15 @@ import { CONT, LOT, SUB } from './tse';
 export type RivalId = 'mirai' | 'daisuke' | 'kuro' | 'frank' | 'daniele';
 /** ふだんの相場に同席する3人。フランク先生とダニエレは、バトルのときだけ売買する */
 export const REGULARS: RivalId[] = ['mirai', 'daisuke', 'kuro'];
+/** 一緒に取引する仲間の席。「鬼」は、本気のフランク先生 */
+export type SeatId = RivalId | 'oni';
+export const SEAT_IDS: SeatId[] = ['mirai', 'daisuke', 'kuro', 'frank', 'oni', 'daniele'];
+/** 一度に呼べる人数 */
+export const SEATS = 3;
+/** 席の人が、どの流儀で売買するか */
+export const seatOf = (x: SeatId): { id: RivalId; oni: boolean } => (x === 'oni' ? { id: 'frank', oni: true } : { id: x, oni: false });
+/** 約定した1回分。仲間の売り買いを、その場で画面に出すため */
+export interface RivalFill { stock: number; act: 'buy' | 'sell' | 'short' | 'cover'; price: number; qty: number; /** 決済で決まった損益 */ pnl: number | null }
 export interface RivalSay { m: number; who: RivalId; act: 'buy' | 'sell' | 'short' | 'cover' | 'win' | 'lose' | 'stop' | 'flat' | 'across' | 'after'; price: number }
 
 /** 上の3人の流儀。先の値動きは見ず、見込みの傾きが強い銘柄から順に席（seats）を埋め、伸びたら守りを上げ（trail）、傾きが消えたらすぐ降りる（flip）。
@@ -39,7 +48,7 @@ export const KURO = { max: 5, gap: 20, pp: 0.64, fade: 0.55, stop: 0.5, target: 
 const SHARE = 0.6;
 /** 同じ相場を、同じ情報だけで売買する仲間。未来も脚本も見ていない */
 export class Rival {
-  readonly broker: Broker; says: RivalSay[] = []; calm: CalmEvent[] = []; /** その日の最大の落ち込み（元手比%） */ maxDd = 0; private peak = 0; private cool = 0; private cools: number[] = []; private n = 0;
+  readonly broker: Broker; says: RivalSay[] = []; fills: RivalFill[] = []; calm: CalmEvent[] = []; /** その日の最大の落ち込み（元手比%） */ maxDd = 0; private peak = 0; private cool = 0; private cools: number[] = []; private n = 0;
   /** 相乗りした売買（売買の番号 → 始めた時刻と、君の何倍か。report は、読みではなく「決算の前に君が大きく張っていたから」乗った印）。終わったあとの「相手の売り買い」で理由を明かす */ readonly rides = new Map<number, { m: number; k: number; report?: true }>(); /** 決算の前に手じまっている最中の銘柄 */ private leaving: boolean[] = []; private trimmed: boolean[] = []; private dice?: boolean; private on: boolean[] = []; private rider: { wait: number; k: number }[] = [];
   constructor(readonly id: RivalId, readonly sim: DaySim, capital: number, /** 君が現物だけの日は、買いしかしないミライちゃんも同じ決まりで売買する */ cash = false, readonly rule: RivalRule = {}) { this.peak = capital; const K = this.pro; this.broker = new Broker(sim, capital, K ? rule.lev ?? 1 : id === 'daisuke' ? 2 : 1, probUp, cash && id === 'mirai', rule); }
   private get style(): keyof typeof EVENT.out { return this.id === 'daisuke' ? 'mirai' : this.rule.oni ? 'oni' : (this.id as 'mirai'); }
@@ -52,6 +61,7 @@ export class Rival {
     for (const e of this.broker.drain()) {
       const m = Math.max(0, this.sim.minute);
       if (e.type === 'entry') this.calm.push(...calmOnEntry(this.broker, e.trade, e.entry, this.sim.stocks[e.trade.stock]!)); if (e.type === 'exit') this.calm.push(...calmOnExit(e.trade, e.exit, e.flat, this.sim.stocks[e.trade.stock]!));
+      if (e.type !== 'reject') { const x = e.type === 'entry' ? e.entry : e.exit, up = e.type === 'entry' ? e.trade.side > 0 : e.trade.side < 0; this.fills.push({ stock: e.trade.stock, act: e.type === 'entry' ? (up ? 'buy' : 'short') : up ? 'cover' : 'sell', price: x.price, qty: x.qty, pnl: e.type === 'exit' ? e.exit.pnl : null }); }
       const st = this.sim.stocks[e.type === 'reject' ? 0 : e.trade.stock]!, i = st.idx, d = dueIn(st), r = st.report?.res;
       if (e.type === 'entry') this.says.push({ m, who: this.id, act: d !== null && d <= EVENT.ride ? 'across' : r && m - r.open <= 40 ? 'after' : e.trade.side > 0 ? 'buy' : 'short', price: e.entry.price });
       if (e.type === 'exit' && e.flat) { this.says.push({ m, who: this.id, act: this.leaving[i] ? 'flat' : e.exit.why === 'stop' ? 'stop' : e.trade.pnl > 0 ? 'win' : 'lose', price: e.exit.price }); this.leaving[i] = false; }

@@ -1,6 +1,7 @@
 import type { Outcome, Toast } from './store';
 import type { FeatureId, PatternId, StatKey } from '../content/types';
 import type { Slot } from '../content/items';
+import { SEAT_IDS, SEATS, type SeatId } from '../engine/rivals';
 import type { SavedSession } from '../engine/session';
 import { BATTLES, type BattleKey } from '../content/battles';
 import type { MarkLog } from '../content/marks';
@@ -15,6 +16,8 @@ export type Experience = 'new' | 'some' | 'pro';
 export interface BattleRun { key: BattleKey; id: string; me: DayPoints[]; foe: DayPoints[]; v?: number }
 /** 3 から、フランク先生は5日、鬼は5日・ダニエレは7日で持ち越しあり、持ち時間なし */
 export const RULES = 4;
+/** 途中の連続トレード（フリートレード）。me と foe は、終わった日の損益（円）。foe は仲間ごと */
+export interface FreeRun { id: string; days: number; d: 1 | 2 | 3 | 4 | 5; n: number; cap: number; seats: SeatId[]; me: number[]; foe: number[][] }
 export interface BattleBook { cur: BattleRun | null; win: Partial<Record<BattleKey, number>>; lose: Partial<Record<BattleKey, number>>; seen: boolean;
   /** 解放の条件が今より易しかったころに、もう挑めるようになっていた相手。あとから閉じない */ open: BattleKey[];
   /** ダニエレの登場の場面を見たか */ met?: boolean; /** ダニエレをはじめて越えた日と、合計のもうけ（円） */ crown?: { d: string; me: number; foe: number; days?: number } }
@@ -25,7 +28,7 @@ export const openChBefore = (e: Experience) => (e === 'pro' ? 6 : e === 'some' ?
 /** はじめる章の1つ前まで。飛ばした章は開いておく */
 export const SKIP: Record<Experience, number> = { new: 0, some: 2, pro: 3 };
 /** bgm は音量（0〜100、0で鳴らさない） */
-export interface Settings { sound: boolean; bgm: number; haptics: boolean; colors: 'jp' | 'us'; /** 1.9.0 でなくした設定（注文中は時間を止める）。短い控えの並びを守るために、欄だけ残す */ pauseOnOrder: boolean; oneTap: boolean; coach: boolean; speed: number; motion: boolean; rivals: boolean; /** はじめるときに全画面にする */ full: boolean }
+export interface Settings { sound: boolean; bgm: number; haptics: boolean; colors: 'jp' | 'us'; /** 1.9.0 でなくした設定（注文中は時間を止める）。短い控えの並びを守るために、欄だけ残す */ pauseOnOrder: boolean; oneTap: boolean; coach: boolean; speed: number; motion: boolean; rivals: boolean; /** はじめるときに全画面にする */ full: boolean; /** フリートレードに呼んだ仲間の売り買いを、取引中の画面に出す */ live: boolean }
 export interface PatternStat { n: number; tb: number; bt: number; sumJ: number; pnl: number; drills: number; hits: number }
 export interface SessionRecord {
   at: number; /** 相場の作り方の版。1.6.0 までの記録には入っていない */ e?: number; code: string; d: 1 | 2 | 3 | 4 | 5; pat: PatternId; name: string; mode: string; stage?: string; pnl: number; pct: number; cap: number;
@@ -57,7 +60,7 @@ export interface SaveData {
   pet: { date: string; n: number };
   terms: string[]; proverbs: string[]; stories: number[]; seenItems: string[];
   records: SessionRecord[]; assets: { d: string; v: number }[];
-  battle: BattleBook;
+  battle: BattleBook; /** フリートレードに呼んでいる仲間（store.ts の matesOf を通して使う） */ mates: SeatId[]; run: FreeRun | null;
   /** 届いた口座の節目（鍵は額） */ marks: Record<string, MarkLog>; guard: Guard;
   /** 名のる称号。空なら自動（titles.ts の titleNow） */ title: string;
   /** 1.9.0 までの記録。それまでの分の節目と賞金を、まだ渡していない */ owe: boolean;
@@ -72,15 +75,19 @@ export interface SaveData {
 export const START_ACCOUNT = 3_000_000;
 export const freshSave = (): SaveData => ({
   v: 1, created: Date.now(), updated: Date.now(), onboarded: false, exp: 'new', top: 'new', tutorial: false,
-  settings: { sound: true, bgm: 35, haptics: true, colors: 'jp', pauseOnOrder: true, oneTap: false, coach: true, speed: 1, motion: true, rivals: true, full: false },
+  settings: { sound: true, bgm: 35, haptics: true, colors: 'jp', pauseOnOrder: true, oneTap: false, coach: true, speed: 1, motion: true, rivals: true, full: false, live: true },
   xp: 0, bones: 120, bond: 0, account: START_ACCOUNT, restarts: 0, stats: {},
   owned: ['hat_top', 'neck_tie', 'hand_pointer', 'room_study'], equip: { hat: 'hat_top', neck: 'neck_tie', hand: 'hand_pointer', room: 'room_study' },
   stages: {}, openCh: 0, must: true, features: [], patterns: {}, achievements: {}, missions: { date: '', ids: [], prog: {}, claimed: [], bonus: false }, daily: { date: '', best: 0, days: [] },
-  login: { last: '', streak: 0 }, pet: { date: '', n: 0 }, terms: [], proverbs: [], stories: [], seenItems: [], records: [], assets: [], active: null, env: null, tries: {}, last: null, battle: { cur: null, win: {}, lose: {}, seen: false, open: [] }, marks: {}, guard: { hi: START_ACCOUNT, dd: 0, worst: 0 }, title: '', owe: false, asked: false, guided: false,
+  login: { last: '', streak: 0 }, pet: { date: '', n: 0 }, terms: [], proverbs: [], stories: [], seenItems: [], records: [], assets: [], active: null, env: null, tries: {}, last: null, battle: { cur: null, win: {}, lose: {}, seen: false, open: [] }, mates: [], run: null, marks: {}, guard: { hi: START_ACCOUNT, dd: 0, worst: 0 }, title: '', owe: false, asked: false, guided: false,
 });
 
 const KEY = 'corgi-sim/save', BAK = 'corgi-sim/save-prev';
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const isNum = (x: unknown) => typeof x === 'number' && Number.isFinite(x), nums = (x: unknown): x is number[] => Array.isArray(x) && x.every(isNum);
+/** 続きから遊べる形の、連続トレードの途中経過か */
+const runOk = (q: unknown) => isObj(q) && typeof q.id === 'string' && [3, 5, 7].includes(q.days as number) && [1, 2, 3, 4, 5].includes(q.d as number) && [1, 3, 5].includes(q.n as number) && isNum(q.cap) && (q.cap as number) > 0
+  && Array.isArray(q.seats) && q.seats.length <= SEATS && q.seats.every(k => SEAT_IDS.includes(k as SeatId)) && nums(q.me) && q.me.length < (q.days as number) && Array.isArray(q.foe) && q.foe.length === q.seats.length && q.foe.every(f => nums(f) && f.length === (q.me as number[]).length);
 
 /** 欠けた項目は初期値で補い、型の違う項目は捨てる。版が上がったらここに移行処理を足す */
 export function migrate(x: unknown): SaveData | null {
@@ -90,6 +97,7 @@ export function migrate(x: unknown): SaveData | null {
   const R = s.battle.cur; if (R && (!isObj(R) || typeof R.id !== 'string' || !BATTLES.some(b => b.key === R.key) || !Array.isArray(R.me) || !Array.isArray(R.foe) || R.me.length !== R.foe.length)) s.battle = { ...s.battle, cur: null };
   // 決まりが変わった相手との途中の勝負は、負けにせずに取り消す
   const C = s.battle.cur; if (C && C.v !== RULES && BATTLES.findIndex(b => b.key === C.key) >= 2) { s.battle = { ...s.battle, cur: null }; if (s.active?.init?.battle) s.active = null; }
+  if (!runOk(s.run)) s.run = null;
   if (!isObj(x.battle) || !Array.isArray(x.battle.open)) s.battle = { ...s.battle, open: openedBefore(s.battle.win) };
   if (!isObj(x.marks)) s.owe = s.onboarded;
   // 前の版で「鬼」に勝っている人にも、あとから足した品を渡す

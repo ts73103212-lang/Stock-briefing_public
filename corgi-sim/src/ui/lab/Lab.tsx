@@ -9,10 +9,13 @@ import { stageById, STAGES } from '../../content/stages';
 import { BOND_STORIES, OPENING, SEATED } from '../../content/stories';
 import { PATTERN_IDS, type FeatureId, type Line, type PatternId } from '../../content/types';
 import type { DayPoints } from '../../engine/battle';
+import type { SeatId } from '../../engine/rivals';
 import { Session } from '../../engine/session';
 import { DIFF_NAME } from '../../game/economy';
-import { battleInit, beginSession, checkAch, finishSession, freeInit, moveAccount, newCode, notify, resetAll, save, stageInit, startBattle, toasts, today, update, visit } from '../../game/store';
+import { battleInit, beginSession, checkAch, finishSession, freeInit, moveAccount, newCode, notify, resetAll, runInit, save, stageInit, startBattle, startRun, toasts, today, update, visit } from '../../game/store';
 import { Btn, Icon, Sheet } from '../components/ui';
+import { playRun } from '../components/Runs';
+import { WAYS_SEEN } from '../components/Ways';
 import { startSession } from '../game';
 import { sfx } from '../lib/audio';
 import { go, play, route, type CineKey } from '../nav';
@@ -67,7 +70,18 @@ function day(code: string, d: 1 | 2 | 3 | 4 | 5, pat: PatternId) { const i = fre
 /** 思い出のアルバム */
 function album(bond: number, n: number) { if (!save.value.onboarded) unlockAll(); update(s => { s.bond = bond; s.stories = BOND_STORIES.slice(0, n).map(b => b.bond); }, true); go({ n: 'memories' }); }
 /** 相場の画面を、はじめて開いたとき */
-function market(exp: 'new' | 'some' | 'pro', zero: boolean) { academy(exp, zero); update(s => { s.active = null; s.seenItems = s.seenItems.filter(x => x !== 'ways'); s.features = exp === 'new' ? [] : exp === 'some' ? ['free', 'daily', 'limit', 'indicators', 'dojo'] : ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi']; s.battle = { ...s.battle, cur: null, win: {}, lose: {}, open: [], seen: false }; }, true); go({ n: 'market' }); }
+function market(exp: 'new' | 'some' | 'pro', zero: boolean) { academy(exp, zero); update(s => { s.active = null; s.seenItems = s.seenItems.filter(x => x !== WAYS_SEEN); s.features = exp === 'new' ? [] : exp === 'some' ? ['free', 'daily', 'limit', 'indicators', 'dojo'] : ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi']; s.battle = { ...s.battle, cur: null, win: {}, lose: {}, open: [], seen: false }; }, true); go({ n: 'market' }); }
+
+/** 何人目まで勝ったことにして、フリートレードの条件を見る */
+function perks(n: number) { if (!save.value.onboarded) unlockAll(); update(s => { s.active = s.run = null; s.mates = []; s.features = s.features.filter(f => f !== 'five' && (f !== 'multi' || n > 1)); s.battle = { ...s.battle, cur: null, seen: true, win: wins(n), lose: {}, open: [], met: n > 4 }; }, true); go({ n: 'market' }); }
+const all6 = () => { if (!save.value.onboarded) unlockAll(); update(s => { s.active = s.run = null; s.battle = { ...s.battle, cur: null, seen: true, win: wins(6), met: true }; }, true); };
+/** 仲間を呼んで、フリートレードを1日 */
+function withMates(seats: SeatId[], n: number, cap: number) { all6(); update(s => { s.mates = seats; }, true); startSession(freeInit(newCode(), 3, n, undefined, { cap, seats }), null); }
+/** 連続トレードの、いちばん後の日。はじめから最後の日の結果まで進めておくこともできる */
+function runAt(days: number, seats: SeatId[], done: number, mine: number, theirs: number, to: 'card' | 'play' | 'result') {
+  all6(); startRun({ days, d: 3, n: 3, cap: 10_000_000, seats }); const V = (y: number) => Array.from({ length: done }, (_, i) => Math.round(y * (1 + (i % 3) * 0.4 - (i % 2)))); update(s => { s.run = { ...s.run!, me: V(mine), foe: seats.map((_, i) => V(theirs - i * 90_000)) }; }, true);
+  if (to === 'card') go({ n: 'market' }); else if (to === 'play') playRun(); else { const x = new Session(runInit()!); beginSession(x.init); while (!x.sim.closed) x.tick(); x.drain(); play.s = x; play.out = finishSession(x); go({ n: 'result' }); }
+}
 
 const Row = ({ t, children }: { t: string; children: preact.ComponentChildren }) => <div class="row" style={{ flexWrap: 'wrap', gap: 6, padding: '6px 0', borderTop: '1px solid var(--line)' }}><b class="sm" style={{ width: 96, flex: 'none' }}>{t}</b><div class="row grow" style={{ flexWrap: 'wrap', gap: 6 }}>{children}</div></div>;
 export function LabButton() {
@@ -86,6 +100,9 @@ export function LabButton() {
       <Row t="席に座った後"><B n="株は初めて" on={() => scene('君の席', SEATED.new)} /><B n="少しやったことがある" on={() => scene('君の席', SEATED.some)} /><B n="ふだんから取引" on={() => scene('君の席', SEATED.pro)} /></Row>
       <Row t="章の開き方"><B n="初めて・0章の前" on={() => academy('new', false)} /><B n="初めて・0章の後" on={() => academy('new', true)} /><B n="少し・0章の後" on={() => academy('some', true)} /><B n="ふだんから・0章の後" on={() => academy('pro', true)} /></Row>
       <Row t="相場の画面"><B n="初めて・0章の前" on={() => market('new', false)} /><B n="少し・0章の前" on={() => market('some', false)} /><B n="少し・0章の後" on={() => market('some', true)} /><B n="ふだんから・0章の後" on={() => market('pro', true)} /></Row>
+      <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>フリートレード</h2><Row t="開いた条件">{([['まだ何も', 0], ['クロに挑める', 2], ['フランクに挑める', 3], ['ダニエレに挑める', 5], ['ダニエレに勝った', 6]] as const).map(([n, k]) => <B key={n} n={n} on={() => perks(k)} />)}</Row>
+      <Row t="仲間と取引"><B n="3人と1銘柄" on={() => withMates(['mirai', 'daisuke', 'kuro'], 1, 3_000_000)} /><B n="ダニエレ対フランク・3銘柄" on={() => withMates(['frank', 'daniele'], 3, 10_000_000)} /><B n="ミライ・鬼・ダニエレ・5銘柄1億円" on={() => withMates(['mirai', 'oni', 'daniele'], 5, 100_000_000)} /></Row>
+      <Row t="連続トレード"><B n="7日勝負の途中" on={() => runAt(7, ['mirai', 'frank', 'daniele'], 4, 180_000, 200_000, 'card')} /><B n="3日勝負の最終日" on={() => runAt(3, ['daisuke', 'kuro'], 2, 200_000, 100_000, 'play')} /><B n="結果・君が1位" on={() => runAt(5, ['mirai', 'kuro', 'frank'], 4, 3_000_000, -100_000, 'result')} /><B n="結果・4位" on={() => runAt(5, ['mirai', 'kuro', 'daisuke'], 4, -900_000, 700_000, 'result')} /><B n="結果・兄弟対決" on={() => runAt(7, ['frank', 'daniele'], 6, 100_000, 300_000, 'result')} /><B n="結果・ひとり" on={() => runAt(3, [], 2, 150_000, 0, 'result')} /></Row>
       <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>口座の節目</h2><p class="xs t3" style={{ marginBottom: 6 }}>押すと、口座をその金額まで増やして、届いたときのお祝いを出します。1つ前までの節目は、受け取り済みにします。</p>
       <Row t="届いた場面">{MARKS.map((m, i) => <B key={m.yen} n={`${(m.yen / 10_000).toLocaleString('ja-JP')}万円 ${m.title}`} on={() => mark(i)} />)}</Row>
       <Row t="そのほか"><B n="節目の画面（まだ0個）" on={() => { bare(3_000_000); go({ n: 'marks' }); }} /><B n="節目の画面（5つめまで）" on={() => { mark(4, true); go({ n: 'marks' }); }} /><B n="前の版から来た人の初回" on={owed} /><B n="5銘柄で始める" on={() => { if (!save.value.onboarded) unlockAll(); startSession(freeInit(newCode(), 3, 5), null); }} /></Row>

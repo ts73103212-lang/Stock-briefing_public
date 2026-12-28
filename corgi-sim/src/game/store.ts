@@ -14,10 +14,11 @@ import { wasTextbook } from '../engine/debrief';
 import { dayEnv, internalEnv, parseEnv } from '../engine/env';
 import { hash32, makeCode, Rng } from '../engine/rng';
 import type { Broker, Trade } from '../engine/broker';
+import { SEATS, type SeatId } from '../engine/rivals';
 import { ENGINE, Session, type SavedSession, type SessionInit } from '../engine/session';
 import { levelOf, sessionReward, type Reward } from './economy';
 import { cameFrom, forget, mirror, offer, recover } from './keep';
-import { freshSave, loadSave, newerSave, RULES, SKIP, START_ACCOUNT, wipeSave, writeSave, type Experience, type SaveData, type SessionRecord, type Settings } from './save';
+import { freshSave, loadSave, newerSave, RULES, SKIP, START_ACCOUNT, wipeSave, writeSave, type Experience, type FreeRun, type SaveData, type SessionRecord, type Settings } from './save';
 import { tally } from './tally';
 
 export const save = signal<SaveData>(loadSave());
@@ -51,7 +52,7 @@ export const toasts = signal<Toast[]>([]);
 export const notify = (x: Toast) => { toasts.value = [...toasts.value, x]; };
 
 export const FEATURE_NAME: Record<FeatureId, { name: string; desc: string }> = {
-  free: { name: 'フリートレード', desc: '好きな銘柄で、何度でも練習できる。元手は口座のお金で、勝ちも負けも口座に残る' }, daily: { name: '今日の相場', desc: '日替わりの1銘柄で、1日1回の腕試し。元手はいつも300万円' }, limit: { name: '指値注文', desc: '値段を決めて待ちぶせできる' }, indicators: { name: '分析ツール', desc: 'ボリンジャーバンド・RSI・価格帯別出来高' },
+  free: { name: 'フリートレード', desc: '好きな銘柄で、何度でも練習できる。負けても、口座のお金は減らない' }, daily: { name: '今日の相場', desc: '日替わりの1銘柄に、口座のお金で挑む。1日1回だけの本番' }, limit: { name: '指値注文', desc: '値段を決めて待ちぶせできる' }, indicators: { name: '分析ツール', desc: 'ボリンジャーバンド・RSI・価格帯別出来高' },
   dojo: { name: '先読み道場', desc: '分かれ道の見込みを当てる練習' }, board: { name: '板と歩み値', desc: '注文の並びと約定の流れが見える' }, short: { name: '空売り', desc: '値下がりをねらう売買。損に上限がないので注意' }, margin: { name: '信用倍率2倍', desc: '熟練以上のフリートレードで、余力が2倍に。リスクも2倍' }, multi: { name: '3銘柄同時', desc: 'フリートレードで、3つの銘柄を見比べて売買できる' }, five: { name: '5銘柄同時', desc: 'フリートレードで、5つの銘柄から選んで売買できる' }, oni: { name: '難易度「鬼」', desc: 'フランク先生の本気' },
 };
 export function unlock(s: SaveData, f: FeatureId, quiet = false) { if (s.features.includes(f)) return; s.features = [...s.features, f]; if (!quiet) notify({ t: 'feature', f }); }
@@ -113,23 +114,40 @@ export function moveAccount(s: SaveData, yen: number, flow = false) {
   if (flow) s.guard = { ...G, hi: Math.max(s.account, was > 0 ? Math.round((G.hi * s.account) / was) : s.account) }; else { const hi = Math.max(G.hi, s.account), dd = 1 - s.account / Math.max(1, hi); s.guard = { hi, dd: Math.max(G.dd, dd), worst: Math.max(G.worst, dd) }; }
   reach(s);
 }
-/** 損益が口座に残る相場か（復習、授業、バトルは残らない） */
-export const isReal = (i: SessionInit) => !i.assisted && (i.mode === 'free' || i.mode === 'daily');
+/** 損益が口座に残る相場か。今日の相場の本番だけ（フリートレード、復習、授業、バトルは残らない） */
+export const isReal = (i: SessionInit) => !i.assisted && i.mode === 'daily';
 /** いま全部を成行で手じまいしたときの、一日の損益（株数が多いときのすべりも入れる） */
 export const cutPnl = (b: Broker): number => { let y = b.realized; for (const p of b.pos.values()) y += p.side * (b.quote(p.stock, p.side > 0 ? -1 : 1, p.qty) - p.avg) * p.qty; return Math.round(y); };
 /** 中断した相場の、その時点の損益。建玉は、いま手じまいできる値段で数える。開けない記録（作り方が変わった、壊れた）では 0 */
 function openPnlOf(a: SavedSession): number { if ((a.v ?? 1) !== ENGINE) return 0; try { return cutPnl(Session.resume(a).broker); } catch { return 0; } }
-/** 本番の相場を途中でやめたら、その時の値段で全部を手じまいして、損益を口座に入れる。見てから無かったことにはできない */
-function walkOut(s: SaveData) { const a = s.active; if (!a || !isReal(a.init)) return; s.active = null; const yen = openPnlOf(a); if (yen) moveAccount(s, yen); }
+/** 本番の相場を途中でやめたら、その時の値段で全部を手じまいして、損益を口座に入れる。見てから無かったことにはできない。連続トレードは、途中の日をやめたら、そこで終わり */
+function walkOut(s: SaveData) { const a = s.active; if (a?.init.run) { if (s.run?.id === a.init.run.id) s.run = null; s.active = null; return; } if (!a || !isReal(a.init)) return; s.active = null; const yen = openPnlOf(a); if (yen) moveAccount(s, yen); }
 /** 中断中の本番の、いまの損益 */
 export const openPnl = (): number => (save.value.active ? openPnlOf(save.value.active) : 0);
-/** 始める直前の条件。中断中の本番を清算し、フリートレードの元手を、いまの口座に合わせる */
-export function readyInit(i: SessionInit): SessionInit { if (save.value.active && isReal(save.value.active.init)) quitSession(); return i.mode === 'free' && !i.assisted ? { ...i, cfg: { ...i.cfg, capital: Math.round(save.value.account) } } : i; }
+/** 始める直前の条件。中断中の本番を清算し、今日の相場の元手を、いまの口座に合わせる */
+export function readyInit(i: SessionInit): SessionInit { if (save.value.active && isReal(save.value.active.init)) quitSession(); return isReal(i) ? { ...i, cfg: { ...i.cfg, capital: Math.round(save.value.account) } } : i; }
 /** いまの相場をやめる */
 export const quitSession = () => update(s => { walkOut(s); s.active = null; }, true);
 /** フリートレードで同時に見られる銘柄の数。3つは授業 5-2 の修了か、クロさんに挑めるようになったら。5つは、ダニエレに挑めるようになったら */
 const openStocks = (s: SaveData) => { if (battleState(s, 'kuro') === 'open') unlock(s, 'multi'); if (battleState(s, 'daniele') === 'open') { unlock(s, 'multi'); unlock(s, 'five'); } };
 export const stocksOf = (s: SaveData): (1 | 3 | 5)[] => (s.features.includes('five') ? [1, 3, 5] : s.features.includes('multi') ? [1, 3] : [1]);
+/** フリートレードで選べる元手。1000万円はフランク先生に、1億円はダニエレに挑めるようになったら */
+export const CAPS = [START_ACCOUNT, 10_000_000, 100_000_000] as const;
+export const capsOf = (s: SaveData): number[] => CAPS.filter((_, i) => !i || battleState(s, i === 1 ? 'frank' : 'daniele') === 'open');
+/** 何日つづけて取引できるか。3日はクロさん、5日はフランク先生に挑めるようになったら。7日は、ダニエレに勝ったら */
+export const DAYS = [1, 3, 5, 7] as const;
+export const daysOf = (s: SaveData): number[] => DAYS.filter(n => n === 1 || (n === 7 ? !!s.battle.win.daniele : battleState(s, n === 3 ? 'kuro' : 'frank') === 'open'));
+/** 元手と日数の、いま開いているもの（お知らせ用） */
+const perksOf = (s: SaveData) => [...capsOf(s).slice(1).map(c => `元手${c >= 1e8 ? `${c / 1e8}億円` : `${c / 1e4}万円`}`), ...daysOf(s).slice(1).map(n => `${n}日連続の勝負`)];
+/** 一度でも勝った相手は、フリートレードに呼べる */
+export const canCall = (s: SaveData, k: BattleKey) => !!s.battle.win[k];
+/** いま呼んでいる仲間。フランク先生と「鬼」は同じ人なので、どちらかだけ */
+export const matesOf = (s: SaveData): BattleKey[] => s.mates.filter((k, i, a) => canCall(s, k) && a.indexOf(k) === i && !(k === 'oni' && a.includes('frank'))).slice(0, SEATS);
+/** 仲間を呼ぶ・帰す。席がいっぱいなら何もせずに false */
+export function callMate(k: BattleKey): boolean {
+  const s = save.value, now = matesOf(s); if (now.includes(k)) { update(z => { z.mates = now.filter(x => x !== k); }, true); return true; } const twin = k === 'oni' ? 'frank' : k === 'frank' ? 'oni' : null, rest = now.filter(x => x !== twin);
+  if (!canCall(s, k) || rest.length >= SEATS) return false; update(z => { z.mates = [...rest, k]; }, true); return true;
+}
 /** 1.9.0 までの記録に、それまでの分の節目と、勝った相手の賞金を渡す。減りは資産グラフから数える（ちょうど10万円きざみの減りは挑戦料とみる） */
 function settleOwed(s: SaveData) {
   if (!s.owe) return; s.owe = false; const now = s.account, log = s.assets; s.guard = { hi: START_ACCOUNT, dd: 0, worst: 0 }; s.account = START_ACCOUNT;
@@ -142,13 +160,33 @@ function settleOwed(s: SaveData) {
 export const cashOnly = (s: SaveData) => !s.features.includes('short') && !s.features.includes('margin');
 const cashOf = (s: SaveData) => (cashOnly(s) ? { cash: true } : {});
 let salt = 0; export const newCode = () => makeCode(new Rng(`${Date.now()}|${performance.now()}|${salt++}`));
-export function freeInit(code: string, d: SessionInit['cfg']['difficulty'], n: number, forced?: PatternId): SessionInit {
+/** cap は元手、seats は一緒に取引する仲間。型の練習（forced）では、どちらも使わない */
+export function freeInit(code: string, d: SessionInit['cfg']['difficulty'], n: number, forced?: PatternId, { cap = START_ACCOUNT, seats = [] as SeatId[] } = {}): SessionInit {
   const s = save.value, r = new Rng('pick|' + code), pool = PATTERN_POOL[d]; const pats = forced ? [forced] : r.shuffle(pool).slice(0, n);
-  return { cfg: { code, difficulty: d, patterns: pats, env: env.value, capital: Math.round(s.account) }, mode: forced ? 'replay' : 'free', leverage: s.features.includes('margin') && d >= 3 ? 2 : 1, coach: s.settings.coach, assisted: !!forced, ...cashOf(s) };
+  return { cfg: { code, difficulty: d, patterns: pats, env: env.value, capital: forced ? START_ACCOUNT : cap }, mode: forced ? 'replay' : 'free', leverage: s.features.includes('margin') && d >= 3 ? 2 : 1, coach: s.settings.coach, assisted: !!forced, ...(seats.length && !forced ? { seats } : {}), ...cashOf(s) };
+}
+// ───────── 連続トレード（フリートレードの、何日かを通した勝負） ─────────
+const sumY = (a: number[]) => a.reduce((x, y) => x + y, 0);
+/** 新しく始める。途中のものは終わりになる */
+export function startRun(o: { days: number; d: FreeRun['d']; n: number; cap: number; seats: SeatId[] }) { if (save.value.active?.init.run) quitSession(); update(s => { s.run = { ...o, id: newCode(), me: [], foe: o.seats.map(() => []) }; }, true); }
+export const quitRun = () => update(s => { if (s.active?.init.run) s.active = null; s.run = null; }, true);
+/** 今日の分。日が変わると、銘柄も地合いも変わる。もうけも損も、次の日の持ち金に持ち越す */
+export function runInit(): SessionInit | null {
+  const R = save.value.run; if (!R) return null; const day = R.me.length, code = `RN-${R.id}-${day + 1}`, purse = (p: number[]) => Math.max(100_000, R.cap + sumY(p)), pats = new Rng('rn|' + R.id).shuffle(PATTERN_POOL[R.d]), i = freeInit(code, R.d, R.n, undefined, { cap: purse(R.me), seats: R.seats });
+  return { ...i, cfg: { ...i.cfg, env: internalEnv(code), patterns: Array.from({ length: R.n }, (_, k) => pats[(day * R.n + k) % pats.length]!) }, run: { id: R.id, day, days: R.days, base: R.cap, purses: R.foe.map(purse) } };
+}
+/** 順位。同じ額なら、君が上 */
+export const placeOf = (me: number, foe: number[]) => 1 + foe.filter(f => f > me).length;
+export interface RunOut { day: number; days: number; base: number; seats: SeatId[]; me: number[]; foe: number[][]; end: boolean; /** 合計での順位 */ place: number }
+function settleRun(s: SaveData, x: Session, reward: Reward): RunOut | null {
+  const r = x.init.run, R = s.run; if (!r || !R || R.id !== r.id || R.me.length !== r.day) return null;
+  const me = [...R.me, Math.round(x.result().pnl)], foe = R.foe.map((f, i) => [...f, Math.round(x.rivals[i]!.broker.realized)]), end = me.length >= R.days, place = placeOf(sumY(me), foe.map(sumY));
+  s.run = end ? null : { ...R, me, foe }; if (end && place === 1 && foe.length) { const n = R.days * 20, e = Math.round(n * 0.6); reward.parts.push({ name: `${R.days}日勝負で1位`, xp: e, bones: n }); reward.xp += e; reward.bones += n; }
+  return { day: r.day, days: R.days, base: R.cap, seats: R.seats, me, foe, end, place };
 }
 /** 本番を終えたあとの復習。難易度を選び直しても、地合いが新しくなっても、本番とまったく同じ一日 */
 const dailyDone = (): SessionInit | null => { const c = save.value.daily.cfg; return !dailyOpen() && c && c.code === 'DAY-' + today() ? { cfg: c, mode: 'daily', leverage: 1, coach: save.value.settings.coach, assisted: true, ...cashOf(save.value) } : null; };
-export function dailyInit(d: SessionInit['cfg']['difficulty']): SessionInit { const was = dailyDone(); if (was) return was; const t = today(), code = 'DAY-' + t; const r = new Rng(code + d); return { cfg: { code, difficulty: d, patterns: [r.pick(PATTERN_POOL[d])], env: env.value, capital: START_ACCOUNT }, mode: 'daily', leverage: 1, coach: save.value.settings.coach, assisted: !dailyOpen(), ...cashOf(save.value) }; }
+export function dailyInit(d: SessionInit['cfg']['difficulty']): SessionInit { const was = dailyDone(); if (was) return was; const t = today(), code = 'DAY-' + t; const r = new Rng(code + d); return { cfg: { code, difficulty: d, patterns: [r.pick(PATTERN_POOL[d])], env: env.value, capital: Math.round(save.value.account) }, mode: 'daily', leverage: 1, coach: save.value.settings.coach, assisted: !dailyOpen(), ...cashOf(save.value) }; }
 /** 今日の相場にまだ挑んでいないか（始めた時点で、その日の本番は使ったことになる） */
 export const dailyOpen = () => { const t = today(), d = save.value.daily; return d.date !== t && d.started !== t; };
 /** 授業の相場の条件。決算・グロースは、それが題材の話だけに出る */
@@ -181,7 +219,7 @@ export function battleInit(): SessionInit | null {
 }
 const drop = (s: SaveData) => { const R = s.battle.cur; if (!R) return; s.battle = { ...s.battle, cur: null, lose: { ...s.battle.lose, [R.key]: (s.battle.lose[R.key] ?? 0) + 1 } }; };
 /** 新しい勝負を始める。挑戦料が払えなければ、何もせずに false */
-export function startBattle(key: BattleKey): boolean { if (save.value.active && isReal(save.value.active.init)) quitSession(); if (!canPay(save.value, key)) return false; const fee = feeOf(key); update(s => { drop(s); if (fee) moveAccount(s, -fee, true); if (s.active?.init.battle) s.active = null; s.battle = { ...s.battle, seen: true, cur: { key, id: makeCode(new Rng(`${Date.now()}|${performance.now()}|${salt++}`)), me: [], foe: [], v: RULES } }; }, true); return true; }
+export function startBattle(key: BattleKey): boolean { const a = save.value.active; if (a && (isReal(a.init) || a.init.run)) quitSession(); if (!canPay(save.value, key)) return false; const fee = feeOf(key); update(s => { drop(s); if (fee) moveAccount(s, -fee, true); if (s.active?.init.battle) s.active = null; s.battle = { ...s.battle, seen: true, cur: { key, id: makeCode(new Rng(`${Date.now()}|${performance.now()}|${salt++}`)), me: [], foe: [], v: RULES } }; }, true); return true; }
 /** 途中でやめたら、その勝負は負け */
 export const quitBattle = () => update(s => { drop(s); if (s.active?.init.battle) s.active = null; }, true);
 export interface BattleOut { /** 口座に入った賞金 */ prize?: number; key: BattleKey; day: number; days: number; me: DayPoints[]; foe: DayPoints[]; end: 'win' | 'lose' | null; first: boolean; /** 戴冠の場面を見せるか */ crown?: boolean }
@@ -189,9 +227,10 @@ function settleBattle(s: SaveData, x: Session, reward: Reward): BattleOut | null
   const b = x.init.battle, R = s.battle.cur, rv = x.rivalScores()[0]; if (!b || !R || !rv || R.key !== b.key || R.me.length !== b.day || !x.init.cfg.code.startsWith(`BT-${R.id}-`)) return null;
   const B = battleOf(R.key), me = [...R.me, battlePoints(x.result(), !!B.money)], foe = [...R.foe, battlePoints(rv.score, !!B.money)], end = me.length >= B.days ? matchOf(me, foe) : null, first = end === 'win' && !s.battle.win[B.key];
   if (!end) { s.battle = { ...s.battle, cur: { ...R, me, foe } }; return { key: B.key, day: b.day, days: B.days, me, foe, end, first }; }
-  s.battle = { ...s.battle, cur: null, [end]: { ...s.battle[end], [B.key]: (s.battle[end][B.key] ?? 0) + 1 } };
+  const perks = perksOf(s); s.battle = { ...s.battle, cur: null, [end]: { ...s.battle[end], [B.key]: (s.battle[end][B.key] ?? 0) + 1 } };
   const crown = end === 'win' && B.key === 'daniele' && !s.battle.crown; if (crown) s.battle = { ...s.battle, crown: { d: today(), me: sumPoints(me), foe: sumPoints(foe), days: B.days } };
-  if (end === 'win') { const n = first ? B.bones : Math.round(B.bones / 5), e = Math.round(n * 0.6); reward.parts.push({ name: `${B.name}に勝利${first ? '（はじめて）' : ''}`, xp: e, bones: n }); reward.xp += e; reward.bones += n; bump(s, 'battleWins'); peak(s, 'battleRank', BATTLES.indexOf(B) + 1); if (first && B.item) grantItem(s, B.item); if (first) for (const g of B.gifts ?? []) grantItem(s, g); if (first && B.prize) moveAccount(s, B.prize, true); openStocks(s); }
+  if (end === 'win') { const n = first ? B.bones : Math.round(B.bones / 5), e = Math.round(n * 0.6); reward.parts.push({ name: `${B.name}に勝利${first ? '（はじめて）' : ''}`, xp: e, bones: n }); reward.xp += e; reward.bones += n; bump(s, 'battleWins'); peak(s, 'battleRank', BATTLES.indexOf(B) + 1); if (first && B.item) grantItem(s, B.item); if (first) for (const g of B.gifts ?? []) grantItem(s, g); if (first && B.prize) moveAccount(s, B.prize, true); openStocks(s);
+    if (first) notify({ t: 'info', text: `${B.name}を、フリートレードに呼べるようになりました` }); const more = perksOf(s).filter(p => !perks.includes(p)); if (more.length) notify({ t: 'info', text: `フリートレードで「${more.join('」「')}」が選べるようになりました` }); }
   return { key: B.key, day: b.day, days: B.days, me, foe, end, first, ...(first && B.prize ? { prize: B.prize } : {}), ...(crown ? { crown } : {}) };
 }
 /** 取引を始めるときの記録。下見してからのやり直しを、本番として数えないため */
@@ -201,7 +240,7 @@ export function recordInit(r: SessionRecord): SessionInit | null { const st = r.
 /** 相場コードの書き方のゆれ（全角、小文字、いろいろな横棒、横棒の抜け）をそろえる */
 export const normCode = (t: string) => { const c = t.normalize('NFKC').trim().toUpperCase().replace(/([0-9A-Z])[\u2010-\u2015\u2212\u30fc](?=[0-9A-Z])/g, '$1-'); return /^[2-9A-Z]{8}$/.test(c) ? `${c.slice(0, 4)}-${c.slice(4)}` : c; };
 /** 相場コードから始める。日誌にあれば同じ一日、なければ今日の地合いで作る。授業と日替わりのコードは日誌にあるときだけ使える */
-export function codeInit(code: string, d: SessionInit['cfg']['difficulty'], n: number): SessionInit | null { const r = save.value.records.find(x => x.code === code), i = r && recordInit(r); if (i) return i; return /^(ST\d|DAY-)/.test(code) ? null : { ...freeInit(code, d, n), mode: 'replay', assisted: true }; }
+export function codeInit(code: string, d: SessionInit['cfg']['difficulty'], n: number, more: { cap?: number; seats?: SeatId[] } = {}): SessionInit | null { const r = save.value.records.find(x => x.code === code), i = r && recordInit(r); if (i) return i; return /^(ST\d|DAY-)/.test(code) ? null : { ...freeInit(code, d, n, undefined, more), mode: 'replay', assisted: true }; }
 /** 苦手な型を優先して出題する */
 export function weakPatterns(s: SaveData): { id: PatternId; score: number; n: number }[] { return PATTERN_IDS.map(id => { const p = s.patterns[id]; const n = p?.n ?? 0, dr = p?.drills ?? 0; return { id, n: n + dr, score: n ? p!.sumJ / n : dr ? (p!.hits / dr) * 100 : 60 }; }).filter(x => x.n > 0).sort((a, b) => a.score - b.score); }
 
@@ -220,7 +259,7 @@ export function judgeGoal(g: Goal, x: Session): boolean {
 }
 /** 一度も売買しなかった日には、達成にならない目標 */
 const NEED_TRADE: Goal['id'][] = ['no_chase', 'no_nanpin', 'use_stop', 'use_target', 'risk_under', 'tag_all', 'flat_by_close'];
-export interface Outcome { reward: Reward; goals: { text: string; ok: boolean; fresh: boolean }[] | null; firstClear: boolean; proverb: Proverb | null; stamps: { id: PatternId; tb: boolean; fresh: boolean }[]; xpFrom: number; rescued: boolean; rivals: ReturnType<Session['rivalScores']>; battle?: BattleOut; /** 口座の動き */ acct?: { from: number; to: number } }
+export interface Outcome { reward: Reward; goals: { text: string; ok: boolean; fresh: boolean }[] | null; firstClear: boolean; proverb: Proverb | null; stamps: { id: PatternId; tb: boolean; fresh: boolean }[]; xpFrom: number; rescued: boolean; rivals: ReturnType<Session['rivalScores']>; battle?: BattleOut; run?: RunOut; /** 口座の動き */ acct?: { from: number; to: number } }
 
 /** 清算は1つの取引につき1回だけ。もう一度呼ばれても、前の結果を返す */
 const settled = new WeakMap<Session, Outcome>();
@@ -238,6 +277,7 @@ export function finishSession(x: Session): Outcome {
       progress(s, 'stage');
     }
     if (I.battle) { const b = settleBattle(s, x, reward); if (b) out.battle = b; }
+    if (I.run) { const r = settleRun(s, x, reward); if (r) out.run = r; }
     s.bones += reward.bones; addXp(s, reward.xp); s.bond += I.assisted ? 0 : 1;
     if (isReal(I)) { const from = s.account; moveAccount(s, sc.pnl); out.acct = { from, to: s.account }; }
     if (I.mode === 'daily' && !I.assisted) { const t = I.cfg.code.slice(4); s.daily = { ...s.daily, ...(t === today() ? { date: t, best: sc.judgement } : {}), days: [...s.daily.days.filter(d => d !== t), t].slice(-400) }; bump(s, 'dailyDone'); progress(s, 'daily'); }

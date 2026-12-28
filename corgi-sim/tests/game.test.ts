@@ -32,9 +32,9 @@ describe('進行と報酬', () => {
     for (const st of PATH.slice(0, 9)) { expect(nextStage.value!.id).toBe(st.id); const o = finishSession(playBot2('textbook', stageInit(st))); expect(o.firstClear).toBe(true); expect(o.goals!.length).toBe(3); }
     expect(save.value.features).toContain('free'); expect(save.value.features).toContain('daily'); expect(nextStage.value!.id).toBe('2-1'); expect(save.value.account).toBe(START_ACCOUNT);
   });
-  it('フリーの損益は口座に正確に反映され、授業や復習では動かない', () => {
-    onboard('pro'); const x = playBot2('churn', freeInit('AC-1', 3, 1)), sum = x.broker.trades.reduce((a, t) => a + t.pnl, 0); finishSession(x); expect(sum).not.toBe(0); expect(save.value.account).toBe(Math.round(START_ACCOUNT + sum)); const a = save.value.account;
-    finishSession(playBot2('churn', stageInit(STAGES[0]!))); expect(save.value.account).toBe(a); finishSession(playBot2('churn', { ...freeInit('AC-2', 3, 1), mode: 'replay', assisted: true })); expect(save.value.account).toBe(a);
+  it('今日の相場の損益は口座に正確に反映され、フリー・授業・復習では動かない', () => {
+    onboard('pro'); const x = playBot2('churn', dailyInit(3)), sum = x.broker.trades.reduce((a, t) => a + t.pnl, 0); finishSession(x); expect(sum).not.toBe(0); expect(save.value.account).toBe(Math.round(START_ACCOUNT + sum)); const a = save.value.account;
+    finishSession(playBot2('churn', stageInit(STAGES[0]!))); expect(save.value.account).toBe(a); finishSession(playBot2('churn', freeInit('AC-1', 3, 1))); expect(save.value.account).toBe(a); finishSession(playBot2('churn', { ...freeInit('AC-2', 3, 1), mode: 'replay', assisted: true })); expect(save.value.account).toBe(a);
   });
   it('答えを知った復習では、ごほうびも成績記録も増やせない', () => {
     onboard('some'); const i = freeInit('RP-1', 2, 1); finishSession(playBot2('textbook', i)); const n = save.value.records.length, before = save.value.xp, sess = save.value.stats.sessions; const o = finishSession(playBot2('textbook', { ...i, mode: 'replay', assisted: true })); expect(save.value.records.length).toBe(n); expect(save.value.stats.sessions).toBe(sess); expect(save.value.xp - before).toBe(o.reward.xp); expect(o.reward.xp).toBeLessThanOrEqual(15);
@@ -78,7 +78,7 @@ describe('市況データ', () => {
 
 describe('点検で見つかった不具合の再発防止', () => {
   it('同じ取引を二度清算しても、報酬・記録・口座は1回分だけ', () => {
-    onboard('pro'); const x = playBot2('churn', freeInit('TW-1', 3, 1)), a = finishSession(x), k = () => { const s = save.value; return [s.xp, s.bones, s.account, s.records.length, s.stats.sessions]; }, was = k();
+    onboard('pro'); const x = playBot2('churn', { ...freeInit('TW-1', 3, 1), mode: 'daily' }), a = finishSession(x), k = () => { const s = save.value; return [s.xp, s.bones, s.account, s.records.length, s.stats.sessions]; }, was = k();
     expect(finishSession(x)).toBe(a); expect(k()).toEqual(was);
   });
   it('終わった一日は、保存した操作から同じ成績で開き直せる', () => {
