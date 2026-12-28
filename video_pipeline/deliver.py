@@ -1,5 +1,5 @@
 """納品ページのフォルダを作る（標準ライブラリだけ）。公開は Claude が publish_files で行う。
-使い方: python deliver.py <公開フォルダ> <日付 YYYY-MM-DD> <key,key,…> [--prev 前回の videos.json] [--days 3] [--from "記事の題"]
+使い方: python deliver.py <公開フォルダ> <日付 YYYY-MM-DD> <key,key,…> [--prev 前回の videos.json] [--days 3] [--from "1本目の記事の題" --from "2本目の記事の題" …]
 - 動画は直近 --days 日ぶんだけ残す。ページ全体の上限（256MiB）に近づくときは、日数の内でも古い順に外す。外したものは題と型だけを記録に残し、次の動画が似すぎないように使う（30日で消す）
 - 出力の最後に、送るファイルと消すファイルの名前を出す。消すのは1回目（先に場所を空けないと上限を超える）、一覧（videos.json）は最後の回"""
 import argparse

@@ -37,9 +37,9 @@ vec2 rot(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(c*v.x-s*v.y,s*v.x+c
 void main(){vec2 p=vec2(gl_FragCoord.x,os.y-gl_FragCoord.y)/sc-vec2(pad,pad);float hh=clamp((ts.y-p.y)/ts.y,0.,1.2);
 p.x-=lean*hh*hh*ts.x;p.y=ts.y-(ts.y-p.y)/(1.+br*sin(clamp((ts.y-p.y)/ts.y,0.,1.)*1.57));
 float w=1.-smoothstep(neck.x,neck.y,p.y);float up=smoothstep(piv.y,topy,p.y);float a=mix(ang,ang2,up*.8);p-=hd*w;p=piv+rot(p-piv,-a*w);
-// 口: 列ごとに上くちびる・下くちびるの高さを持ち、上くちびるに向けて閉じる（上の線の太さは保つ）
+// 口: 列ごとに上くちびる・下くちびるの高さを持ち、上くちびるに向けて閉じる（上の線の太さは保つ）。左右の余白 mr.w 列で動きを0にならし、継ぎ目の線を出さない
 vec2 q0=p;{float cx=(mr.x+mr.y)*.5,hw=(mr.y-mr.x)*.5,my=(mt[24]+mb[24])*.5,mh=max((mb[24]-mt[24])*.5,hw*.5);float wy=1.-smoothstep(1.,1.55,abs(p.x-cx)/hw),wv=1.-smoothstep(1.,1.7,abs(p.y-my)/mh);p.x=cx+(p.x-cx)/mix(1.,mk.y,wy*wv);
- if(p.x>mr.x&&p.x<mr.y){float q=(p.x-mr.x)/(mr.y-mr.x)*47.;int j=int(q);float yt=mix(mt[j],mt[min(j+1,47)],q-float(j)),yb=mix(mb[j],mb[min(j+1,47)],q-float(j)),h=yb-yt,k=mk.x,R=mr.z,v=p.y-yt;float wl=min(mk.z,h);
+ if(p.x>mr.x&&p.x<mr.y){float q=(p.x-mr.x)/(mr.y-mr.x)*47.;int j=int(q);float yt=mix(mt[j],mt[min(j+1,47)],q-float(j)),yb=mix(mb[j],mb[min(j+1,47)],q-float(j)),h=yb-yt,k=mix(1.,mk.x,smoothstep(0.,mr.w,min(q,47.-q))),R=mr.z,v=p.y-yt;float wl=min(mk.z,h);
   if(h>.5&&v>0.&&v<h+R){float kh=max(k*h,wl);float l2=min(wl,kh);p.y=yt+(v<l2?v:v<kh?l2+(v-l2)/max(kh-l2,.001)*(h-l2):h+(v-kh)/(h+R-kh)*R);}}}
 vec2 uv=p/ts;if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.){o=vec4(0);return;}o=texture(tex,uv);
 // まぶた: 上まぶたが下りてきて目をかくす（黒目はその場に残る）
@@ -50,10 +50,12 @@ function glInit(){const c=cv(16,16);GL=c.getContext('webgl2',{premultipliedAlpha
  for(const n of['ts','os','sc','pad','piv','neck','hd','ang','ang2','br','lean','topy','mr','mk','mt','mb','er','et','eb','ek','lid'])LOC[n]=g.getUniformLocation(PR,n)}
 function tex(n){if(TX[n])return TX[n];const g=GL,x=g.createTexture();g.bindTexture(g.TEXTURE_2D,x);g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,IMG[n]);g.generateMipmap(g.TEXTURE_2D);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);return TX[n]=x}
 function blink(seed,t){const P=2.7+rnd(seed)*1.3,n=Math.floor((t+seed*1.7)/P),c=(n+.35+rnd(n+seed*9)*.45)*P-seed*1.7,d=t-c,one=d=>d<0||d>.2?1:d<.07?1-d/.07:d<.1?0:(d-.1)/.1;return Math.min(one(d),rnd(n*3+seed)>.8?one(d-.26):1)}
+// 口の左右の余白（口の線が無い列）の数。rig.json に pad があればそれを使う（D_smug は余白に口の線が入るので使わない）
+const edge=r=>{let a=1;while(a<8&&r.mt[a]===r.mt[0]&&r.mb[a]===r.mb[0])a++;return a};
 function puppet(n,o){const r=RIG[n],im=IMG[n],g=GL,s=o.sc,pad=90,ow=Math.ceil((im.width+2*pad)*s),oh=Math.ceil((im.height+pad)*s);if(g.canvas.width!==ow||g.canvas.height!==oh){g.canvas.width=ow;g.canvas.height=oh}
  g.viewport(0,0,ow,oh);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);g.bindTexture(g.TEXTURE_2D,tex(n));const u=LOC;g.uniform2f(u.ts,im.width,im.height);g.uniform2f(u.os,ow,oh);g.uniform1f(u.sc,s);g.uniform1f(u.pad,pad);
  g.uniform2f(u.piv,...r.piv);g.uniform2f(u.neck,...r.neck);g.uniform2f(u.hd,o.hx||0,o.hy||0);g.uniform1f(u.ang,o.a||0);g.uniform1f(u.ang2,o.a2??o.a??0);g.uniform1f(u.br,o.br||0);g.uniform1f(u.lean,o.lean||0);g.uniform1f(u.topy,r.top||60);
- g.uniform4f(u.mr,r.mr[0],r.mr[1],r.mr[2],0);g.uniform3f(u.mk,Math.max(.02,o.mk*(r.gain||1)),o.mw||1,r.line||5);g.uniform1fv(u.mt,r.mt);g.uniform1fv(u.mb,r.mb);g.uniform4fv(u.er,r.er);g.uniform1fv(u.et,r.et);g.uniform1fv(u.eb,r.eb);g.uniform1f(u.ek,o.ek);g.uniform3f(u.lid,...r.lid);g.drawArrays(g.TRIANGLES,0,3);return{c:g.canvas,pad:pad*s,w:im.width*s,h:im.height*s}}
+ g.uniform4f(u.mr,r.mr[0],r.mr[1],r.mr[2],r.pad??=edge(r));g.uniform3f(u.mk,Math.max(.02,o.mk*(r.gain||1)),o.mw||1,r.line||5);g.uniform1fv(u.mt,r.mt);g.uniform1fv(u.mb,r.mb);g.uniform4fv(u.er,r.er);g.uniform1fv(u.et,r.et);g.uniform1fv(u.eb,r.eb);g.uniform1f(u.ek,o.ek);g.uniform3f(u.lid,...r.lid);g.drawArrays(g.TRIANGLES,0,3);return{c:g.canvas,pad:pad*s,w:im.width*s,h:im.height*s}}
 // 人物を1人描く。x=中心, y=足元(下端), h=高さ, o:{who,flip,pop,shake,mood,idle}
 function actor(n,t,x,y,h,o={}){const who=o.who||RIG[n].who,sd='FMDK'.indexOf(who)+1,tk=talking(who,t),[mk,mw]=mouth(who,t),en=o.en??1;
  const hm=q=>(Math.sin(q*2.1+sd)*.012+Math.sin(q*1.3+sd*2)*.008)+talking(who,q)*en*(Math.sin(q*6.1+sd)*.018+Math.sin(q*9.7+sd*3)*.009);
