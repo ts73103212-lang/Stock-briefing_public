@@ -1,12 +1,14 @@
 """台本ファイル（show.yaml）→ 検査 → 声・時刻表・場面。使い方: python build.py <show.yaml> [--lint] [--article 記事.txt] [--past 前回の videos.json]"""
-import sys,os,re,json,argparse
+import sys,os,re,json,glob,argparse
 import rules
 B=os.path.dirname(os.path.abspath(__file__))
 def load(path):
     import yaml
     s=open(path,encoding='utf-8').read()
     # - F.teach: せりふ … は、記号が入っていてもそのまま書けるように引用符で囲む
-    s=re.sub(r'^(\s*-\s*[FMDK](?:\.\w+)?):(?!\s*["\'])\s*(.+?)\s*$',lambda m:f'{m[1]}: {json.dumps(m[2],ensure_ascii=False)}',s,flags=re.M); return yaml.safe_load(s)
+    s=re.sub(r'^(\s*-\s*[FMDK](?:\.\w+)?):(?!\s*["\'])\s*(.+?)\s*$',lambda m:f'{m[1]}: {json.dumps(m[2],ensure_ascii=False)}',s,flags=re.M); 
+    try: return yaml.safe_load(s)
+    except yaml.YAMLError as e: m=getattr(e,'problem_mark',None); sys.exit(f"NG   台本の書き方の間違い: {m.line+1 if m else '?'}行目 {(s.splitlines()+[''])[m.line][:90] if m else ''}\n     1行の {{ }} の中のせりふは \"文\" と囲む（{getattr(e,'problem','')}）")
 # ---- 字幕の折り返し ----
 _bx=None
 def phrases(s):
@@ -72,8 +74,10 @@ def main():
     if art and os.path.exists(art):
         for w,n in rules.check_numbers(S,open(art,encoding='utf-8').read()): W.append(f'記事に見当たらない数字: {n}（{w}）')
         pay=rules.check_paid(S,open(art,encoding='utf-8').read())
-        if pay: W.append('境目より後ろ（読者が買う部分）にしか出てこない: '+'・'.join(pay)+' → 答えや数字は見せず、問いとして残す')
+        if pay: W.append('境目より後ろ（読者が買う部分）にしか出てこない: '+'・'.join(pay)+' → 見せてよいのは目玉を1つまで。残りは問いにして「くわしくはnoteで」へつなぐ')
     else: W.append('記事の本文がないので、数字の照合をしていない')
+    os.makedirs('out',exist_ok=True); same=[json.load(open(f)) for f in sorted(glob.glob('out/*.shape.json')) if f!=f'out/{key}.shape.json']  # 同じ日に作った、ほかの動画
+    W+=rules.similar(S,same,'同じ日の動画'); json.dump(rules.shape(S),open(f'out/{key}.shape.json','w'),ensure_ascii=False)
     if a.past and os.path.exists(a.past): W+=rules.similar(S,[v.get('shape',v) for v in json.load(open(a.past)) if v.get('shape') or 'figs' in v])
     sz=S['size']; img=lambda n:next((f'{n}.{x}' for x in('webp','png','jpg') if os.path.exists(f'img/{n}.{x}')),None); I=set()
     def use(n,why):
@@ -134,7 +138,8 @@ def voice(S,key,sz,I,use,T):
             U.append(dict(id=f'{i+1}-{len(U)+1}',who=w,face=fc,scene=i,first=w not in seen,s=round(t,3),e=round(t+d,3),chunks=ch,mora=mora,**({'jump':round(st[-2],3)} if w=='D' and '！' in raw else {}))); seen.add(w); bufs.append((t,x)); t+=d; print(f'{i+1:2d}{w} {d:4.1f}秒',''.join(kana))
         if lk!='title':
             us=[u for u in U if u['scene']==i]; cues[0]=cues[0] or round(s0+.3,3); zz=dict(z,look=lk,s=round(s0,3),cues=cues,imgs=z.get('imgs') or [])
-            if lk=='end': zz['kind']=z.get('kind','cards'); zz['ct']=round(max(s0+.5,us[-1]['e']-.7) if len(us)>1 or sz=='h' else s0+.6,3); zz['crew']={**dict(M='M_happy',D='D_hype',F='F_smile',K='K_smile'),**{k:v.replace('.','_') for k,v in (z.get('crew') or {}).items()}}; [use(v,'4人') for v in zz['crew'].values() if zz['kind']=='crew']
+            # おわり: 誘う言葉を字幕で見せてから、「くわしくは note で」に切り替える（ct がその時刻）
+            if lk=='end': zz['kind']=z.get('kind','cards'); zz['ct']=round(max(s0+.5,us[-1]['e']-.7),3); zz['crew']={**dict(M='M_happy',D='D_hype',F='F_smile',K='K_smile'),**{k:v.replace('.','_') for k,v in (z.get('crew') or {}).items()}}; [use(v,'4人') for v in zz['crew'].values() if zz['kind']=='crew']
             t+=float(z.get('hold',.35 if lk=='fig' else .1)); ZS.append(zz)
         for q3 in('say','gap','hold','speed'): ZS[-1].pop(q3,None)
     TT=t+float(S.get('tail',2.4 if sz=='v' else 7.0)); b=np.zeros(int(TT*SR)+SR,'float32')

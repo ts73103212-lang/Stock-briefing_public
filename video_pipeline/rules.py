@@ -21,6 +21,10 @@ def lines(spec):
             for k,v in it.items():
                 if k!='wait': out.append((i,)+parse_line(k,v))
     return out
+def strings(o):
+    if isinstance(o,dict): return [s for k,v in o.items() for s in strings(k)+strings(v)]
+    if isinstance(o,(list,tuple)): return [s for v in o for s in strings(v)]
+    return [o] if isinstance(o,str) else []
 def lint(spec,imgs=None):
     E=[];W=[]; L=lines(spec); Z=spec.get('scenes',[])
     if spec.get('size') not in('v','h'): E.append('size は v（縦）か h（横）')
@@ -54,6 +58,9 @@ def lint(spec,imgs=None):
     for q in (spec.get('thumb') or {}).get('text'),(spec.get('post') or {}).get('title'):
         for nm,rx in NG:
             if q and re.search(rx,plain(q)): E.append(f'題・サムネイル「{plain(q)[:16]}」: 使えない言葉（{nm}）')
+    if 'note' not in ''.join(plain(l[3]) for l in L if l[0]==len(Z)-1): W.append('最後の場面のせりふに「note」がない（「〇〇は、くわしくはnoteで！」のように、記事で読めるものを言って誘う）')
+    for p in strings({k:v for k,v in spec.items() if k not in('view','article')}):
+        if '有料' in p: E.append(f'「{plain(p)[:16]}」: 「有料」と書かない')
     if not spec.get('thumb'): W.append('thumb（サムネイル）がない')
     if not (spec.get('post') or {}).get('title'): W.append('post.title（動画の題）がない')
     if not spec.get('view'): W.append('view（この動画ならではの見方）が書かれていない')
@@ -77,11 +84,14 @@ def texts(spec):
     return [('せりふ',plain(l[3])) for l in lines(spec)]+[('図 '+z['fig'].get('type',''),s) for z in spec['scenes'] if z.get('fig') and not z['fig'].get('ok') for s in walk(z['fig'])]+[('題',str((spec.get(k) or {}).get(q,''))) for k,q in(('thumb','text'),('thumb','sub'),('post','title'),('post','lead'))]+[('要点',p) for p in (spec.get('post') or {}).get('points',[])]
 def check_numbers(spec,article):
     """せりふと図の数字のうち、記事に見当たらないものを返す（1〜9 の1けたは数えない）"""
-    A=set(numbers(article)); A|={str(float(a)).removesuffix('.0') for a in A}; miss=[]
+    B=article.translate(Zen); A=set(numbers(article)); A|={str(float(a)).removesuffix('.0') for a in A}; miss=[]
     for w,s in texts(spec):
         for n in numbers(s):
             k=str(float(n)).removesuffix('.0')
             if k not in A and n not in A and not(len(k)==1): miss.append((w,n))
+        # 1けたは「3つ・2回」のように単位まで見る
+        for m in re.findall(r'(?<![\d.])[1-9](?:つの[一-龥]|[つ回社年倍割期人本番点か])',plain(s).translate(Zen)):
+            if m not in B: miss.append((w,m))
     return sorted(set(miss))
 PAYLINE='ここから有料'
 def check_paid(spec,article):
@@ -92,10 +102,10 @@ def check_paid(spec,article):
     return sorted({k for _,s in texts(spec) for k in words(s) if k in paid and k not in free and not re.fullmatch(r'\d',k)})
 # ---- 前の動画との似かた ----
 def shape(spec): return dict(open=spec.get('open'),end=(spec['scenes'][-1].get('kind') or 'cards'),figs=[z['fig']['type'] for z in spec['scenes'] if z.get('fig')],bg=[z.get('bg') or spec.get('bg') for z in spec['scenes']],first=(lines(spec) or [(0,'')])[0][1],size=spec.get('size'))
-def similar(spec,past):
+def similar(spec,past,name=None):
     """past: 最近の shape の列（新しい順）。型が同じに見えるものを知らせる"""
     a=shape(spec); W=[]
     for i,b in enumerate(past[:5]):
         s=(a['open']==b.get('open'))+(a['end']==b.get('end'))+(a['first']==b.get('first'))+(len(set(a['figs'])&set(b.get('figs',[])))>=max(1,len(set(a['figs']))*.6))+(len(set(a['bg'])&set(b.get('bg',[])))>=max(1,len(set(a['bg']))*.6))
-        if s>=4 or (i<2 and s>=3): W.append(f'{i+1}本前と型が似ている（入り方・結末・最初の話者・図・背景のうち {s}/5 が同じ）')
+        if s>=4 or ((name or i<2) and s>=3): W.append(f'{name or str(i+1)+"本前"}と型が似ている（入り方・結末・最初の話者・図・背景のうち {s}/5 が同じ）')
     return W

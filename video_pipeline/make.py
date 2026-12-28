@@ -20,13 +20,14 @@ def clock(t): return f'{int(t)//60}:{int(t)%60:02d}'
 def post(S,tl,url):
     """投稿文。(題, 説明欄, コメント, 設定の一覧) を返す"""
     P=S.get('post') or {}; v=S['size']=='v'; url=url or P.get('note_url') or '【noteのURL】'; who=[w for w in 'FMDK' if any(u['who']==w for u in tl['U'])]; title=P.get('title','')+(' #Shorts' if v else '')
-    L=[P.get('lead',''),'続きと出典は、プロフィールのリンクからnoteへ。' if v else f'くわしくはnoteの記事で👇\n{url}','']
+    L=[P.get('lead',''),'くわしくは、プロフィールのリンクからnoteの記事へ。' if v else f'くわしくはnoteの記事で👇\n{url}','']
     if P.get('points'): L+=['▼この動画でわかること']+['・'+x for x in P['points']]+['']
     if not v:
         Z=[(z['s'],z.get('ch')) for z in tl['scenes'] if z.get('ch')]
         if len(Z)>=3 and all(b[0]-a[0]>=10 for a,b in zip(Z,Z[1:]+[(tl['T'],0)])): L+=['▼目次']+[f"{clock(0 if i==0 else t)} {c}" for i,(t,c) in enumerate(Z)]+['']
         elif Z: print('注意 目次は3つ以上・各10秒以上でないと働かないので、入れなかった',[(round(t),c) for t,c in Z])
     L+=['▼出典',P.get('src','noteの記事に載せています'),'','▼登場人物の声','　'.join(VOICE[w] for w in who),'','▼この動画について','noteの筆者が、自分のnote記事をもとに作っています。登場人物は架空のキャラクターで、専門家ではありません。絵・声・曲には、AIと音声合成を使っています。','情報の整理が目的で、特定の銘柄の売買をすすめるものではありません。','',' '.join('#'+t for t in P.get('tags',[])[:4])]
+    if '有料' in title+'\n'.join(L)+P.get('ask',''): sys.exit('止まりました: 投稿文に「有料」がある。言い換える')
     ask=P.get('ask','あなたはどう見ますか？'); return title,'\n'.join(L),ask if v else f'{ask}\nくわしい記事はこちら👇\n{url}',['「AIの使用」は「はい」','関連動画に、横長の本編を1本選ぶ' if v else '最後の約6秒に「終了画面」を付ける','コメントを1つ書いて固定する']
 def main():
     a=argparse.ArgumentParser(); a.add_argument('show'); a.add_argument('--article'); a.add_argument('--past'); a.add_argument('--url'); a.add_argument('--stills',action='store_true'); a.add_argument('--jobs',type=int,default=os.cpu_count() or 4); a.add_argument('--crf',default='19'); a=a.parse_args(); t0=time.time(); S=build.load(a.show); key=S.get('key') or os.path.splitext(os.path.basename(a.show))[0]
@@ -41,7 +42,7 @@ def main():
         while len(I)%c: I.append(I[0]*0)
         cv2.imwrite(f'out/{key}_sheet.jpg',np.vstack([np.hstack(I[i:i+c]) for i in range(0,len(I),c)]),[1,86])
     # 見る所: 各場面で、字幕が出きった時と場面の終わりぎわ
-    ts=sorted({round(min(c['e']-.12,c['s']+max(.5,(c['e']-c['s'])*.75)),2) for u in tl['U'] for c in u['chunks']}|{round(z[2]-.2,2) for z in M['shots']}); keep=[]
+    ts=sorted({round(min(c['e']-.12,c['s']+max(.5,(c['e']-c['s'])*.75)),2) for u in tl['U'] for c in u['chunks']}|{round(z[2]-.2,2) for z in M['shots']}|{round(z['ct']-.25,2) for z in tl['scenes'] if z.get('ct')}); keep=[]
     for t in ts:
         if not keep or t-keep[-1]>.7: keep.append(t)
     def stills(L,i): sp.run(['node','r.cjs',page,'still',','.join(map(str,L)),f'seg/{key}_%.jpg'],check=True,capture_output=True)

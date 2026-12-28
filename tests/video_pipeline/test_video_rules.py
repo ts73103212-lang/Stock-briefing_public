@@ -153,3 +153,49 @@ def test_words_only_behind_the_paid_line_are_listed():
 
 def test_no_paid_line_means_nothing_to_list():
     assert rules.check_paid(_paid_spec("アルファ樹脂が不足"), "アルファ樹脂が不足。") == []
+
+
+def _whole(end="くわしい表は、くわしくはnoteで！", **more):
+    return {"size": "v", "open": "問い", "view": "x", "thumb": {"text": "題"}, "post": {"title": "題"}, "scenes": [
+        {"say": [{"M.wonder": "どうして？"}]},
+        {"say": [{"K.explain": "理由は1つだよ"}, {"F.teach": "あなたなら、どう見ますか？"}]},
+        {"look": "end", "say": [{"F.smile": end}]}], **more}
+
+
+def test_paid_word_is_refused_everywhere():
+    assert not [e for e in rules.lint(_whole())[0] if "有料" in e]
+    for more in ({"post": {"title": "題", "points": ["有料部分の話"]}}, {"post": {"title": "題", "ask": "有料でも読む？"}}, {"tag": "有料記事"}):
+        assert [e for e in rules.lint(_whole(**more))[0] if "有料" in e], more
+    assert not [e for e in rules.lint(_whole(view="有料の後半から目玉を1つ"))[0] if "有料" in e]
+
+
+def test_ending_must_point_to_note():
+    assert not [w for w in rules.lint(_whole())[1] if "note" in w]
+    assert [w for w in rules.lint(_whole(end="また見てね！"))[1] if "note" in w]
+
+
+def test_two_videos_on_the_same_day_are_compared():
+    a = rules.shape(_whole())
+    assert rules.similar(_whole(), [a], "同じ日の動画")[0].startswith("同じ日の動画と型が似ている")
+
+
+def test_small_counts_are_checked_with_their_unit():
+    art = "大きさの違う2つの箱が並んでいます。くじは9回。"
+    assert ("せりふ", "3つの箱") in rules.check_numbers(_paid_spec("3つの箱を開けた答え"), art)
+    assert rules.check_numbers(_paid_spec("2つの箱と、9回のくじ"), art) == []
+
+
+def test_example_in_the_guide_can_be_read():
+    yaml = pytest.importorskip("yaml")
+    guide = (Path(rules.__file__).parent / "FIGS.md").read_text(encoding="utf-8")
+    src = guide.split("```yaml\n")[1].split("```")[0]
+    import build
+    import tempfile, os
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as f:
+        f.write(src)
+    try:
+        spec = build.load(f.name)
+    finally:
+        os.unlink(f.name)
+    assert spec["scenes"][-1]["look"] == "end" and rules.lines(spec)
+    assert not [e for e in rules.lint(spec)[0]]

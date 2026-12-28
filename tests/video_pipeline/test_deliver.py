@@ -47,3 +47,32 @@ def test_merge_does_not_delete_twice_and_forgets_after_a_month():
 def test_merge_replaces_a_redo_of_the_same_video():
     out, gone = deliver.merge([v("2099-01-10", mb=9)], [v("2099-01-10", mb=5)], "2099-01-10", 3)
     assert len(out) == 1 and out[0]["mb"] == 5 and gone == []
+
+
+def test_uploads_are_split_by_size_and_keep_order():
+    size = {"a": 30e6, "a.jpg": 1e6, "b": 30e6, "b.jpg": 1e6, "c": 20e6}.get
+    got = deliver.batches(["a", "a.jpg", "b", "b.jpg", "c"], limit=60e6, size=size)
+    assert got == [["a", "a.jpg"], ["b", "b.jpg", "c"]]
+    assert sum(got, []) == ["a", "a.jpg", "b", "b.jpg", "c"]
+
+
+def test_page_total_stays_under_the_limit():
+    """1日4本が続いても、ページ全体の上限（256MiB）を超えない。消すのは古い順"""
+    page = []
+    for d in range(10, 17):
+        day = f"2099-01-{d}"
+        new = [v(day, k, mb=29.9) for k in ("V1", "V2", "V3", "H1")]
+        page, gone = deliver.merge(page, new, day, 3)
+        kept = [x for x in page if x.get("file")]
+        assert sum(deliver.weight(x) for x in kept) <= 256 * 2**20
+        assert [x["id"] for x in kept[:4]] == [x["id"] for x in new]
+        dates = [x["date"] for x in kept]
+        assert dates == sorted(dates, reverse=True) and len(kept) >= min(8, 4 * (d - 9))
+    assert not {f for x in page if x.get("file") for f in (x["file"], x["thumb"])} & set(gone)
+
+
+def test_small_days_still_keep_three_days():
+    page = []
+    for d in range(10, 15):
+        page, _ = deliver.merge(page, [v(f"2099-01-{d}", mb=28)], f"2099-01-{d}", 3)
+    assert [x["date"] for x in page if x.get("file")] == ["2099-01-14", "2099-01-13", "2099-01-12"]
