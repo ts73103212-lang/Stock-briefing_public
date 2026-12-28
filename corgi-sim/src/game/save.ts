@@ -18,10 +18,10 @@ export interface BattleRun { key: BattleKey; id: string; me: DayPoints[]; foe: D
 /** 3 から、フランク先生は5日、鬼は5日・ダニエレは7日で持ち越しあり、持ち時間なし */
 export const RULES = 4;
 /** 途中の連続トレード（フリートレード）。me と foe は、終わった日の損益（円）。foe は仲間ごと */
-export interface FreeRun { id: string; days: number; d: 1 | 2 | 3 | 4 | 5; n: number; cap: number; seats: SeatId[]; me: number[]; foe: number[][]; /** 前の日に出た会社。続けて出さない */ prev?: string[] }
+export interface FreeRun { id: string; days: number; d: 1 | 2 | 3 | 4 | 5; n: number; cap: number; seats: SeatId[]; me: number[]; foe: number[][]; /** 前の日に出た会社。続けて出さない */ prev?: string[]; /** 信用取引か。なければ（1.12.0 で始めたもの）信用 */ margin?: boolean }
 export interface BattleBook { cur: BattleRun | null; win: Partial<Record<BattleKey, number>>; lose: Partial<Record<BattleKey, number>>; seen: boolean;
   /** 解放の条件が今より易しかったころに、もう挑めるようになっていた相手。あとから閉じない */ open: BattleKey[];
-  /** 賞金を渡し終えた相手。1.8.0 の画面に新しい欄を消されても残るよう、ここに置く */ paid?: Partial<Record<BattleKey, number>>;
+  /** 賞金を渡し終えた相手と、全話修了の賞金（story）。1.8.0 の画面に新しい欄を消されても残るよう、ここに置く */ paid?: Partial<Record<BattleKey | 'story', number>>;
   /** ダニエレの登場の場面を見たか */ met?: boolean; /** ダニエレをはじめて越えた日と、合計のもうけ（円） */ crown?: { d: string; me: number; foe: number; days?: number } }
 /** 1.4.0 までの条件（1つ前の相手に1勝）で、もう挑めた相手 */
 export const openedBefore = (w: BattleBook['win']): BattleKey[] => BATTLES.filter((b, i) => i > 0 && !!w[BATTLES[i - 1]!.key]).map(b => b.key);
@@ -32,13 +32,13 @@ export const openChBefore = (e: Experience) => (e === 'pro' ? 6 : e === 'some' ?
 /** はじめる章の1つ前まで。飛ばした章は開いておく */
 export const SKIP: Record<Experience, number> = { new: 0, some: 2, pro: 3 };
 /** bgm は音量（0〜100、0で鳴らさない） */
-export interface Settings { sound: boolean; bgm: number; haptics: boolean; colors: 'jp' | 'us'; /** 1.9.0 でなくした設定（注文中は時間を止める）。短い控えの並びを守るために、欄だけ残す */ pauseOnOrder: boolean; oneTap: boolean; coach: boolean; speed: number; motion: boolean; rivals: boolean; /** はじめるときに全画面にする */ full: boolean; /** フリートレードに呼んだ仲間の売り買いを、取引中の画面に出す */ live: boolean }
+export interface Settings { sound: boolean; bgm: number; haptics: boolean; colors: 'jp' | 'us'; /** 1.9.0 でなくした設定（注文中は時間を止める）。短い控えの並びを守るために、欄だけ残す */ pauseOnOrder: boolean; oneTap: boolean; coach: boolean; speed: number; motion: boolean; rivals: boolean; /** はじめるときに全画面にする */ full: boolean; /** フリートレードに呼んだ仲間の売り買いを、取引中の画面に出す */ live: boolean; /** 信用取引を選んでいるか。フリートレードと、今日の相場で別々に覚える */ margin: boolean; dayMargin: boolean }
 export interface PatternStat { n: number; tb: number; bt: number; sumJ: number; pnl: number; drills: number; hits: number }
 export interface SessionRecord {
   at: number; /** 相場の作り方の版。1.6.0 までの記録には入っていない */ e?: number; code: string; d: 1 | 2 | 3 | 4 | 5; pat: PatternId; name: string; mode: string; stage?: string; pnl: number; pct: number; cap: number;
   j: number; ax: [number, number, number, number]; rank: Rank; q: Quadrant | 'watch'; n: number; watch: boolean;
   /** 同じ一日を作り直すための条件 */
-  pats?: PatternId[]; env?: MarketEnv; lesson?: boolean;
+  pats?: PatternId[]; env?: MarketEnv; lesson?: boolean; /** 信用の倍率と、現物だけだったか。1.12.0 までの記録には入っていない */ lev?: number; cash?: boolean;
 }
 /** 口座の守りの成績。hi は前の節目からのいちばん高い額、dd は前の節目から、worst はこれまでで、口座がいちばん減った割合（0〜1）。1日の終わりの口座で数え、挑戦料と賞金は入れない */
 export interface Guard { hi: number; dd: number; worst: number }
@@ -57,7 +57,7 @@ export interface SaveData {
   achievements: Record<string, number>;
   missions: { date: string; ids: string[]; prog: Record<string, number>; claimed: string[]; bonus: boolean };
   /** date は記録を付けた日、started は始めた日。途中でやめた日も、もう一度本番にはならない */
-  daily: { date: string; best: number; /** 終えた日 */ days: string[]; /** 途中でやめて、清算した日 */ quit?: string[]; started?: string; /** 本番の条件。復習では、これをそのまま作り直す */ cfg?: DayConfig };
+  daily: { date: string; best: number; /** 終えた日 */ days: string[]; /** 途中でやめて、清算した日 */ quit?: string[]; started?: string; /** 本番の条件。復習では、これをそのまま作り直す */ cfg?: DayConfig; /** 本番の取引のしかた */ how?: { lev: number; cash?: boolean } };
   /** 授業を始めた回数。同じ一日を下見してからやり直せないよう、始めるたびに増やす */
   tries: Record<string, number>;
   login: { last: string; streak: number };
@@ -79,7 +79,7 @@ export interface SaveData {
 export const START_ACCOUNT = 3_000_000;
 export const freshSave = (): SaveData => ({
   v: 1, created: Date.now(), updated: Date.now(), onboarded: false, exp: 'new', top: 'new', tutorial: false,
-  settings: { sound: true, bgm: 35, haptics: true, colors: 'jp', pauseOnOrder: true, oneTap: false, coach: true, speed: 1, motion: true, rivals: true, full: false, live: true },
+  settings: { sound: true, bgm: 35, haptics: true, colors: 'jp', pauseOnOrder: true, oneTap: false, coach: true, speed: 1, motion: true, rivals: true, full: false, live: true, margin: true, dayMargin: false },
   xp: 0, bones: 120, bond: 0, account: START_ACCOUNT, restarts: 0, stats: {},
   owned: ['hat_top', 'neck_tie', 'hand_pointer', 'room_study'], equip: { hat: 'hat_top', neck: 'neck_tie', hand: 'hand_pointer', room: 'room_study' },
   stages: {}, openCh: 0, must: true, features: [], patterns: {}, achievements: {}, missions: { date: '', ids: [], prog: {}, claimed: [], bonus: false }, daily: { date: '', best: 0, days: [] },
@@ -92,7 +92,7 @@ const isNum = (x: unknown) => typeof x === 'number' && Number.isFinite(x), nums 
 const strs = (x: unknown) => Array.isArray(x) && x.every(v => typeof v === 'string');
 /** 続きから遊べる形の、連続トレードの途中経過か */
 const runOk = (q: unknown) => isObj(q) && typeof q.id === 'string' && [3, 5, 7].includes(q.days as number) && [1, 2, 3, 4, 5].includes(q.d as number) && [1, 3, 5].includes(q.n as number) && isNum(q.cap) && (q.cap as number) > 0
-  && Array.isArray(q.seats) && q.seats.length <= SEATS && q.seats.every((k, i, a) => SEAT_IDS.includes(k as SeatId) && a.indexOf(k) === i) && !(q.seats.includes('frank') && q.seats.includes('oni')) && nums(q.me) && q.me.length < (q.days as number) && (q.prev === undefined || strs(q.prev)) && Array.isArray(q.foe) && q.foe.length === q.seats.length && q.foe.every(f => nums(f) && f.length === (q.me as number[]).length);
+  && Array.isArray(q.seats) && q.seats.length <= SEATS && q.seats.every((k, i, a) => SEAT_IDS.includes(k as SeatId) && a.indexOf(k) === i) && !(q.seats.includes('frank') && q.seats.includes('oni')) && nums(q.me) && q.me.length < (q.days as number) && (q.prev === undefined || strs(q.prev)) && (q.margin === undefined || typeof q.margin === 'boolean') && Array.isArray(q.foe) && q.foe.length === q.seats.length && q.foe.every(f => nums(f) && f.length === (q.me as number[]).length);
 
 const only = <V>(x: Record<string, V>, ok: (v: unknown, k: string) => boolean) => Object.fromEntries(Object.entries(x).filter(([k, v]) => ok(v, k)));
 /** 続きを開ける形か。中の条件まで見る */
@@ -104,7 +104,7 @@ function tidy(s: SaveData) {
   const f = freshSave() as unknown as Record<string, Record<string, unknown>>, o = s as unknown as Record<string, Record<string, unknown>>;
   for (const k of ['settings', 'missions', 'daily', 'login', 'pet', 'guard', 'battle']) { const a = f[k]!, b = { ...o[k]! }; for (const [n, v] of Object.entries(a)) if (v !== null && (Array.isArray(v) ? !Array.isArray(b[n]) : isObj(v) ? !isObj(b[n]) : typeof b[n] !== typeof v || (typeof v === 'number' && !isNum(b[n])))) b[n] = v; o[k] = b; }
   for (const k of ['stats', 'tries', 'achievements']) o[k] = only(o[k]!, isNum); for (const k of ['win', 'lose']) o.battle![k] = only(o.battle![k] as Record<string, unknown>, isNum);
-  s.stages = only(s.stages, v => isObj(v) && Array.isArray(v.stars)); s.patterns = only(s.patterns, v => isObj(v) && isNum(v.n)); s.marks = only(s.marks, isObj); s.records = s.records.filter(recordOk); s.assets = s.assets.filter(a => isObj(a) && typeof a.d === 'string' && isNum(a.v)); s.missions.ids = s.missions.ids.filter(x => typeof x === 'string'); s.daily.days = s.daily.days.filter(x => typeof x === 'string'); if (s.daily.quit && !strs(s.daily.quit)) delete s.daily.quit;
+  s.stages = only(s.stages, v => isObj(v) && Array.isArray(v.stars)); s.patterns = only(s.patterns, v => isObj(v) && isNum(v.n)); s.marks = only(s.marks, isObj); s.records = s.records.filter(recordOk); s.assets = s.assets.filter(a => isObj(a) && typeof a.d === 'string' && isNum(a.v)); s.missions.ids = s.missions.ids.filter(x => typeof x === 'string'); s.daily.days = s.daily.days.filter(x => typeof x === 'string'); if (s.daily.quit && !strs(s.daily.quit)) delete s.daily.quit; if (s.daily.how && !(isObj(s.daily.how) && [1, 2].includes(s.daily.how.lev))) delete s.daily.how;
 }
 
 /** 欠けた項目は初期値で補い、型の違う項目は捨てる。版が上がったらここに移行処理を足す */

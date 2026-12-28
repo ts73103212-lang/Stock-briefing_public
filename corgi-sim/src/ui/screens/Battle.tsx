@@ -3,7 +3,7 @@ import { BATTLES, battleOf, type Battle as Def, type BattleKey } from '../../con
 import type { Line } from '../../content/types';
 import { sumPoints, type DayPoints } from '../../engine/battle';
 import { DIFF_NAME } from '../../game/economy';
-import { battleInit, battleNeed, battleOpen, battleState, canPay, feeOf, quitBattle, save, startBattle, update, winsLeft, type BattleOut } from '../../game/store';
+import { battleInit, battleNeed, battleOpen, battleState, canPay, feeOf, notify, quitBattle, save, startBattle, update, winsLeft, type BattleOut } from '../../game/store';
 import { START_ACCOUNT } from '../../game/save';
 import { Face, Say } from '../components/Frank';
 import { Btn, Confirm, Header, Icon, Pic, Sheet, type Ask } from '../components/ui';
@@ -20,9 +20,9 @@ export function playDay() { const i = battleInit(), k = i?.battle?.key; if (!i) 
 const HALL = (k: BattleKey) => (k === 'daniele' ? 'room_sky' : k === 'oni' ? 'room_oni' : 'room_study_evening');
 /** この3人との最初の対戦には、特別な幕開けがつく */
 const debut = (k: BattleKey): CineKey | null => (k === 'frank' || k === 'oni' ? k : k === 'daniele' && !save.value.battle.met ? k : null);
-const meet = () => { if (!save.value.battle.met) update(s => { s.battle = { ...s.battle, met: true }; }, true); };
+const meet = (tell = false) => { if (save.value.battle.met) return; update(s => { s.battle = { ...s.battle, met: true }; }, true); if (tell) notify({ t: 'info', text: 'フリートレードで「元手1億円」が選べるようになりました' }); };
 /** 鬼に勝った会話が終わると、そのままダニエレがあらわれる。一覧から挑むときは、会話だけになる */
-const arrive = (then: () => void) => { const B = battleOf('oni'); meet(); go({ n: 'cine', k: 'daniele', then: () => go({ n: 'story', title: 'バトル', lines: B.after!, room: HALL('oni'), bgm: 'daniele', then, back: then }), back: then, cta: '顔を上げる' }); };
+const arrive = (then: () => void) => { const B = battleOf('oni'); meet(true); go({ n: 'cine', k: 'daniele', then: () => go({ n: 'story', title: 'バトル', lines: B.after!, room: HALL('oni'), bgm: 'daniele', then, back: then }), back: then, cta: '顔を上げる' }); };
 const list = () => go({ n: 'battle' });
 /** はじめて挑むときの前口上。フランク先生から上は、その前に幕開けの場面 */
 export function overture(k: BattleKey, then: () => void, back = list) {

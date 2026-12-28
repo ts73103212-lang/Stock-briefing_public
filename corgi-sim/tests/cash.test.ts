@@ -30,7 +30,7 @@ describe('差金決済の禁止（現物だけの口座）', () => {
 describe('どの相場に当てはまるか', () => {
   beforeEach(() => { replaceSave(freshSave()); });
   it('空売りか信用2倍が開くまでは、授業もフリーも今日の相場も現物だけ。開いたあとは外れる', () => {
-    onboard('some'); expect([freeInit('A', 2, 1), dailyInit(2), stageInit(STAGES[3]!)].map(i => !!i.cash)).toEqual([true, true, true]); onboard('pro'); expect([freeInit('A', 2, 1), dailyInit(2), stageInit(STAGES[3]!)].map(i => !!i.cash)).toEqual([false, false, false]);
+    onboard('some'); expect([freeInit('A', 2, 1), dailyInit(2), stageInit(STAGES[3]!)].map(i => !!i.cash)).toEqual([true, true, true]); onboard('pro'); expect([freeInit('A', 2, 1), dailyInit(2, 1, true), stageInit(STAGES[3]!)].map(i => !!i.cash)).toEqual([false, false, false]); /* 今日の相場は、信用を選ばなければ現物のまま */ expect(dailyInit(2).cash).toBe(true);
   });
   it('ミライちゃんとの勝負は、だれが挑んでも現物だけ。相手にも同じ決まりがかかる', () => {
     onboard('pro'); startBattle('mirai'); const x = new Session(battleInit()!); expect(x.broker.cash).toBe(true); expect(x.rivals[0]!.broker.cash).toBe(true); startBattle('daisuke'); const y = new Session(battleInit()!); expect(y.broker.cash).toBe(false); expect(y.rivals[0]!.broker.cash).toBe(false);

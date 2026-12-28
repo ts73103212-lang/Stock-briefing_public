@@ -218,6 +218,13 @@ export const GUIDE = {
   ],
 } as const;
 
+/** 全部の話で★を取った日の、お祝いの言葉 */
+export const GRADUATE: Line[] = [
+  mirai('happy', '全部の話で★です！ 私のノートの表紙に、金色のシールを貼りました'),
+  daisuke('hype', '賞金100万！？ 一発でドカン…は、しないんだよな？'),
+  frank('laugh', 'よくやりとげたね。賞金の使い道は、今日の相場で、ゆっくり考えよう'),
+];
+
 /** 席に座ったあと。どこから始まるかを、フランク先生が話す */
 export const SEATED: Record<'new' | 'some' | 'pro', Line[]> = {
   new: [

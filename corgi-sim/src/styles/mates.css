@@ -19,6 +19,7 @@
 @media (max-width: 440px) { .mates.n3 .r1 .sn { display: none; } } .desk .mates.n3 .r1 .sn { display: none; } .mates .r1 b { flex: none; } .mates .r1 .sn { min-width: 0; overflow: hidden; }
 .desk .mates { padding: 0; } .desk .tr:has(.order) .mates { display: none; }
 .trade.still > .mates { filter: blur(14px); pointer-events: none; }
+.waysel { display: flex; flex-direction: column; gap: 5px; } .waysel .chip { min-height: 32px; margin: 0 0 0 6px; vertical-align: middle; } .bh { width: 40px; height: 40px; margin: -4px -6px -4px 0; color: var(--gold-hi); } @media (max-width: 370px) { .tbar { gap: 3px; padding-left: 2px; } .tbar .ibtn { width: 38px; } }
 @media (max-width: 480px) { .ordering > .mates, .ordering .mdots { display: none; } } @media (max-height: 600px) and (orientation: portrait) { .mates button { min-height: 34px; padding-block: 1px; } .mates .av { width: 24px !important; height: 24px !important; } } @media (max-width: 350px) { .mates { padding-inline: 6px; gap: 4px; } .mates .r1 .sn { display: none; } .mates button { gap: 5px; padding-right: 3px; } .seats .av { width: 38px !important; height: 38px !important; } .seats .sn { font-size: 10.5px; } .cond .seg button { font-size: 12.5px; } }
 .stand.n3 { grid-template-columns: repeat(3, 1fr); } .mtc .opt { border-bottom: 0; padding-bottom: 0; }
 /* 寄り付き前の会話 */
@@ -28,4 +29,4 @@
 /* 連続トレードの表 */
 @media (max-width: 440px) { .rt.d5 td { font-size: 13px; letter-spacing: -.4px; } .rt.d5 .sum { font-size: 14px; } } @media (max-width: 380px) { .rt.d5 td { font-size: 11.5px; letter-spacing: -.5px; } .rt.d5 .sum { font-size: 13px; } .rt.d5 th:last-child { width: 48px; } } @media (max-width: 350px) { .rt.d5 td { font-size: 11px; } }
 .rt .you th { color: var(--gold-hi); } .rt td b.hi { color: var(--gold-hi); }
-.vsl .rt { margin: 0 .35em 0 1em; } .vsl .pl { margin-left: 1em; } @media (max-width: 370px) { .vsl .rt { width: .7em; height: 1px; margin: 0; display: inline-block; overflow: hidden; vertical-align: middle; color: transparent; } .vsl .pl { margin-left: .7em; } }
+.vsl .dn { margin-left: 1em; } .vsl .rt { margin: 0 .35em 0 1em; } .vsl .pl { margin-left: 1em; } @media (max-width: 430px) { .vsl .rt { width: .7em; height: 1px; margin: 0; display: inline-block; overflow: hidden; vertical-align: middle; color: transparent; } .vsl .pl { margin-left: .7em; } .vsl .dn { margin-left: .5em; } .vsl .dn .me { display: none; } } @media (max-width: 400px) { .vsl { letter-spacing: -.5px; } } @media (max-width: 380px) { .vsl .dn { display: none; } } @media (max-width: 370px) { .vsl .rt { width: .4em; } .vsl .pl { margin-left: .4em; } .vsl .me { display: none; } }

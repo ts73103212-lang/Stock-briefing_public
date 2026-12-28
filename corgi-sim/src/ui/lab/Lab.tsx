@@ -12,7 +12,7 @@ import type { DayPoints } from '../../engine/battle';
 import type { SeatId } from '../../engine/rivals';
 import { Session } from '../../engine/session';
 import { DIFF_NAME } from '../../game/economy';
-import { battleInit, beginSession, checkAch, finishSession, freeInit, moveAccount, newCode, notify, resetAll, runInit, save, stageInit, startBattle, startRun, toasts, today, update, visit } from '../../game/store';
+import { battleInit, beginSession, checkAch, finishSession, freeInit, moveAccount, newCode, notify, openStocks, resetAll, runInit, save, stageInit, startBattle, startRun, toasts, today, update, visit } from '../../game/store';
 import { Btn, Icon, Sheet } from '../components/ui';
 import { playRun } from '../components/Runs';
 import { WAYS_SEEN } from '../components/Ways';
@@ -39,22 +39,24 @@ export function unlockAll() {
     s.onboarded = true; s.exp = s.top = 'pro'; s.tutorial = true; s.features = [...ALL]; s.xp = Math.max(s.xp, 60_000); s.bones = Math.max(s.bones, 99_999); s.bond = Math.max(s.bond, 300); if (s.account < 5_000_000) s.account = 5_000_000;
     s.stages = Object.fromEntries(STAGES.map(x => [x.id, s.stages[x.id] ?? { stars: [true, true, true] as [boolean, boolean, boolean], best: 90, plays: 1 }]));
     s.owned = ITEMS.map(i => i.id); s.proverbs = PROVERBS.map(p => p.id); s.terms = GLOSSARY.map(t => t.id); s.patterns = Object.fromEntries(PATTERN_IDS.map(p => [p, { n: 2, sumJ: 150, pnl: 0, drills: 2, hits: 1, ...s.patterns[p], tb: Math.max(1, s.patterns[p]?.tb ?? 0), bt: Math.max(1, s.patterns[p]?.bt ?? 0) }]));
-    s.achievements = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, s.achievements[a.id] ?? Date.now()])); s.battle = { ...s.battle, seen: true, win: { ...wins(5), ...s.battle.win } }; s.asked = s.guided = true; if (!s.assets.length) s.assets = [{ d: today(), v: s.account }]; checkAch(s);
+    s.achievements = Object.fromEntries(ACHIEVEMENTS.map(a => [a.id, s.achievements[a.id] ?? Date.now()])); s.battle = { ...s.battle, seen: true, win: { ...wins(5), ...s.battle.win }, paid: { ...s.battle.paid, story: 1 } }; openStocks(s); s.asked = s.guided = true; if (!s.assets.length) s.assets = [{ d: today(), v: s.account }]; checkAch(s);
   }, true)); quiet(() => { visit(); });
 }
 const P = (pnl: number, judge: number): DayPoints => ({ pnl, judge, total: pnl + judge, pct: Math.round((pnl - 50) / 2) / 10 });
 /** 損益だけの勝負の1日分（円） */
 const Y = (yen: number): DayPoints => ({ pnl: yen, judge: 0, total: yen, pct: yen / 50_000 });
+/** k の前の相手までは勝ったことにする。end があれば、k との勝負の結果も記録に残す（場面だけ見て、仲間に呼べないままにならないように） */
+const upTo = (k: BattleKey, end?: 'win' | 'lose') => quiet(() => update(s => { const b = s.battle; s.battle = { ...b, seen: true, win: { ...wins(LADDER.indexOf(k)), ...b.win } }; if (end) s.battle = { ...s.battle, [end]: { ...s.battle[end], [k]: (s.battle[end][k] ?? 0) + 1 } }; openStocks(s); }, true));
 /** 最終日だけを残した勝負にする。勝ち負けは、ほぼ決まっている */
-function lastDay(k: BattleKey, win: boolean) { const n = battleOf(k).days - 1, money = !!battleOf(k).money, hi = money ? Y(900_000) : P(130, 90), lo = money ? Y(-300_000) : P(30, 60); if (!save.value.onboarded) unlockAll(); update(s => { s.active = null; s.last = null; s.battle = { ...s.battle, seen: true, cur: { key: k, id: newCode(), me: Array(n).fill(win ? hi : lo), foe: Array(n).fill(win ? lo : hi), v: RULES } }; }, true); playDay(); }
+function lastDay(k: BattleKey, win: boolean) { const n = battleOf(k).days - 1, money = !!battleOf(k).money, hi = money ? Y(3_000_000) : P(130, 90), lo = money ? Y(-300_000) : P(30, 60); if (!save.value.onboarded) unlockAll(); upTo(k); update(s => { s.active = null; s.last = null; s.battle = { ...s.battle, seen: true, cur: { key: k, id: newCode(), me: Array(n).fill(win ? hi : lo), foe: Array(n).fill(win ? lo : hi), v: RULES } }; }, true); playDay(); }
 const back = () => { go({ n: 'home' }); open.value = true; };
 const scene = (title: string, lines: Line[], room = 'room_study_evening') => go({ n: 'story', title, lines, room, then: back, back });
-const out = (k: BattleKey, end: 'win' | 'lose', first: boolean) => finale({ key: k, day: 0, days: 1, me: [], foe: [], end, first, ...(k === 'daniele' && first ? { crown: true } : {}) }, back);
+const out = (k: BattleKey, end: 'win' | 'lose', first: boolean) => { if (!save.value.onboarded) unlockAll(); upTo(k, end); finale({ key: k, day: 0, days: 1, me: [], foe: [], end, first, ...(k === 'daniele' && first ? { crown: true } : {}) }, back); };
 const cine = (k: CineKey) => go({ n: 'cine', k, then: back, back });
 /** 途中の日の朝（n日目）。前の日までの差は小さいので、売買を始めると、抜きつ抜かれつの割り込みも見やすい */
-function midway(k: BattleKey, n = 3) { const D = (a: number, b: number) => Array.from({ length: n - 1 }, (_, i) => Y(i % 2 ? b : a)); if (!save.value.onboarded) unlockAll(); update(s => { s.active = null; s.battle = { ...s.battle, seen: true, cur: { key: k, id: newCode(), me: D(120_000, -40_000), foe: D(60_000, -10_000), v: RULES } }; }, true); playDay(); }
+function midway(k: BattleKey, n = 3) { const D = (a: number, b: number) => Array.from({ length: n - 1 }, (_, i) => Y(i % 2 ? b : a)); if (!save.value.onboarded) unlockAll(); upTo(k); update(s => { s.active = null; s.battle = { ...s.battle, seen: true, cur: { key: k, id: newCode(), me: D(120_000, -40_000), foe: D(60_000, -10_000), v: RULES } }; }, true); playDay(); }
 /** 1日分をその場で最後まで進めて、成績の画面を開く。君は一度も売買しない */
-function skipDay(k: BattleKey) { if (!save.value.onboarded) unlockAll(); rich(); startBattle(k); const x = new Session(battleInit()!); beginSession(x.init); while (!x.sim.closed) x.tick(); x.drain(); play.s = x; play.out = finishSession(x); go({ n: 'result' }); }
+function skipDay(k: BattleKey) { if (!save.value.onboarded) unlockAll(); upTo(k); rich(); startBattle(k); const x = new Session(battleInit()!); beginSession(x.init); while (!x.sim.closed) x.tick(); x.drain(); play.s = x; play.out = finishSession(x); go({ n: 'result' }); }
 /** 授業を、はじめの会話から */
 function lesson(id: string) { if (!save.value.onboarded) unlockAll(); const st = stageById(id)!; go({ n: 'story', title: `${st.id} ${st.title}`, lines: st.intro, then: () => startSession(stageInit(st), () => stageInit(st)), back }); }
 /** 新しく始めた人のアカデミーの開き方。遊んだ記録は変わるので、最後に「全機能を開放」で戻す */
@@ -73,8 +75,12 @@ function album(bond: number, n: number) { if (!save.value.onboarded) unlockAll()
 function market(exp: 'new' | 'some' | 'pro', zero: boolean) { academy(exp, zero); update(s => { s.active = null; s.seenItems = s.seenItems.filter(x => x !== WAYS_SEEN); s.features = exp === 'new' ? [] : exp === 'some' ? ['free', 'daily', 'limit', 'indicators', 'dojo'] : ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi']; s.battle = { ...s.battle, cur: null, win: {}, lose: {}, open: [], seen: false }; }, true); go({ n: 'market' }); }
 
 /** 何人目まで勝ったことにして、フリートレードの条件を見る */
-function perks(n: number) { if (!save.value.onboarded) unlockAll(); update(s => { s.active = s.run = null; s.mates = []; s.features = s.features.filter(f => f !== 'five' && (f !== 'multi' || n > 1)); s.battle = { ...s.battle, cur: null, seen: true, win: wins(n), lose: {}, open: [], met: n > 4 }; }, true); go({ n: 'market' }); }
+function perks(n: number) { if (!save.value.onboarded) unlockAll(); update(s => { s.active = s.run = null; s.mates = []; s.features = s.features.filter(f => f !== 'five' && (f !== 'multi' || n > 1)); s.battle = { ...s.battle, cur: null, seen: true, win: wins(n), lose: {}, open: [], met: n > 4 }; const q = toasts.value; openStocks(s); toasts.value = q; }, true); go({ n: 'market' }); }
 const all6 = () => { if (!save.value.onboarded) unlockAll(); update(s => { s.active = s.run = null; s.battle = { ...s.battle, cur: null, seen: true, win: wins(6), met: true }; }, true); };
+/** 全話修了の賞金。left は、★のない話。なければ、もらう場面 */
+function grad(left: string[]) { if (!save.value.onboarded) unlockAll(); update(s => { s.active = null; const { story: _, ...paid } = s.battle.paid ?? {}; s.battle = { ...s.battle, paid }; s.stages = Object.fromEntries(STAGES.filter(x => !left.includes(x.id)).map(x => [x.id, { stars: [true, true, true] as [boolean, boolean, boolean], best: 90, plays: 1 }])); }, true); if (left.length) go({ n: 'academy', chapter: Number(left[0]![0]) }); else { go({ n: 'home' }); visit(); } }
+/** 今日の相場を、まだ挑んでいないことにする */
+const fresh = () => { if (!save.value.onboarded) unlockAll(); update(s => { s.active = null; s.daily = { ...s.daily, date: '', started: '', days: s.daily.days.filter(d => d !== today()), quit: [] }; }, true); go({ n: 'market' }); };
 /** 仲間を呼んで、フリートレードを1日 */
 function withMates(seats: SeatId[], n: number, cap: number) { all6(); update(s => { s.mates = seats; }, true); startSession(freeInit(newCode(), 3, n, undefined, { cap, seats }), null); }
 /** 連続トレードの、いちばん後の日。はじめから最後の日の結果まで進めておくこともできる */
@@ -103,6 +109,7 @@ export function LabButton() {
       <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>フリートレード</h2><Row t="開いた条件">{([['まだ何も', 0], ['クロに挑める', 2], ['フランクに挑める', 3], ['ダニエレに挑める', 5], ['ダニエレに勝った', 6]] as const).map(([n, k]) => <B key={n} n={n} on={() => perks(k)} />)}</Row>
       <Row t="仲間と取引"><B n="3人と1銘柄" on={() => withMates(['mirai', 'daisuke', 'kuro'], 1, 3_000_000)} /><B n="ダニエレ対フランク・3銘柄" on={() => withMates(['frank', 'daniele'], 3, 10_000_000)} /><B n="ミライ・鬼・ダニエレ・5銘柄1億円" on={() => withMates(['mirai', 'oni', 'daniele'], 5, 100_000_000)} /></Row>
       <Row t="連続トレード"><B n="7日勝負の途中" on={() => runAt(7, ['mirai', 'frank', 'daniele'], 4, 180_000, 200_000, 'card')} /><B n="3日勝負の最終日" on={() => runAt(3, ['daisuke', 'kuro'], 2, 200_000, 100_000, 'play')} /><B n="結果・君が1位" on={() => runAt(5, ['mirai', 'kuro', 'frank'], 4, 3_000_000, -100_000, 'result')} /><B n="結果・4位" on={() => runAt(5, ['mirai', 'kuro', 'daisuke'], 4, -900_000, 700_000, 'result')} /><B n="結果・兄弟対決" on={() => runAt(7, ['frank', 'daniele'], 6, 100_000, 300_000, 'result')} /><B n="結果・ひとり" on={() => runAt(3, [], 2, 150_000, 0, 'result')} /></Row>
+      <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>今日の相場と、全話修了の賞金</h2><Row t="今日の相場"><B n="もう一度、本番から" on={fresh} /></Row><Row t="全話修了"><B n="賞金をもらう場面" on={() => grad([])} /><B n="あと1話（6-5）" on={() => grad(['6-5'])} /><B n="あと3話" on={() => grad(['0-3', '3-2', '6-5'])} /></Row>
       <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>口座の節目</h2><p class="xs t3" style={{ marginBottom: 6 }}>押すと、口座をその金額まで増やして、届いたときのお祝いを出します。1つ前までの節目は、受け取り済みにします。</p>
       <Row t="届いた場面">{MARKS.map((m, i) => <B key={m.yen} n={`${(m.yen / 10_000).toLocaleString('ja-JP')}万円 ${m.title}`} on={() => mark(i)} />)}</Row>
       <Row t="そのほか"><B n="節目の画面（まだ0個）" on={() => { bare(3_000_000); go({ n: 'marks' }); }} /><B n="節目の画面（5つめまで）" on={() => { mark(4, true); go({ n: 'marks' }); }} /><B n="前の版から来た人の初回" on={owed} /><B n="5銘柄で始める" on={() => { if (!save.value.onboarded) unlockAll(); startSession(freeInit(newCode(), 3, 5), null); }} /></Row>

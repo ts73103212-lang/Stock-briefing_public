@@ -5,13 +5,14 @@ import { PATTERNS } from '../../content/patterns';
 import { PROVERBS } from '../../content/proverbs';
 import { chapterOf, CHAPTERS, PATH, STAGES } from '../../content/stages';
 import { PATTERN_IDS, type GlossaryCategory, type PatternCategory, type PatternId, type Stage } from '../../content/types';
-import { freeInit, newCode, nextStage, prepped, save, stageInit, stageOpen } from '../../game/store';
+import { GRADUATE } from '../../content/stories';
+import { courseOf, freeInit, newCode, nextStage, prepped, save, stageInit, stageOpen, starred, STORY_PRIZE } from '../../game/store';
 import { FEATURE_NAME } from '../../game/store';
-import { Say } from '../components/Frank';
-import { Btn, Confirm, Guilloche, Header, Icon, Meter, Pic, Sheet, Stars, type Ask } from '../components/ui';
+import { Rig, Say } from '../components/Frank';
+import { Btn, Confirm, Count, Guilloche, Header, Icon, Meter, Pic, Sheet, Stars, type Ask } from '../components/ui';
 import { dropText, guardStart, startSession } from '../game';
 import { sfx } from '../lib/audio';
-import { signed, tone } from '../lib/fmt';
+import { man, signed, tone } from '../lib/fmt';
 import { go, term } from '../nav';
 
 export function Learn() {
@@ -25,12 +26,23 @@ export function Learn() {
   </div></div></div>;
 }
 
+/** 全話修了の賞金までの道のり。押すと、まだ★のない話がある章へ */
+function Prize({ go: to }: { go: (ch: number) => void }) {
+  const s = save.value, got = !!s.battle.paid?.story, n = STAGES.filter(x => starred(s, x.id)).length, left = courseOf(s).find(x => !starred(s, x.id) && stageOpen(s, x));
+  if (got) return <p class="xs gold row" style={{ gap: 5 }}><Icon n="starFull" />全話修了の賞金{man(STORY_PRIZE)}は、受け取りずみです。</p>;
+  return <button type="button" class="card row nmk" onClick={() => { sfx('tap'); if (left) to(left.chapter); }}><Icon n="trophy" cls="gold" /><span class="grow"><span class="row" style={{ justifyContent: 'space-between' }}><b>全話修了の賞金 <span class="num gold">{man(STORY_PRIZE)}</span></b><span class="num xs t2">{n}/{STAGES.length}話</span></span><Meter v={(n / STAGES.length) * 100} style={{ margin: '6px 0 4px' }} /><span class="xs t2">0〜6章の全話で★を1つ取ると、口座に入ります</span></span></button>;
+}
+/** 全話修了のお祝い */
+export function GradSheet({ yen, next }: { yen: number; next: () => void }) {
+  return <Sheet mid label="全話修了" onClose={next}><div class="cert mkc"><Guilloche size={320} lobes={16} rings={12} style={{ left: '50%', top: -10, transform: 'translateX(-50%)' }} /><p class="sm t2">相場アカデミー</p><h2 class="certt" style={{ fontSize: 23 }}>全話修了証書</h2><p class="sm">全{STAGES.length}話で、★を取りました</p><div class="fig"><Rig mood="laugh" hop={1} /></div><p class="xs t2">修了の賞金</p><div class="jp num y"><Count v={yen / 10_000} from={0} ms={1100} f={x => String(Math.round(x))} /><small>万円</small></div><p class="sm">運用口座に入りました</p></div>
+    <div class="col mt" style={{ gap: 10 }}>{GRADUATE.map((l, i) => <Say key={i} who={l.who} mood={l.mood} text={l.text} size={44} />)}</div><Btn wide cls="mt" onClick={next}>ありがとう、みんな</Btn></Sheet>;
+}
 export function Academy({ chapter }: { chapter?: number }) {
   const s = save.value, [ch, setCh] = useState(chapter ?? nextStage.value?.chapter ?? 1), [ask, setAsk] = useState<Ask | null>(null), C = chapterOf(ch), L = PATH.filter(x => x.chapter === ch), next = nextStage.value;
   const shut = L.every(x => !stageOpen(s, x)), note = !ch ? (s.must ? '' : 'すでに遊んでいる人は、好きなときにどうぞ。') : s.must && !prepped(s) ? '0章の4話を終えると開きます。' : shut ? '1つ前の章を最後まで終えると開きます。' : s.must && ch <= s.openCh ? '飛ばした章です。好きな話から、いつでも読めます。' : '';
   const begin = (st: Stage) => { const f = () => go({ n: 'story', title: `${st.id} ${st.title}`, lines: st.intro, then: () => startSession(stageInit(st), () => stageInit(st)) }); if (s.active) setAsk({ title: '中断中の相場があります', text: dropText(), ok: '授業を始める', cancel: '戻る', on: f }); else f(); };
   return <div class="screen"><Header title="相場アカデミー" /><div class="slots">{CHAPTERS.map(c => <button type="button" key={c.no} aria-pressed={c.no === ch} onClick={() => { sfx('tab'); setCh(c.no); }}>{c.no}章</button>)}</div><div class="scroll"><div class="wrap" key={ch} style={{ animation: 'enter .25s var(--ease)' }}>
-    <div class="chap"><Guilloche size={230} lobes={8 + ch * 2} style={{ right: -60, top: -40, color: '#d9b45b' }} /><span class="no">第{ch}章</span><h2>{C.title}</h2><p class="gold sm">{C.subtitle}</p><p class="sm t2" style={{ marginTop: 6 }}>{C.synopsis}</p>{note && <p class="xs row" style={{ marginTop: 8, gap: 5, color: 'var(--gold-hi)' }}><Icon n={shut ? 'lock' : 'info'} />{note}</p>}</div>
+    <Prize go={setCh} /><div class="chap"><Guilloche size={230} lobes={8 + ch * 2} style={{ right: -60, top: -40, color: '#d9b45b' }} /><span class="no">第{ch}章</span><h2>{C.title}</h2><p class="gold sm">{C.subtitle}</p><p class="sm t2" style={{ marginTop: 6 }}>{C.synopsis}</p>{note && <p class="xs row" style={{ marginTop: 8, gap: 5, color: 'var(--gold-hi)' }}><Icon n={shut ? 'lock' : 'info'} />{note}</p>}</div>
     <div class="path">{L.map(st => { const r = s.stages[st.id], open = stageOpen(s, st), now = next?.id === st.id; return <button type="button" key={st.id} class={`stg ${now ? 'now' : ''} ${r ? 'did' : ''}`} disabled={!open} onClick={() => { sfx('tap'); begin(st); }}><span class="n">{open ? st.id : <Icon n="lock" />}</span><span class="grow"><b>{st.title}</b><span class="xs t2" style={{ display: 'block' }}>{st.teach}</span>{st.unlock && !r && <span class="chip gold" style={{ marginTop: 4 }}><Icon n="gift" />{FEATURE_NAME[st.unlock].name}</span>}</span><span class="col" style={{ alignItems: 'flex-end', gap: 2 }}><Stars s={r?.stars ?? [false, false, false]} />{r && <span class="num xs t3">最高 {r.best}</span>}</span></button>; })}</div>
   </div></div>{ask && <Confirm a={ask} close={() => setAsk(null)} />}</div>;
 }

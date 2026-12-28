@@ -8,9 +8,9 @@ export const ROLE = { stage: '習う場所', free: '何度でも練習できる�
 export const WAYS_SEEN = 'ways2';
 type Way = { k: keyof typeof ROLE; name: string; icon: preact.ComponentChildren; text: string; cap: string; times: string; acct: string };
 const WAYS: Way[] = [
-  { k: 'stage', name: '授業', icon: <Icon n="book" />, text: '「学ぶ」のアカデミー。物語を読みながら、値動きの型を1つずつ試します。負けても、口座は減りません。', cap: '300万円', times: '何度でも', acct: '動かない' },
-  { k: 'free', name: 'フリートレード', icon: <Icon n="candles" />, text: '銘柄と条件を、自分で選びます。バトルで勝ち進むと、元手・銘柄・日数の上限が増えて、勝った相手とも一緒に取引できます。', cap: '300万円から', times: '何度でも', acct: '動かない' },
-  { k: 'daily', name: '今日の相場', icon: <Pic n="dailySun" />, text: '毎日入れ替わる1銘柄に、一発勝負でいどみます。取引で口座のお金が増えたり減ったりするのは、ここだけです。終わったあとは、復習だけができます。', cap: '口座のお金', times: '1日1回', acct: '損益が入る' },
+  { k: 'stage', name: '授業', icon: <Icon n="book" />, text: '「学ぶ」のアカデミー。物語を読みながら、値動きの型を1つずつ試します。負けても、口座は減りません。全部の話で★を1つ以上取ると、口座に賞金100万円が入ります。', cap: '300万円', times: '何度でも', acct: '賞金だけ' },
+  { k: 'free', name: 'フリートレード', icon: <Icon n="candles" />, text: '銘柄と条件を、自分で選びます。バトルで勝ち進むと、元手・銘柄・日数の選べる幅が広がり、勝った相手とも一緒に取引できます。', cap: '300万円から', times: '何度でも', acct: '動かない' },
+  { k: 'daily', name: '今日の相場', icon: <Pic n="dailySun" />, text: '毎日入れ替わる相場に、一発勝負でいどみます。銘柄の数と、現物か信用かを選べます。取引で口座のお金が増えたり減ったりするのは、ここだけです。終わったあとは、復習だけができます。', cap: '口座のお金', times: '1日1回', acct: '損益が入る' },
   { k: 'battle', name: 'バトル', icon: <Icon n="crown" />, text: '同じ相場を、同じ元手で仲間も売買します。何日かの合計で勝ち負けが決まります。フランク先生にはじめて勝つと、口座に賞金が入ります。', cap: '相手ごと', times: '何度でも', acct: '賞金だけ' },
 ];
 /** 「遊び方のちがい」。授業・フリートレード・今日の相場・バトルを、同じ項目で見比べる */

@@ -63,6 +63,8 @@ function layout(s: SaveData, p: Port, old = false) {
   // 割合は、減りを小さく見せないよう切り上げる
   const pc = (x: number) => Math.min(100, Math.ceil(x * 100 - 1e-6)); p.n(() => pc(s.guard.dd), v => { s.guard = { ...s.guard, dd: v / 100 }; }, 101); p.n(() => pc(s.guard.worst), v => { s.guard = { ...s.guard, worst: v / 100 }; }, 101);
   p.n(() => Math.min(100, Math.round((s.account / Math.max(1, s.guard.hi)) * 100)), v => { s.guard = { ...s.guard, hi: Math.round(s.account / Math.max(0.01, v / 100)) }; }, 101);
+  // 1.13.0 から。全話修了の賞金を、もう受け取ったか
+  p.n(() => Number(!!s.battle.paid?.story), v => { if (v) s.battle = { ...s.battle, paid: { ...s.battle.paid, story: 1 } }; }, 2);
 }
 /** 読んだ用語は控えに入らないので、その数の実績だけは、もらったかどうかを入れる */
 const READ = ACHIEVEMENTS.filter(a => a.stat === 'termsRead');

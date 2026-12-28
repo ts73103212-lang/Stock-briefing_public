@@ -14,7 +14,7 @@ import { Battle } from './screens/Battle';
 import { Dojo } from './screens/Dojo';
 import { Dress } from './screens/Dress';
 import { Home, homeGap } from './screens/Home';
-import { Academy, Achievements, Book, Learn, Proverbs, Terms } from './screens/Learn';
+import { Academy, Achievements, Book, GradSheet, Learn, Proverbs, Terms } from './screens/Learn';
 import { Market } from './screens/Market';
 import { Marks, MarkSheet } from './screens/Marks';
 import { Memories } from './screens/Memories';
@@ -30,16 +30,16 @@ import { Versus } from './screens/Versus';
 
 export const updateReady = signal<(() => void) | null>(null);
 const TABS: { n: Tab; t: string; i: IconName }[] = [{ n: 'home', t: 'ホーム', i: 'home' }, { n: 'market', t: '相場', i: 'chart' }, { n: 'learn', t: '学ぶ', i: 'book' }, { n: 'dress', t: '着せ替え', i: 'hanger' }, { n: 'records', t: '記録', i: 'trophy' }];
-const BODY: Record<Exclude<Toast['t'], 'level' | 'feature' | 'mark'>, (x: never) => { pic: Parameters<typeof Pic>[0]['n']; a: string; b: string }> = {
+const BODY: Record<Exclude<Toast['t'], 'level' | 'feature' | 'mark' | 'grad'>, (x: never) => { pic: Parameters<typeof Pic>[0]['n']; a: string; b: string }> = {
   ach: (x: Extract<Toast, { t: 'ach' }>) => ({ pic: 'rankA', a: `実績「${x.a.name.replace(/「/g, '『').replace(/」/g, '』')}」`, b: `${x.a.desc}　骨コイン+${x.a.bones}` }), mission: (x: Extract<Toast, { t: 'mission' }>) => ({ pic: 'ticket', a: 'ミッション達成', b: `${x.m.text}　骨コイン+${x.m.bones}` }), item: (x: Extract<Toast, { t: 'item' }>) => ({ pic: 'chest', a: `「${x.i.name}」をもらった`, b: '着せ替えで身につけられます' }), proverb: (x: Extract<Toast, { t: 'proverb' }>) => ({ pic: 'scrollCard', a: x.p.text, b: x.p.meaning }), info: (x: Extract<Toast, { t: 'info' }>) => ({ pic: 'bone', a: x.text, b: '' }),
 };
 /** お知らせを1件ずつ出す。取引中と結果画面の前半では、邪魔をしないよう待つ */
 function Toasts() {
   const q = toasts.value, x = q[0], n = route.value.n, busy = n === 'trade' || n === 'story' || n === 'cine' || n === 'versus' || n === 'title' || hold.value; const next = () => { toasts.value = toasts.value.slice(1); if (!toasts.value.length && save.value.last?.t?.length) update(s => { s.last = s.last && { ...s.last, t: [] }; }); };
-  useEffect(() => { if (!x || busy) return; if (x.t === 'level' || x.t === 'mark') { sfx('level'); confetti(80); return; } if (x.t === 'feature') { sfx('level'); return; } sfx('coin'); const t = setTimeout(next, 2900); return () => clearTimeout(t); }, [x, busy]);
+  useEffect(() => { if (!x || busy) return; if (x.t === 'level' || x.t === 'mark' || x.t === 'grad') { sfx('level'); confetti(x.t === 'grad' ? 160 : 80); return; } if (x.t === 'feature') { sfx('level'); return; } sfx('coin'); const t = setTimeout(next, 2900); return () => clearTimeout(t); }, [x, busy]);
   if (!x || busy) return null;
   if (x.t === 'level') { const a = titleForLevel(x.from), b = titleForLevel(x.to); return <Sheet mid label="レベルアップ" onClose={next}><div class="cert" style={{ textAlign: 'center' }}><Guilloche size={300} lobes={16} rings={12} style={{ left: '50%', top: -4, transform: 'translateX(-50%)' }} /><h2 class="certt" style={{ fontSize: 21 }}>昇級証書</h2><div class="jp num" style={{ fontSize: 58 }}><small>Lv </small>{x.to}</div>{a.title !== b.title ? <><p class="sm t2">新しい称号</p><h2 style={{ fontSize: 25 }}>{b.title}</h2><p class="sm">{b.note}</p></> : <p class="sm t2">{b.title}</p>}<div style={{ height: 150, width: 120, margin: '4px auto 0' }}><Rig mood="laugh" hop={1} /></div><p class="sm">骨コイン <b class="num">+{60 * (x.to - x.from)}</b></p></div><Btn wide cls="mt" onClick={next}>ありがとう、先生</Btn></Sheet>; }
-  if (x.t === 'mark') return <MarkSheet key={x.m.yen} x={x} next={next} />;
+  if (x.t === 'mark') return <MarkSheet key={x.m.yen} x={x} next={next} />; if (x.t === 'grad') return <GradSheet yen={x.yen} next={next} />;
   if (x.t === 'feature') { const F = FEATURE_NAME[x.f]; return <Sheet mid label="新しい機能" onClose={next}><div style={{ textAlign: 'center' }}><Pic n="chest" s={92} /><p class="sm gold">新しい機能が開きました</p><h2 style={{ fontSize: 24 }}>{F.name}</h2><p class="t2" style={{ margin: '4px 0 16px' }}>{F.desc}</p><Btn wide onClick={next}>わかった</Btn></div></Sheet>; }
   const z = BODY[x.t](x as never); return <button type="button" class="toast" key={`${z.a}${q.length}`} onClick={next} aria-live="polite"><Pic n={z.pic} /><span class="grow" style={{ lineHeight: 1.45 }}><b style={{ display: 'block' }}>{z.a}</b>{z.b && <span class="xs t2">{z.b}</span>}</span></button>;
 }
