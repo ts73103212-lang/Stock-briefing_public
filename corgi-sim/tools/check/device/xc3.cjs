@@ -1,10 +1,10 @@
 // 取引画面: 1銘柄
-const { run, rich } = require('./c6.cjs');
+const { run, rich, freeze } = require('./c6.cjs');
 run(async x => { const { p, w, chk, go } = x;
   await p.click('.titlepg'); await w(400);
   await p.evaluate(() => { const i = st.freeInit('TESTCODE1', 3, 1); gm.startSession(i, () => i); }); await w(600); await chk('brief');
   await p.click('text=取引を始める'); await w(700); await chk('open'); await p.evaluate(() => adv(60)); await w(2300); await chk('run');
-  await p.click('.pp'); await w(300); await chk('paused');
+  await freeze(p); await w(300); await chk('paused');
   const cat = async (n, sel) => { if (await p.locator(sel).count()) { await p.click(sel); await w(350); await chk(n); return true; } return false; };
   if (await cat('board', '[aria-label="板"]')) { await p.click('[aria-label="板"]'); await w(150); }
   for (const [n, s] of [['ind', '[aria-label="分析ツール"]'], ['news', '[aria-label="ニュース"]'], ['log', '.calm']]) { await cat(n, s); await p.keyboard.press('Escape'); await w(250); }

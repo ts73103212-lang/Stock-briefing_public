@@ -6,4 +6,6 @@ exports.open = async (W = 390, H = 844, tag = 'm', opt = {}) => {
   await p.goto(opt.url || 'http://localhost:5200/'); await p.waitForTimeout(900);
   return { b, p, errs, w: t => p.waitForTimeout(t), shot: n => p.screenshot({ path: `${D}${tag}_${n}.png` }), end: async () => { await b.close(); console.log(tag, errs.length ? [...new Set(errs)].join('\n') : 'no errors'); } };
 };
+/** 場中は止められないので、点検のときだけ、売買画面の時計に同じ時刻を渡して止める。画面のほかの動きは、そのまま */
+exports.freeze = (p, on = true) => p.evaluate(on => { if (!window.__raf) { const r = window.__raf = requestAnimationFrame.bind(window); window.requestAnimationFrame = f => { const mine = String(f).includes('beforeReport'); return r(t => f(!mine || !window.__still ? t : window.__still === true ? (window.__still = t) : window.__still)); }; } window.__still = on; }, on);
 exports.base = (x = {}) => ({ v: 1, created: 1, updated: 1, onboarded: true, exp: 'pro', tutorial: true, settings: { sound: false, bgm: 0, haptics: false, colors: 'jp', pauseOnOrder: true, oneTap: false, coach: true, speed: 4, motion: true, rivals: true }, xp: 900, bones: 3000, bond: 3, account: 3120000, features: ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi', 'oni'], ...x });

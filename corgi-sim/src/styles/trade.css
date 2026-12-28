@@ -10,7 +10,10 @@
 .tb { width: 38px; height: 36px; display: grid; place-items: center; border-radius: 10px; color: var(--t2); flex: none; } .tb.on { background: #d9b45b2e; color: var(--gold-hi); } .tb:active { background: var(--n700); }
 .cbox { position: relative; flex: 1; min-height: 150px; margin: 0 0 0 6px; background: linear-gradient(#0d1a33, #0b1629); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); } .chart { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
 .sideboard { position: absolute; left: 6px; top: 6px; width: 186px; background: #071021f0; border: 1px solid var(--gold-line); border-radius: 12px; padding: 6px; z-index: 3; }
-.paused { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 6px 16px; border-radius: 99px; background: #050b18cc; border: 1px solid var(--gold-line); color: var(--gold-hi); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+/* 早送り中の、決算の5分前。止まっている時間を、また動かす */
+.paused { position: absolute; z-index: 5; left: 36%; bottom: 30px; transform: translateX(-50%); min-height: 48px; padding: 6px 24px; border-radius: 99px; color: #2c1f06; background: linear-gradient(#fff0c4, #d9b45b 60%, #b98f38); font-size: 17px; font-weight: 700; white-space: nowrap; display: flex; align-items: center; gap: 8px; animation: glow 1.6s ease-in-out infinite; } @keyframes glow { 0%, 100% { box-shadow: 0 4px 14px #0009; } 50% { box-shadow: 0 4px 14px #0009, 0 0 26px #f6e2a8a0; } }
+/* ひと休みと用語の説明の間は、相場が止まる。考える時間にならないよう、値段とチャートも隠す */
+.trade.still > .tmain, .trade.still > .stabs, .trade.still .tbar .idx, .trade.still .tbar .vsl { filter: blur(14px); pointer-events: none; }
 .flash { position: absolute; z-index: 5; pointer-events: none; } .flash:not(.news) { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: radial-gradient(closest-side, #050b18d9, #050b1800); animation: flash 2s both; } :root[data-motion='off'] .flash:not(.news) { animation: none; } .flash:not(.news) b { font: 700 40px/1.2 var(--mincho); color: var(--gold-hi); letter-spacing: .2em; text-indent: .2em; text-shadow: 0 2px 20px #d9b45b80; } .flash:not(.news) p { color: var(--t2); font-size: 14px; } .flash:not(.news) .ico { width: 44px; height: 44px; color: var(--gold); transform-origin: 50% 0; animation: ring .5s ease-in-out 3 alternate; }
 @keyframes flash { 0% { opacity: 0; transform: scale(1.1); } 12%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; } } @keyframes ring { from { rotate: -14deg; } to { rotate: 14deg; } }
 .flash.news { left: 8px; right: 62px; top: 8px; display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 13px; background: linear-gradient(#fffaf0, #f3e8cf); color: var(--ink); box-shadow: 0 10px 30px #000a, 0 0 0 2px var(--gold); font-size: 13px; line-height: 1.5; animation: drop2 .35s var(--spring); } .flash.news .ico { color: var(--shu); width: 24px; height: 24px; } @keyframes drop2 { from { opacity: 0; transform: translateY(-24px); } }
@@ -19,7 +22,6 @@
 .hold { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 12px; min-height: 52px; line-height: 1.3; } .hold .big { font-size: 25px; font-weight: 600; line-height: 1.15; } .hold small { font-size: 13px; margin-left: 2px; }
 .ctl { flex: none; padding: 4px 12px calc(10px + var(--sab)); } .speeds { display: flex; gap: 4px; margin-bottom: 7px; } .speeds button { flex: 1; min-height: 32px; border-radius: 9px; text-align: center; font: 600 13px/1 var(--num); color: var(--t3); background: #ffffff0a; } .speeds [aria-pressed='true'] { background: #d9b45b30; color: var(--gold-hi); box-shadow: 0 0 0 1px var(--gold-line) inset; } .speeds button:disabled { opacity: .4; }
 .trio { display: flex; align-items: center; gap: 12px; } .trio .btn { flex: 1; white-space: nowrap; min-height: 54px; font-size: 18px; } .btn.dim { filter: saturate(.3) brightness(.7); }
-.pp { width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #2c1f06; background: radial-gradient(circle at 35% 28%, #fff0c4, #d9b45b 60%, #a27a2c); box-shadow: 0 0 0 3px #0a1428, 0 0 0 4.5px var(--gold-lo), 0 6px 16px #0008; transition: transform .15s; } .pp:active { transform: scale(.93); } .pp .ico { width: 28px; height: 28px; } .pp:disabled { filter: saturate(.3) brightness(.6); } .pp.is:not(:disabled) { animation: glow 1.6s ease-in-out infinite; } @keyframes glow { 50% { box-shadow: 0 0 0 3px #0a1428, 0 0 0 4.5px var(--gold-hi), 0 0 24px #f6e2a880; } }
 .order { flex: none; padding: 8px 12px calc(10px + var(--sab)); background: linear-gradient(#16294d, #0c1830); border-top: 2px solid var(--up); display: flex; flex-direction: column; gap: 7px; animation: rise .25s var(--ease); } .order.s { border-top-color: var(--down); } .order h2 { font-size: 18px; white-space: nowrap; } .order .kind { width: 150px; } .order .seg button { min-height: 34px; font-size: 13px; } .order .ibtn { width: 38px; height: 38px; }
 .of { display: flex; align-items: center; gap: 8px; min-height: 40px; } .of .lb { width: 40px; font-size: 13px; color: var(--t2); flex: none; } .of .val { font-size: 18px; font-weight: 600; } .of .val small { font-size: 12px; font-weight: 500; }
 .step { display: flex; align-items: center; background: #050b18a8; border-radius: 11px; border: 1px solid var(--line); flex: 1; min-width: 0; } .step button { width: 42px; height: 40px; display: grid; place-items: center; color: var(--gold-hi); touch-action: none; } .step span { flex: 1; text-align: center; font-weight: 600; font-size: 17px; white-space: nowrap; }
@@ -35,14 +37,14 @@
 .tut { position: absolute; inset: 0; z-index: 40; animation: fade .2s; } .hole { position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px #030814d0, 0 0 0 2.5px var(--gold-hi); transition: all .35s var(--ease); } .tip { position: fixed; left: 14px; right: 14px; max-width: 460px; margin: 0 auto; }
 .keys { margin-top: 8px; text-align: center; }
 .desk .tl { border-right: 1px solid var(--gold-line); } .desk .tr { width: 372px; flex: none; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; } .desk .order { border-radius: 16px; border: 1px solid var(--gold-line); border-top: 2px solid var(--up); padding: 12px; } .desk .strip { padding: 2px 0; } .desk .ctl { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(320px, 1.3fr); gap: 16px; align-items: center; padding: 10px 16px; } .desk .keys { grid-column: 1 / -1; margin: -4px 0 0; } .desk .speeds { margin: 0; } .desk .quote .last { font-size: 40px; } .desk .cbox { margin-left: 10px; }
-@media (max-height: 700px) { .strip { min-height: 56px; padding-block: 3px; } .hold { min-height: 44px; } .trio .btn { min-height: 48px; } .pp { width: 54px; height: 54px; } .order { gap: 5px; } .cbox { min-height: 110px; } }
+@media (max-height: 700px) { .strip { min-height: 56px; padding-block: 3px; } .hold { min-height: 44px; } .trio .btn { min-height: 48px; } .order { gap: 5px; } .cbox { min-height: 110px; } }
 /* 背の低い縦画面: 注文中は値段と足の行を畳み、チャートを残す */
 @media (max-height: 760px) { .ordering .quote, .ordering .ctool { display: none; } }
 @media (max-height: 600px) { .order { padding-block: 5px 7px; gap: 4px; } .of { min-height: 36px; } .of .step button { height: 34px; } .minis button { min-height: 34px; } .tags button { min-height: 31px; } .riskbar { padding: 3px 8px; font-size: 12px; } .order .btn.wide { min-height: 44px; } .ordering .cbox { min-height: 88px; } }
 /* スマホの横向き */
 @media (min-width: 620px) and (max-height: 520px) {
   .trade .bar { min-height: 40px; padding-block: 2px; } .desk .tr { width: min(330px, 42vw); padding: 6px 8px; gap: 7px; } .desk .quote { padding: 2px 12px 0; } .desk .quote .last { font-size: 25px; } .desk .ctool { padding-block: 1px; margin-top: -34px; padding-left: 210px; } .desk .ohl { display: none; } .desk .quote { min-height: 34px; }
-  .desk .cbox { min-height: 90px; } .desk .ctl { padding: 5px 10px calc(5px + var(--sab)); gap: 10px; grid-template-columns: 1fr 1.25fr; } .desk .keys { display: none; } .desk .speeds button { min-height: 34px; } .desk .trio .btn { min-height: 42px; font-size: 16px; } .desk .pp { width: 46px; height: 46px; } .desk .order { padding: 8px; } .desk .strip { min-height: 50px; }
+  .desk .cbox { min-height: 90px; } .desk .ctl { padding: 5px 10px calc(5px + var(--sab)); gap: 10px; grid-template-columns: 1fr 1.25fr; } .desk .keys { display: none; } .desk .speeds button { min-height: 34px; } .desk .trio .btn { min-height: 42px; font-size: 16px; } .desk .order { padding: 8px; } .desk .strip { min-height: 50px; }
 }
 @media (max-width: 370px) { .trio { gap: 8px; } .trio .btn { padding-inline: 6px; font-size: 16.5px; } .minis button { padding: 0 5px; min-width: 31px; } }
 /* 待っている注文。保有があるときも見えて、押すと取り消せる */
@@ -58,7 +60,6 @@
   /* 値札のある取引画面だけ、値札の行に重ねる（道場には値札がない） */
   .quote + .ctool { height: 38px; margin-top: -38px; padding: 0 6px 0 0; justify-content: flex-end; pointer-events: none; position: relative; gap: 0; } .quote + .ctool > * { pointer-events: auto; } .quote + .ctool > .grow { pointer-events: none; order: -1; } .ctool .seg.tiny button { padding: 0 5.5px; min-height: 28px; font-size: 12px; } .ctool .tb { width: 31px; }
   .cbox { margin-left: 0; } .legend { left: 4px; top: 3px; background: none; opacity: .75; gap: 7px; font-size: 10px; padding: 0 2px; }
-  .paused { top: auto; bottom: 24px; left: calc(50% - 31px); padding: 3px 12px; font-size: 12px; }
   .ordering .quote, .ordering .ctool, .ordering .legend { display: none; }
   .strip { min-height: 50px; padding: 3px 10px; gap: 10px; } .calm { width: 46px; height: 46px; } .calm .face { transform: scale(.88); } .say.quick { font-size: 13px; padding: 4px 10px; }
   .hold { min-height: 40px; padding: 2px 12px; } .hold .big { font-size: 21px; } .hold.own .big .chip { display: none; }
@@ -85,10 +86,12 @@
   .desk .ctl { grid-template-columns: minmax(0, 1fr) 236px; } .desk .trio { gap: 8px; } .desk .trio .btn { padding-inline: 4px; font-size: 15px; }
 }
 @media (min-width: 620px) and (max-width: 760px) and (max-height: 520px) {
-  .desk .ctl { grid-template-columns: 1fr; gap: 5px; } .desk .speeds button { min-height: 30px; } .desk .trio .btn { min-height: 40px; } .desk .pp { width: 42px; height: 42px; }
+  .desk .ctl { grid-template-columns: 1fr; gap: 5px; } .desk .speeds button { min-height: 30px; } .desk .trio .btn { min-height: 40px; }
 }
+/* 横向きのスマートフォン。札は、値段の横に入りきらないので、チャートの上に重ねる */
+@media (min-width: 620px) and (max-width: 960px) and (max-height: 520px) { .desk .quote, .desk .ctool { position: relative; } .desk .quote .marks { position: absolute; left: 8px; top: 60px; z-index: 4; pointer-events: none; } }
 @media (min-width: 620px) and (max-width: 840px) and (max-height: 520px) {
-  .desk .quote { position: relative; gap: 7px; font-size: 12px; } .desk .quote .marks { position: absolute; left: 8px; top: 60px; z-index: 4; pointer-events: none; }
+  .desk .quote { position: relative; gap: 7px; font-size: 12px; }
   .desk .ctool { padding: 0 4px 0 0; justify-content: flex-end; gap: 0; pointer-events: none; position: relative; } .desk .ctool > * { pointer-events: auto; } .desk .ctool > .grow { pointer-events: none; order: -1; } .desk .ctool .seg.tiny button { padding: 0 5px; font-size: 12px; } .desk .ctool .tb { width: 31px; height: 33px; }
 }
 @media (min-width: 620px) and (max-height: 370px) { .desk .order { gap: 4px; padding-block: 5px; } .desk .order .of { min-height: 32px; } .desk .order .step button:not(.val), .desk .order .step .val { height: 31px; } .desk .order .minis button { min-height: 32px; } .desk .order .tags button { min-height: 30px; } .desk .order .btn.wide { min-height: 44px; } }

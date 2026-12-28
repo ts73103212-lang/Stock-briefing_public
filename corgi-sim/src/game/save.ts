@@ -24,7 +24,7 @@ export const openChBefore = (e: Experience) => (e === 'pro' ? 6 : e === 'some' ?
 /** はじめる章の1つ前まで。飛ばした章は開いておく */
 export const SKIP: Record<Experience, number> = { new: 0, some: 2, pro: 3 };
 /** bgm は音量（0〜100、0で鳴らさない） */
-export interface Settings { sound: boolean; bgm: number; haptics: boolean; colors: 'jp' | 'us'; pauseOnOrder: boolean; oneTap: boolean; coach: boolean; speed: number; motion: boolean; rivals: boolean; /** はじめるときに全画面にする */ full: boolean }
+export interface Settings { sound: boolean; bgm: number; haptics: boolean; colors: 'jp' | 'us'; /** 1.9.0 でなくした設定（注文中は時間を止める）。短い控えの並びを守るために、欄だけ残す */ pauseOnOrder: boolean; oneTap: boolean; coach: boolean; speed: number; motion: boolean; rivals: boolean; /** はじめるときに全画面にする */ full: boolean }
 export interface PatternStat { n: number; tb: number; bt: number; sumJ: number; pnl: number; drills: number; hits: number }
 export interface SessionRecord {
   at: number; /** 相場の作り方の版。1.6.0 までの記録には入っていない */ e?: number; code: string; d: 1 | 2 | 3 | 4 | 5; pat: PatternId; name: string; mode: string; stage?: string; pnl: number; pct: number; cap: number;

@@ -150,4 +150,6 @@ export const BATTLES: Battle[] = [
     behind: [daniele('sneer', 'その差で、まだ続けるのか？ 見上げた度胸だ'), daniele('normal', '横を見るな。私は、もうそこにはいない')],
   },
 ];
+/** ダニエレとの5日目、残り三日の朝のひとこと。ahead=君が前にいる。先の値動きには触れない。\n は、せまい画面での区切り */
+export const STARE = { ahead: '「……その背中は、\nもう見飽きた」', behind: '「よく逃げなかった。\nそれだけは、ほめてやる」', even: '「並んだまま、\n終われると思うな」' };
 export const battleOf = (k: BattleKey) => BATTLES.find(b => b.key === k)!;

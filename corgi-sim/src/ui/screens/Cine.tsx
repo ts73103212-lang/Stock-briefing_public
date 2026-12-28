@@ -27,7 +27,7 @@ const BEATS: Record<CineKey, Beat[]> = {
 };
 const P = (n: string) => `./art/${n}.webp`;
 /** 目元だけを映す、横長の帯。閉じた目が、ひらく */
-function Eyes({ n, x, y, k }: { n: Pose; /** 目の中心と、帯の幅に対する絵の幅 */ x: number; y: number; k: number }) { const [shut, set] = useState(motionOK()); useEffect(() => { const t = setTimeout(() => set(false), 420); return () => clearTimeout(t); }, []); return <div class="eyes"><div style={{ width: `${k * 100}%`, left: `${50 - x * k * 100}%`, top: '50%', transform: `translateY(${-y * 100}%)` }}><Puppet n={n} shut={shut} /></div></div>; }
+export function Eyes({ n, x, y, k }: { n: Pose; /** 目の中心と、帯の幅に対する絵の幅 */ x: number; y: number; k: number }) { const [shut, set] = useState(motionOK()); useEffect(() => { const t = setTimeout(() => set(false), 420); return () => clearTimeout(t); }, []); return <div class="eyes"><div style={{ width: `${k * 100}%`, left: `${50 - x * k * 100}%`, top: '50%', transform: `translateY(${-y * 100}%)` }}><Puppet n={n} shut={shut} /></div></div>; }
 /** 名札。称号・名前・勝負の中身 */
 const Plate = ({ k, tag }: { k: 'frank' | 'oni' | 'daniele'; tag?: string }) => { const B = battleOf(k); return <div class="plate"><span class="t">{B.title}</span><h1>{k === 'oni' ? <>フランク先生<b>「鬼」</b></> : B.name}</h1><span class="d num">{B.days}日勝負<i />{B.stocks}銘柄<i />持ち金{man(B.money!.capital)}{B.leverage > 1 && <><i />信用2倍</>}</span>{tag && <p>{tag}</p>}</div>; };
 

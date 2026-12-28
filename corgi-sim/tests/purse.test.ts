@@ -39,6 +39,6 @@ describe('お金の見込みは、約定したあとの手元のお金と同じ'
     const c = cashPlan(b, 0, -1, q + 500); expect(c.qty).toBe(q); b.order({ stock: 0, side: -1, qty: q }); expect(b.pos.has(0)).toBe(false); expect(b.wallet).toBeCloseTo(c.after, 3);
   });
   it('値段で決めた利確は、その値段のまま使う。入る値段の反対側になったら、倍率に戻る', () => {
-    const { s } = make('PURSE-T'), st = s.stocks[0]!, px = st.ask, d = { side: 1 as Side, qty: 100, limit: null, stop: px - 20, rr: 2, tp: px + 33, tag: null, touched: true, by: 'fix' as const }; expect(targetOf(st, d, px)).toBe(px + 33); expect(targetOf(st, { ...d, tp: null }, px)).toBe(px + 40); expect(targetOf(st, { ...d, tp: px - 5 }, px)).toBe(px + 40); expect(targetOf(st, { ...d, tp: null, rr: 0 }, px)).toBeNull();
+    const { s } = make('PURSE-T'), st = s.stocks[0]!, px = st.ask, d = { side: 1 as Side, qty: 100, limit: null, stop: px - 20, rr: 2, tp: px + 33, tag: null, id: 1, stopBy: 'fix' as const, by: 'fix' as const }; expect(targetOf(st, d, px)).toBe(px + 33); expect(targetOf(st, { ...d, tp: null }, px)).toBe(px + 40); expect(targetOf(st, { ...d, tp: px - 5 }, px)).toBe(px + 40); expect(targetOf(st, { ...d, tp: null, rr: 0 }, px)).toBeNull();
   });
 });

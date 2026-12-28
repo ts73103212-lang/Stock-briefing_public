@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BATTLES, battleOf, type BattleKey } from '../src/content/battles';
+import { BATTLES, battleOf, STARE, type BattleKey } from '../src/content/battles';
 import { ACHIEVEMENTS } from '../src/content/achievements';
 import { ITEMS } from '../src/content/items';
 import FOE from '../src/content/foe.json';
@@ -12,6 +12,7 @@ import { dayEnv, internalEnv } from '../src/engine/env';
 import { Session } from '../src/engine/session';
 import { freshSave, migrate, RULES, START_ACCOUNT } from '../src/game/save';
 import { STAGES } from '../src/content/stages';
+import { BOND_STORIES } from '../src/content/stories';
 import { RIDE } from '../src/engine/rivals';
 import { battleInit, battleOpen, battleState, beginSession, canPay, feeOf, finishSession, freeInit, onboard, quitBattle, replaceSave, save, startBattle, toasts, update, winsLeft } from '../src/game/store';
 
@@ -145,6 +146,10 @@ describe('損益だけの勝負（フランク先生から上）', () => {
   it('ダニエレの名前や姿は、鬼に勝つ場面より前のセリフ・品物・実績に出てこない', () => {
     const early = [...BATTLES.slice(0, 4).flatMap(b => [...b.intro, ...b.win, ...b.lose, ...(b.again ?? []), ...b.ahead, ...b.behind]), ...battleOf('oni').intro, ...battleOf('oni').lose, ...battleOf('oni').ahead, ...battleOf('oni').behind]; expect(early.some(l => l.who === 'daniele' || /ダニエレ|兄/.test(l.text))).toBe(false); expect(BATTLES.slice(0, 5).some(b => /ダニエレ|兄/.test(b.style + b.title + b.name))).toBe(false);
     const w = battleOf('oni').win, i = w.findIndex(l => l.fx === 'dark'); expect(i).toBe(w.length - 1); expect(w.slice(0, i).some(l => l.who === 'daniele')).toBe(false); expect(w[i]).toMatchObject({ who: 'daniele', as: '？？？' }); expect(battleOf('oni').after!.length).toBeGreaterThan(1); expect(ITEMS.some(x => /ダニエレ/.test(x.name + (x.how ?? '')))).toBe(false); expect(ACHIEVEMENTS.some(a => /ダニエレ/.test(a.name + a.desc))).toBe(false);
+  });
+  it('5日目のひとことは、1行12字以内。兄の匂わせには、名前を出さない', () => {
+    for (const x of Object.values(STARE)) { const L = x.split('\n'); expect(L).toHaveLength(2); for (const l of L) expect(l.length, l).toBeLessThanOrEqual(12); }
+    const said = [...BOND_STORIES.flatMap(s => s.lines), ...STAGES.flatMap(s => [...s.intro, ...s.outro])]; expect(said.filter(l => /ダニエレ/.test(l.text) || l.who === 'daniele')).toEqual([]); expect(said.filter(l => /兄|弟|下の子/.test(l.text)).length).toBeGreaterThanOrEqual(4);
   });
   it('割り込みの一言は16字以内で、絵がある。場面の表情にも、すべて絵がある', () => {
     for (const k of ['oni', 'daniele'] as const) for (const c of [...CUTS[k].up, ...CUTS[k].down]) { expect(c.text.length, c.text).toBeLessThanOrEqual(16); expect(FOE).toHaveProperty(c.pose); }

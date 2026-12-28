@@ -2,7 +2,7 @@
 // 使い方: node tools/check/v170.cjs 幅 高さ 名前 [部品] [出力先]
 //  部品 … p=寄り付き前（決算の予定・市場の区別・今朝の風） r=特別気配になる決算をまたぐ（早送りが5分前に止まる） d=特別気配にならない決算
 //         g=グロースの日 l=3-6 と 5-6 を授業として通す f=バトルの相乗り（決算の前に大きく張ったとき）と、相手の売り買いの帳面 w=相場えらびの札
-const fs = require('fs'), { chromium } = require('playwright'), { base } = require('./lib.cjs');
+const fs = require('fs'), { chromium } = require('playwright'), { base, freeze } = require('./lib.cjs');
 const [W, H, tag, parts = 'prdglfw', OUT = __dirname + '/shots'] = process.argv.slice(2); fs.mkdirSync(OUT, { recursive: true });
 (async () => {
   const b = await chromium.launch(), errs = [];
@@ -36,7 +36,7 @@ const [W, H, tag, parts = 'prdglfw', OUT = __dirname + '/shots'] = process.argv.
     const { c, p, w, ok, shot } = await open(n, old({ account: 3e6 })); await p.click('.titlepg'); await w(400); await day(p, code, d, [pat]); await w(500); const at = await S(p, () => NAV.play.s.sim.stocks[0].report.minute); ok('寄り前に予定が出る', (await p.textContent('.sheet')).includes('に決算の予定')); await shot('brief');
     await p.click('.sheet >> text=取引を始める'); await w(1500); ok('札に時刻', /決算 \d+:\d+/.test(await p.textContent('.chip.due'))); await shot('chip'); await p.click('.trio .buy'); await w(700); await p.click('.order .btn.wide'); await w(500); await S(p, () => { const B = NAV.play.s.broker, q = B.pos.get(0); if (q) { q.stop = null; q.target = null; } });
     await p.click('[aria-label="大引けまで早送り"]'); await w(200); await p.click('text=進める'); await p.waitForFunction(() => NAV.play.s.sim.minute >= NAV.play.s.sim.stocks[0].report.minute - 5, null, { timeout: 20000 }); await w(700); const m = await min(p); ok('早送りが、発表の5分前に止まる', m === at - 5, `${m} / ${at}`); ok('知らせが出る', /あと5分/.test(await p.textContent('.flash.news'))); await shot('before'); ok('残りの分', /決算まで\d+分|昼休みのあと決算/.test(await p.textContent('.chip.due'))); ok('発表の前に中身は無い', await S(p, () => NAV.play.s.sim.stocks[0].report.res) === null);
-    await S(p, () => ST.setting('speed', 1)); await p.click('.pp'); await p.waitForFunction(() => NAV.play.s.sim.stocks[0].report.res, null, { timeout: 60000 }); await w(250); await shot('news'); ok('ニュースが出る', await p.locator('.flash.news').count() === 1); ok('予定の札が消える', await p.locator('.chip.due').count() === 0);
+    await S(p, () => ST.setting('speed', 1)); await p.click('.paused'); await p.waitForFunction(() => NAV.play.s.sim.stocks[0].report.res, null, { timeout: 60000 }); await w(250); await shot('news'); ok('ニュースが出る', await p.locator('.flash.news').count() === 1); ok('予定の札が消える', await p.locator('.chip.due').count() === 0);
     if (special) { ok('特別気配', (await p.textContent('.quote')).includes('特別気配')); await p.click('[aria-label="ニュース"]'); await w(400); await shot('quoting'); ok('まだ値段が付いていない、と書く', (await p.textContent('.sheet')).includes('まだ値段が付いていません')); await p.click('.sheet >> text=閉じる'); await w(300); }
     await S(p, () => ST.setting('speed', 4)); await p.waitForFunction(() => NAV.play.s.sim.stocks[0].report.res.to !== null, null, { timeout: 60000 }); await w(300); await p.click('[aria-label="ニュース"]'); await w(400); ok('何%飛んだか', /へ[\d.]+%飛びました/.test(await p.textContent('.sheet'))); await shot('after'); await p.click('.sheet >> text=閉じる'); await w(300);
     await fast(p, w); await w(900); await shot('result'); return { c, p, w, ok, shot };

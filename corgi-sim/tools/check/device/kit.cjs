@@ -1,5 +1,5 @@
-const { chromium } = require('playwright'); const { base } = require('./lib.cjs'); const fs = require('fs');
-exports.base = base;
+const { chromium } = require('playwright'); const { base, freeze } = require('./lib.cjs'); const fs = require('fs');
+exports.base = base; exports.freeze = freeze;
 const SIZES = exports.SIZES = { a: [375, 593], b: [390, 664], c: [320, 568], d: [430, 780], e: [844, 390], f: [768, 1024], g: [1280, 800], h: [1920, 1080] };
 let r = 7; const R = () => (r = (r * 16807) % 2147483647) / 2147483647; const P = ['trend_up','range','breakout','yoriten','gap_fill','double_top','panic_rebound','vwap_battle','inago_tower','earnings_surge','quiet_day','v_shape'];
 exports.rich = (x = {}) => { r = 7; const now = Date.now(), records = [], assets = []; let acc = 3e6; const patterns = {};
