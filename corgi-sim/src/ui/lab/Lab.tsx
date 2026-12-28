@@ -64,6 +64,11 @@ function mark(i: number, silent = false) { bare(Math.round(MARKS[i]!.yen * 0.97)
 function owed() { bare(4_300_000); update(s => { s.owe = true; s.assets = [3_000_000, 3_600_000, 3_420_000, 5_200_000, 4_300_000].map((v, i) => ({ d: `2026-12-2${i}`, v })); s.battle = { ...s.battle, win: wins(5) }; }, true); go({ n: 'home' }); visit(); }
 function day(code: string, d: 1 | 2 | 3 | 4 | 5, pat: PatternId) { const i = freeInit(code, d, 1, pat); startSession({ ...i, mode: 'free', assisted: false }, null); }
 
+/** 思い出のアルバム */
+function album(bond: number, n: number) { if (!save.value.onboarded) unlockAll(); update(s => { s.bond = bond; s.stories = BOND_STORIES.slice(0, n).map(b => b.bond); }, true); go({ n: 'memories' }); }
+/** 相場の画面を、はじめて開いたとき */
+function market(exp: 'new' | 'some' | 'pro', zero: boolean) { academy(exp, zero); update(s => { s.active = null; s.seenItems = s.seenItems.filter(x => x !== 'ways'); s.features = exp === 'new' ? [] : exp === 'some' ? ['free', 'daily', 'limit', 'indicators', 'dojo'] : ['free', 'daily', 'limit', 'indicators', 'dojo', 'board', 'short', 'margin', 'multi']; s.battle = { ...s.battle, cur: null, win: {}, lose: {}, open: [], seen: false }; }, true); go({ n: 'market' }); }
+
 const Row = ({ t, children }: { t: string; children: preact.ComponentChildren }) => <div class="row" style={{ flexWrap: 'wrap', gap: 6, padding: '6px 0', borderTop: '1px solid var(--line)' }}><b class="sm" style={{ width: 96, flex: 'none' }}>{t}</b><div class="row grow" style={{ flexWrap: 'wrap', gap: 6 }}>{children}</div></div>;
 export function LabButton() {
   if (route.value.n === 'story' || route.value.n === 'cine') return null; const B = ({ n, on }: { n: string; on: () => void }) => <Btn small kind="sub" onClick={() => { open.value = false; on(); }}>{n}</Btn>, s = save.value, done = s.features.length >= ALL.length && s.owned.length >= ITEMS.length;
@@ -80,10 +85,11 @@ export function LabButton() {
       <Row t="新しい授業">{STAGES.slice(30).map(x => <B key={x.id} n={`${x.id} ${x.title}`} on={() => lesson(x.id)} />)}</Row>
       <Row t="席に座った後"><B n="株は初めて" on={() => scene('君の席', SEATED.new)} /><B n="少しやったことがある" on={() => scene('君の席', SEATED.some)} /><B n="ふだんから取引" on={() => scene('君の席', SEATED.pro)} /></Row>
       <Row t="章の開き方"><B n="初めて・0章の前" on={() => academy('new', false)} /><B n="初めて・0章の後" on={() => academy('new', true)} /><B n="少し・0章の後" on={() => academy('some', true)} /><B n="ふだんから・0章の後" on={() => academy('pro', true)} /></Row>
+      <Row t="相場の画面"><B n="初めて・0章の前" on={() => market('new', false)} /><B n="少し・0章の前" on={() => market('some', false)} /><B n="少し・0章の後" on={() => market('some', true)} /><B n="ふだんから・0章の後" on={() => market('pro', true)} /></Row>
       <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>口座の節目</h2><p class="xs t3" style={{ marginBottom: 6 }}>押すと、口座をその金額まで増やして、届いたときのお祝いを出します。1つ前までの節目は、受け取り済みにします。</p>
       <Row t="届いた場面">{MARKS.map((m, i) => <B key={m.yen} n={`${(m.yen / 10_000).toLocaleString('ja-JP')}万円 ${m.title}`} on={() => mark(i)} />)}</Row>
       <Row t="そのほか"><B n="節目の画面（まだ0個）" on={() => { bare(3_000_000); go({ n: 'marks' }); }} /><B n="節目の画面（5つめまで）" on={() => { mark(4, true); go({ n: 'marks' }); }} /><B n="前の版から来た人の初回" on={owed} /><B n="5銘柄で始める" on={() => { if (!save.value.onboarded) unlockAll(); startSession(freeInit(newCode(), 3, 5), null); }} /></Row>
-      <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>物語</h2><Row t="はじまり"><B n="オープニング" on={() => scene('相場アカデミーへ', OPENING)} /></Row><Row t="先生との絆">{BOND_STORIES.map(b => <B key={b.bond} n={b.title} on={() => scene(b.title, b.lines, 'room_study')} />)}</Row>
+      <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>物語</h2><Row t="思い出"><B n="まだ0話" on={() => album(3, 0)} /><B n="4話まで・5話めが読める" on={() => album(76, 4)} /><B n="全部読んだ" on={() => album(260, 10)} /></Row><Row t="はじまり"><B n="オープニング" on={() => scene('相場アカデミーへ', OPENING)} /></Row><Row t="先生との絆">{BOND_STORIES.map(b => <B key={b.bond} n={b.title} on={() => scene(b.title, b.lines, 'room_study')} />)}</Row>
       <h2 style={{ fontSize: 17, margin: '18px 0 4px' }}>そのほか</h2><Row t="お知らせ"><B n="昇級証書" on={() => { go({ n: 'home' }); notify({ t: 'level', from: 9, to: 10 }); }} /><B n="新しい機能" on={() => { go({ n: 'home' }); notify({ t: 'feature', f: 'margin' }); }} /><B n="特別な品" on={() => { go({ n: 'home' }); notify({ t: 'item', i: ITEMS.find(i => i.id === 'body_silver')! }); }} /></Row>
       <Row t="数字"><B n="骨コイン+10,000" on={() => update(z => { z.bones += 10_000; }, true)} /><B n="口座を1,000万円に（節目は動かさない）" on={() => update(z => { z.account = 10_000_000; }, true)} /><B n="口座を80万円に（再起）" on={() => update(z => { z.account = 800_000; }, true)} /></Row>
       <Row t="最初から"><B n="記録を消して、はじめから" on={() => { resetAll(); play.s = null; go({ n: 'title' }); }} /></Row>

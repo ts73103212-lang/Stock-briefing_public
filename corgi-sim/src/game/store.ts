@@ -5,6 +5,7 @@ import { itemById, type Item, type Slot } from '../content/items';
 import { guardOf, nextMark, type Mark, type MarkLog } from '../content/marks';
 import { PROVERBS } from '../content/proverbs';
 import { FIRST, LATER, PATH, stageById, STAGES } from '../content/stages';
+import { BOND_STORIES } from '../content/stories';
 import { titleNow } from '../content/titles';
 import { PATTERN_IDS, type Achievement, type FeatureId, type Goal, type Mission, type MissionKind, type PatternId, type Proverb, type Stage, type StatKey } from '../content/types';
 import { battlePoints, matchOf, sumPoints, type DayPoints } from '../engine/battle';
@@ -50,7 +51,7 @@ export const toasts = signal<Toast[]>([]);
 export const notify = (x: Toast) => { toasts.value = [...toasts.value, x]; };
 
 export const FEATURE_NAME: Record<FeatureId, { name: string; desc: string }> = {
-  free: { name: 'フリートレード', desc: '好きな銘柄と難易度で遊べる' }, daily: { name: '今日の相場', desc: '日替わりの相場に挑戦できる' }, limit: { name: '指値注文', desc: '値段を決めて待ちぶせできる' }, indicators: { name: '分析ツール', desc: 'ボリンジャーバンド・RSI・価格帯別出来高' },
+  free: { name: 'フリートレード', desc: '好きな銘柄で、何度でも練習できる。元手は口座のお金で、勝ちも負けも口座に残る' }, daily: { name: '今日の相場', desc: '日替わりの1銘柄で、1日1回の腕試し。元手はいつも300万円' }, limit: { name: '指値注文', desc: '値段を決めて待ちぶせできる' }, indicators: { name: '分析ツール', desc: 'ボリンジャーバンド・RSI・価格帯別出来高' },
   dojo: { name: '先読み道場', desc: '分かれ道の見込みを当てる練習' }, board: { name: '板と歩み値', desc: '注文の並びと約定の流れが見える' }, short: { name: '空売り', desc: '値下がりをねらう売買。損に上限がないので注意' }, margin: { name: '信用倍率2倍', desc: '熟練以上のフリートレードで、余力が2倍に。リスクも2倍' }, multi: { name: '3銘柄同時', desc: 'フリートレードで、3つの銘柄を見比べて売買できる' }, five: { name: '5銘柄同時', desc: 'フリートレードで、5つの銘柄から選んで売買できる' }, oni: { name: '難易度「鬼」', desc: 'フランク先生の本気' },
 };
 export function unlock(s: SaveData, f: FeatureId, quiet = false) { if (s.features.includes(f)) return; s.features = [...s.features, f]; if (!quiet) notify({ t: 'feature', f }); }
@@ -169,7 +170,10 @@ export const winsLeft = (s: SaveData, k: BattleKey) => { const i = BATTLES.findI
 /** 挑戦料。口座から、挑むたびに払う。はじめのお金（300万円）を超えた分からしか払えない。再起プログラムで戻したお金を使って、何度でも挑めないように */
 export const feeOf = (k: BattleKey) => battleOf(k).money?.fee ?? 0;
 export const canPay = (s: SaveData, k: BattleKey) => !feeOf(k) || s.account >= START_ACCOUNT + feeOf(k);
-export const battleOpen = (s: SaveData) => s.features.includes('free');
+/** 0章から始める人は、準備運動の4話が終わるまで、バトルに出られない。もう勝負をしたことがある人は、そのまま続けられる */
+export const battleOpen = (s: SaveData) => s.features.includes('free') && (!s.must || prepped(s) || !!s.battle.cur || [s.battle.win, s.battle.lose].some(o => Object.values(o).some(n => n)));
+/** バトルに出るまでに、終える授業 */
+export const battleNeed = (s: SaveData) => (s.features.includes('free') ? '0章' : '1-3');
 /** 今日の分の相場。1つの勝負の中では、地合いも型も日ごとに変わる */
 export function battleInit(): SessionInit | null {
   const R = save.value.battle.cur; if (!R) return null; const B = battleOf(R.key), $ = B.money, day = R.me.length, purse = (p: DayPoints[]) => Math.max(100_000, $!.capital + ($!.carry ? sumPoints(p) : 0)), code = `BT-${R.id}-${day + 1}`, pats = new Rng('bt|' + R.id).shuffle(PATTERN_POOL[B.d]);
@@ -264,6 +268,10 @@ export function rescue() { update(s => { s.account = START_ACCOUNT; s.guard = { 
 
 export function buy(i: Item): boolean { if (save.value.bones < i.price || save.value.owned.includes(i.id)) return false; update(s => { s.bones -= i.price; grantItem(s, i.id, true); s.equip = { ...s.equip, [i.slot]: i.id }; s.bond += 1; checkAch(s); }, true); return true; }
 export const equip = (slot: Slot, id: string | null) => update(s => { s.equip = { ...s.equip, [slot]: slot === 'room' ? id ?? 'room_study' : id }; });
+/** 先生との絆の物語で、つぎに読む話 */
+export const nextBond = (s: SaveData) => BOND_STORIES.find(b => !s.stories.includes(b.bond));
+/** 物語を読み終えた。はじめての話だけ、骨コインがもらえる。読んだ話は「思い出」に残る */
+export function readBond(bond: number) { const b = BOND_STORIES.find(x => x.bond === bond); if (!b || save.value.stories.includes(bond)) return; update(z => { z.stories = [...z.stories, bond]; if (bond === 30) grantItem(z, 'neck_scarf'); z.bones += 30; }, true); notify({ t: 'info', text: `「${b.title}」を、思い出のアルバムに貼りました。骨コイン+30` }); }
 export function pet(): boolean { const t = today(); let first = false; update(s => { const p = s.pet.date === t ? s.pet : { date: t, n: 0 }; first = p.n === 0; if (first) { s.bond += 1; } s.pet = { date: t, n: p.n + 1 }; bump(s, 'pets'); progress(s, 'pet'); checkAch(s); }); return first; }
 export const readTerm = (id: string) => { if (!save.value.terms.includes(id)) update(s => { s.terms = [...s.terms, id]; addXp(s, 2); progress(s, 'read_terms'); checkAch(s); }); };
 export const usedParallel = () => update(s => { bump(s, 'parallels'); progress(s, 'parallel'); checkAch(s); });

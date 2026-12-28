@@ -36,7 +36,7 @@ describe('バトルの点', () => {
 describe('バトルの進み方', () => {
   it('日数は、ミライとダイスケが3日、クロが4日、フランク先生と鬼が5日、ダニエレが7日', () => { expect(Object.fromEntries(BATTLES.map(b => [b.key, b.days]))).toEqual({ mirai: 3, daisuke: 3, kuro: 4, frank: 5, oni: 5, daniele: 7 }); expect(battleOf('daisuke').leverage).toBe(2); });
   it('次の相手は、前の相手に決まった数だけ勝つと開く（ダイスケ1勝・クロ2勝・フランク先生3勝）', () => {
-    const st = () => BATTLES.map(b => battleState(save.value, b.key)), win = (k: BattleKey, n: number) => update(s => { s.battle = { ...s.battle, win: { ...s.battle.win, [k]: n } }; }); expect(battleOpen(save.value)).toBe(true); expect(st()).toEqual(['open', 'lock', 'lock', 'lock', 'hint', 'hidden']);
+    const st = () => BATTLES.map(b => battleState(save.value, b.key)), win = (k: BattleKey, n: number) => update(s => { s.battle = { ...s.battle, win: { ...s.battle.win, [k]: n } }; }); expect(battleOpen(save.value)).toBe(false); /* 0章の準備運動が終わると出られる */ update(s => { s.stages = Object.fromEntries(['0-1', '0-2', '0-3', '0-4'].map(i => [i, { stars: [true, false, false] as [boolean, boolean, boolean], best: 60, plays: 1 }])); }); expect(battleOpen(save.value)).toBe(true); expect(st()).toEqual(['open', 'lock', 'lock', 'lock', 'hint', 'hidden']);
     win('mirai', 1); expect(st()[1]).toBe('open'); win('daisuke', 1); expect(st()[2]).toBe('lock'); expect(winsLeft(save.value, 'kuro')).toBe(1); win('daisuke', 2); expect(st()[2]).toBe('open'); win('kuro', 2); expect(st()[3]).toBe('lock'); win('kuro', 3); expect(st().slice(3)).toEqual(['open', 'hint', 'hidden']);
   });
   it('鬼は、フランク先生に3勝して、全部の話で★を1つ以上取ると開く。それまでは影だけ', () => {

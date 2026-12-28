@@ -10,7 +10,7 @@ export type CineKey = 'frank' | 'oni' | 'daniele' | 'crown';
 
 export type Tab = 'home' | 'market' | 'learn' | 'dress' | 'records';
 export type Route =
-  | { n: 'title' } | { n: 'onboard' } | { n: Tab } | { n: 'settings' } | { n: 'battle' } | { n: 'academy'; chapter?: number } | { n: 'dojo' } | { n: 'book'; open?: string } | { n: 'terms'; open?: string } | { n: 'proverbs' } | { n: 'achievements' } | { n: 'marks' }
+  | { n: 'title' } | { n: 'onboard' } | { n: Tab } | { n: 'settings' } | { n: 'battle' } | { n: 'academy'; chapter?: number } | { n: 'dojo' } | { n: 'book'; open?: string } | { n: 'terms'; open?: string } | { n: 'proverbs' } | { n: 'achievements' } | { n: 'marks' } | { n: 'memories' }
   | { n: 'story'; title: string; lines: Line[]; room?: string; /** 流す曲 */ bgm?: Track | null; then: () => void; back?: () => void }
   | { n: 'versus'; k: 'oni' | 'daniele'; then: () => void }
   | { n: 'cine'; k: CineKey; then: () => void; back: () => void; /** 最後のボタンの文 */ cta?: string }
@@ -27,7 +27,7 @@ export function go(r: Route) {
   if (isRoot(r.n)) back = [];
   else if (isTop(r.n)) back = [HOME];
   else if (r.n === c.n) { /* 同じ画面の開き直しでは積まない */ }
-  else if (isEnd(c.n) && !(r.n === 'story' && c.n === 'title')) back = r.n === 'academy' ? [HOME, { n: 'learn' }] : [HOME];
+  else if (isEnd(c.n) && !(r.n === 'story' && c.n === 'title')) back = r.n === 'academy' ? [HOME, { n: 'learn' }] : r.n === 'memories' ? [HOME, { n: 'records' }] : [HOME];
   else back = [...back, c];
   route.value = r; later();
 }
