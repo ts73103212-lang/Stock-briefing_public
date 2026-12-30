@@ -23,7 +23,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 's_rank_1', name: '先生の二度見', desc: 'Sランクを1回とる', stat: 'sRanks', need: 1, bones: 200, tier: 2 },
   { id: 's_rank_10', name: 'Sの常連さん', desc: 'Sランクを10回とる', stat: 'sRanks', need: 10, bones: 600, tier: 3 },
   { id: 'a_rank_5', name: '花まるの束', desc: 'Aランクを5回とる', stat: 'aRanks', need: 5, bones: 120, tier: 1 },
-  { id: 'skill_10', name: 'まぐれじゃない', desc: '「実力勝ち」を10回', stat: 'skillWins', need: 10, bones: 300, tier: 2 },
+  { id: 'skill_10', name: 'まぐれじゃない', desc: '「実力の勝ち」を10回', stat: 'skillWins', need: 10, bones: 300, tier: 2 },
   { id: 'good_loss_1', name: '胸を張れる負け', desc: 'はじめての「良い負け」', stat: 'goodLosses', need: 1, bones: 100, tier: 1 },
   { id: 'good_loss_20', name: '負け方の達人', desc: '「良い負け」を20回', stat: 'goodLosses', need: 20, bones: 500, tier: 3 },
   { id: 'big_r_3', name: '骨が3本返ってきた', desc: '想定損失の3倍の利益をとる', stat: 'bigR', need: 3, bones: 250, tier: 2 },
@@ -46,7 +46,7 @@ export const ACHIEVEMENTS: Achievement[] = [
 
   // 学ぶ
   { id: 'stages_15', name: '折り返しの旗', desc: 'アカデミーを15話クリア', stat: 'stagesCleared', need: 15, bones: 300, tier: 2 },
-  { id: 'stages_30', name: '全課程、修了', desc: 'アカデミーを30話クリア', stat: 'stagesCleared', need: 30, bones: 1000, tier: 4 },
+  { id: 'stages_30', name: '三十話、修了', desc: 'アカデミーを30話クリア', stat: 'stagesCleared', need: 30, bones: 1000, tier: 4 },
   { id: 'stars_30', name: '星をひろう犬', desc: 'ステージの星を30個集める', stat: 'stars', need: 30, bones: 250, tier: 2 },
   { id: 'stars_90', name: '満天の星', desc: 'ステージの星を90個集める', stat: 'stars', need: 90, bones: 1000, tier: 4 },
   { id: 'patterns_10', name: '図鑑、はじめました', desc: '相場図鑑に10種類のせる', stat: 'patternsSeen', need: 10, bones: 120, tier: 1 },

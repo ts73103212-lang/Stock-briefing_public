@@ -15,7 +15,7 @@ import { roomSrc } from './Home';
 /** 割合の表示。減りを小さく見せないよう切り上げる */
 const down = (x: number) => (x > 0 ? `−${(Math.ceil(x * 1000 - 1e-6) / 10).toFixed(1)}%` : '0%');
 const Medal = ({ g }: { g: 0 | 1 | 2 }) => (g ? <span class={`chip mdl g${g}`}><Icon n="shield" />{GUARD_NAME[g]}</span> : null);
-const Thing = ({ id, shade }: { id: string; shade?: boolean }) => { const i = itemById(id); return i ? <span class={`mkt ${i.slot === 'room' ? 'rm' : ''} ${shade ? 'shade-i' : ''}`}><Thumb i={i} /></span> : null; };
+const Thing = ({ id, shade }: { id: string; shade?: boolean }) => { const i = itemById(id); return i ? <span class={`mkth ${i.slot === 'room' ? 'rm' : ''} ${shade ? 'shade-i' : ''}`}><Thumb i={i} /></span> : null; };
 /** 次の節目までの、いまの進み具合（%） */
 const reachOf = (m: Mark, account: number) => { const i = MARKS.indexOf(m), a = i ? MARKS[i - 1]!.yen : START_ACCOUNT; return ((account - a) / (m.yen - a)) * 100; };
 

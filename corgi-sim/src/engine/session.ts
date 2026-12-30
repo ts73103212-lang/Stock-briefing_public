@@ -20,7 +20,7 @@ export interface RunDay { id: string; day: number; days: number; base: number; p
 export interface SessionInit { cfg: DayConfig; mode: SessionMode; stageId?: string; leverage: number; coach: boolean; assisted?: boolean; battle?: BattleDay; /** 現物だけの相場。同じ日に売ったお金は、同じ銘柄の買いに使えない（信用取引が開くと外れる） */ cash?: boolean; /** フリートレードに呼んだ仲間。いなければ、いつもの3人が同席する */ seats?: SeatId[]; run?: RunDay }
 /** 相場の作り方が変わる変更（乱数の使い方・係数・シナリオの分岐など）をしたら1つ増やす。中断データは再計算で復元するため、版が違うと別の展開になる */
 export const ENGINE = 4;
-export interface SavedSession { init: SessionInit; ticks: number; log: LoggedAction[]; at: number; v?: number }
+export interface SavedSession { init: SessionInit; ticks: number; log: LoggedAction[]; at: number; v?: number; /** 本番だけ。この時点で手じまいしたときの損益 */ pnl?: number }
 
 export type SessionEvent =
   | { type: 'broker'; e: BrokerEvent } | { type: 'calm'; e: CalmEvent } | { type: 'coach'; say: CoachSay; stock: number } | { type: 'news'; n: News; stock: number }

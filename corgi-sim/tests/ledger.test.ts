@@ -3,14 +3,16 @@ import type { Session as Sess, SessionInit } from '../src/engine/session';
 
 /** 同じ端末の記録を読み書きする、別々の画面（タブ）を作って確かめる */
 class LS { m = new Map<string, string>(); getItem(k: string) { return this.m.get(k) ?? null; } setItem(k: string, v: string) { this.m.set(k, v); } removeItem(k: string) { this.m.delete(k); } clear() { this.m.clear(); } }
-beforeEach(() => { (globalThis as unknown as { localStorage: LS }).localStorage = new LS(); return () => { vi.useRealTimers(); }; });
-const tab = async () => { vi.resetModules(); return { ...(await import('../src/game/store')), Session: (await import('../src/engine/session')).Session, ...(await import('../src/game/save')) }; };
+/** 今日の相場の値動きは日付で決まる。含み益が出る日に固定して、いつ動かしても同じ結果にする */
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 28, 10), shouldAdvanceTime: true }); (globalThis as unknown as { localStorage: LS }).localStorage = new LS(); return () => { for (const t of tabs.splice(0)) t.flush(); /* 保存待ちを、次のテストに持ちこまない */ vi.useRealTimers(); }; });
+const tabs: { flush: () => void }[] = [];
+const tab = async () => { vi.resetModules(); const t = { ...(await import('../src/game/store')), Session: (await import('../src/engine/session')).Session, ...(await import('../src/game/save')) }; tabs.push(t); return t; };
 type T = Awaited<ReturnType<typeof tab>>;
 const start = (A: T, i: SessionInit) => { const x = new A.Session(A.readyInit(i)); A.beginSession(x.init); return x; };
 const keep = (A: T, x: Sess) => { A.keepSession(x); A.flush(); };
 const to = (x: Sess, m: number) => { while (x.sim.minute < m && !x.sim.closed) x.tick(); };
 const buy = (x: Sess) => x.act({ k: 'order', o: { stock: 0, side: 1, qty: x.broker.maxQty(0, 1) } } as never);
-const wait = () => new Promise(r => setTimeout(r, 4));
+const wait = () => new Promise(r => setTimeout(r, 50));
 /** 途中まで進めた本番 */
 const half = async () => { const A = await tab(); A.onboard('pro'); const x = start(A, A.dailyInit(2)); to(x, 20); buy(x); to(x, 60); keep(A, x); return { A, x }; };
 
@@ -76,5 +78,32 @@ describe('壊れた記録でも、開ける形に直す', () => {
     const A = await tab(), f = A.freshSave(), s = A.migrate({ ...f, onboarded: true, ...x })!; expect(s).toBeTruthy(); expect(s.active).toBeNull(); expect(s.run).toBeNull(); expect(s.battle.cur).toBeNull(); expect(s.records).toEqual([]); expect(s.stages).toEqual({}); expect(s.patterns).toEqual({}); expect(s.marks).toEqual({});
     expect(s.battle.win).toEqual({}); expect(Array.isArray(s.battle.open)).toBe(true); expect(Array.isArray(s.missions.ids)).toBe(true); expect(s.assets.every(a => typeof a.d === 'string' && Number.isFinite(a.v))).toBe(true);
     A.replaceSave({ ...s, owe: true }); expect(() => { A.visit(); A.quitSession(); }).not.toThrow();
+  });
+});
+
+describe('最後の点検で見つけた抜け道', () => {
+  /** 下向きの特別気配になる日を探して、直前に全力で買い、値が付かない所で止める */
+  const halted = async (d0 = 1) => { for (let d = d0; d < d0 + 60; d++) { vi.setSystemTime(new Date(2027, 0, d, 10)); const A = await tab(); (globalThis as unknown as { localStorage: LS }).localStorage.clear(); A.replaceSave(A.freshSave()); A.onboard('pro'); const p = new A.Session(A.dailyInit(4, 5, true)); let hit: { k: number; m: number } | null = null;
+      while (!p.sim.closed && !hit) { const was = p.sim.stocks.map(s => ({ q: s.quoting, l: s.last })); p.tick(); p.sim.stocks.forEach((s, k) => { if (s.quoting && !was[k]!.q && p.sim.minute > 40 && s.last < was[k]!.l) hit ??= { k, m: p.sim.minute }; }); }
+      if (!hit) continue; const h = hit as { k: number; m: number }, x = start(A, A.dailyInit(4, 5, true)); to(x, h.m - 2); x.act({ k: 'order', o: { stock: h.k, side: 1, qty: x.broker.maxQty(h.k, 1) } } as never); while (!x.sim.stocks[h.k]!.quoting && !x.sim.closed) x.tick(); if (!x.sim.closed && x.broker.pos.has(h.k)) return { A, x, k: h.k }; } throw new Error('見つからない'); };
+  it('値の付かない間にやめても、値が付いてからの値段で手じまいになる', async () => {
+    const { A, x, k } = await halted(), a0 = A.save.value.account, now = A.cutPnl(x.broker); expect(A.waits(x.broker)).toBe(true); keep(A, x); expect(A.openWaits()).toBe(true);
+    const y = A.Session.resume(A.save.value.active!); while (y.sim.stocks[k]!.quoting || y.broker.pos.has(k)) { y.act({ k: 'close', i: k }); if (!y.broker.pos.has(k) || y.sim.closed) break; y.tick(); }
+    A.leaveSession(x.init); expect(A.save.value.active).toBeNull(); expect(A.save.value.account - a0).toBe(Math.round(y.broker.realized)); expect(A.save.value.account - a0).not.toBe(now);
+  });
+  it('古い画面の自動保存は、別の画面の本番も、新しいバトルも上書きしない。途中でやめても、そちらに触らない', async () => {
+    const A = await tab(); A.onboard('pro'); const f = start(A, A.freeInit('OLD', 2, 1)); to(f, 30); keep(A, f); await wait();
+    const B = await tab(); B.syncSave(); const x = start(B, B.dailyInit(2)); to(x, 20); buy(x); to(x, 60); keep(B, x); const code = x.init.cfg.code; await wait();
+    keep(A, f); expect(A.save.value.active!.init.cfg.code).toBe(code); A.leaveSession(f.init); expect(A.save.value.active!.init.cfg.code).toBe(code); to(f, 999); A.finishSession(f); A.flush(); expect(A.save.value.active!.init.cfg.code).toBe(code); expect(A.save.value.account).toBe(3_000_000);
+    await wait(); B.syncSave(); B.quitSession(); expect(B.save.value.account).toBe(3_000_000 + B.cutPnl(x.broker));
+    B.update(s => { s.battle = { ...s.battle, open: ['mirai', 'daisuke'] }; }); B.startBattle('mirai'); const m = start(B, B.battleInit()!); to(m, 20); keep(B, m); await wait(); const C = await tab(); C.syncSave(); C.quitBattle(); C.startBattle('daisuke'); const n = start(C, C.battleInit()!); to(n, 20); keep(C, n); await wait();
+    keep(B, m); B.leaveSession(m.init); expect(B.save.value.battle.cur!.key).toBe('daisuke'); expect(B.save.value.active!.init.cfg.code).toBe(n.init.cfg.code);
+  });
+  it('途中の本番の控えには、いまの損益が入る。戻しても、損は消えず、その日の本番はもうできない', async () => {
+    const { A, x } = await half(), p = A.cutPnl(x.broker), M = await import('../src/game/mini'); expect(p).not.toBe(0); const full = A.importCode(A.exportCode(A.save.value))!, mini = M.readMini(M.miniCode(A.save.value))!;
+    expect(full.account).toBe(3_000_000 + p); expect(Math.abs(mini.account - full.account)).toBeLessThanOrEqual(500); for (const s of [full, mini]) { A.replaceSave(s); expect(A.dailyOpen()).toBe(false); }
+  });
+  it('0時をまたいで始めた本番は、その相場の日の分になる', async () => {
+    const A = await tab(); A.onboard('pro'); vi.setSystemTime(new Date(2027, 0, 4, 23, 59)); const i = A.dailyInit(2); vi.setSystemTime(new Date(2027, 0, 5, 0, 1)); const x = start(A, i); keep(A, x); expect(A.save.value.daily.started).toBe('2027-01-04'); expect(A.dailyOpen()).toBe(true);
   });
 });

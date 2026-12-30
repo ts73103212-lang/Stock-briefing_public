@@ -19,7 +19,7 @@ import { SEATS, type SeatId } from '../engine/rivals';
 import { ENGINE, Session, type SavedSession, type SessionInit } from '../engine/session';
 import { levelOf, sessionReward, type Reward } from './economy';
 import { cameFrom, forget, mirror, offer, recover } from './keep';
-import { freshSave, loadSave, newerSave, markPaid, RULES, SKIP, START_ACCOUNT, wipeSave, writeSave, type Experience, type FreeRun, type SaveData, type SessionRecord, type Settings } from './save';
+import { dayShut, freshSave, isReal, loadSave, newerSave, markPaid, RULES, SKIP, START_ACCOUNT, wipeSave, writeSave, type Experience, type FreeRun, type SaveData, type SessionRecord, type Settings } from './save';
 import { tally } from './tally';
 
 export const save = signal<SaveData>(loadSave());
@@ -115,19 +115,31 @@ export function moveAccount(s: SaveData, yen: number, flow = false) {
   if (flow) s.guard = { ...G, hi: Math.max(s.account, was > 0 ? Math.round((G.hi * s.account) / was) : s.account) }; else { const hi = Math.max(G.hi, s.account), dd = 1 - s.account / Math.max(1, hi); s.guard = { hi, dd: Math.max(G.dd, dd), worst: Math.max(G.worst, dd) }; }
   reach(s);
 }
-/** 損益が口座に残る相場か。今日の相場の本番だけ（フリートレード、復習、授業、バトルは残らない） */
-export const isReal = (i: SessionInit) => !i.assisted && i.mode === 'daily';
+export { dayShut, isReal };
 /** いま全部を成行で手じまいしたときの、一日の損益（株数が多いときのすべりも入れる） */
 export const cutPnl = (b: Broker): number => { let y = b.realized; for (const p of b.pos.values()) y += p.side * (b.quote(p.stock, p.side > 0 ? -1 : 1, p.qty) - p.avg) * p.qty; return Math.round(y); };
-/** 中断した相場の、その時点の損益。建玉は、いま手じまいできる値段で数える。開けない記録（作り方が変わった、壊れた）では 0 */
-function openPnlOf(a: SavedSession): number { if ((a.v ?? 1) !== ENGINE) return 0; try { return cutPnl(Session.resume(a).broker); } catch { return 0; } }
-/** その日の本番を、もう清算したか（終えたか、途中でやめたか）。ほかのタブで終えた相場を、二重に数えないため */
-export const dayShut = (s: SaveData, code: string) => { const t = code.slice(4); return s.daily.days.includes(t) || !!s.daily.quit?.includes(t); };
+/** 値が付いていなくて（特別気配、ストップ高・安）、いまは手じまいできない建玉があるか */
+export const waits = (b: Broker) => [...b.pos.values()].some(p => { const s = b.sim.stocks[p.stock]!; return s.quoting || (p.side > 0 ? s.lockedDown : s.lockedUp); });
+/** 復元した写しで手じまいする。値の付いていない銘柄は、付いてから（付かなければ大引けで）売る。やめるボタンで、売れないはずの値段から逃げられないように */
+function closeOut(x: Session): number {
+  if (!waits(x.broker)) return cutPnl(x.broker); const all = () => { for (const i of [...x.broker.pos.keys()]) x.act({ k: 'close', i }); };
+  for (const o of [...x.broker.pending]) x.act({ k: 'cancel', id: o.id }); all(); while (x.broker.pos.size && !x.sim.closed) { x.tick(); all(); } return Math.round(x.broker.realized);
+}
+/** 中断した相場を、いま手じまいしたときの損益。開けない記録（作り方が変わった、壊れた）では 0 */
+function openPnlOf(a: SavedSession): number { if ((a.v ?? 1) !== ENGINE) return 0; try { return closeOut(Session.resume(a)); } catch { return 0; } }
+/** 中断中の本番に、まだ値の付かない建玉があるか。あるときは、先の値段が分かってしまうので、損益を見せない */
+export const openWaits = (): boolean => { const a = save.value.active; if (!a || (a.v ?? 1) !== ENGINE) return false; try { return waits(Session.resume(a).broker); } catch { return false; } };
 /** 本番の相場を途中でやめたら、その時の値段で全部を手じまいして、損益を口座に入れる。見てから無かったことにはできない。連続トレードは、途中の日をやめたら、そこで終わり */
 function walkOut(s: SaveData) { const a = s.active; if (a?.init.run) { if (s.run?.id === a.init.run.id) s.run = null; s.active = null; return; } if (!a || !isReal(a.init)) return; s.active = null; if (dayShut(s, a.init.cfg.code)) return;
   const yen = openPnlOf(a); s.daily = { ...s.daily, quit: [...(s.daily.quit ?? []), a.init.cfg.code.slice(4)].slice(-60) }; if (yen) { moveAccount(s, yen); checkAch(s); } }
-/** 途中の相場を保存する。ほかの画面でもう清算した本番は、生き返らせない */
-export const keepSession = (x: Session) => update(s => { if (isReal(x.init) && dayShut(s, x.init.cfg.code)) return; s.active = x.save(); });
+/** いま進んでいる本番・勝負・連続トレードの、今日の分か */
+const live = (s: SaveData, i: SessionInit) => (isReal(i) ? !dayShut(s, i.cfg.code) : i.battle ? i.cfg.code.startsWith(`BT-${s.battle.cur?.id}-`) && s.battle.cur!.me.length === i.battle.day : i.run ? i.run.id === s.run?.id && s.run.me.length === i.run.day : false);
+/** ほかの画面で進んでいる大事な相場が、保存されているか。古い画面から、上書きも片づけもしない */
+const guarded = (s: SaveData, i: SessionInit) => !!s.active && s.active.init.cfg.code !== i.cfg.code && live(s, s.active.init);
+/** 途中の相場を保存する。ほかの画面でもう終わったものは、生き返らせない */
+export const keepSession = (x: Session) => update(s => { const i = x.init; if (((isReal(i) || i.battle || i.run) && !live(s, i)) || guarded(s, i)) return; const a = x.save(); s.active = isReal(i) ? { ...a, pnl: waits(x.broker) ? openPnlOf(a) : cutPnl(x.broker) } : a; });
+/** 画面のメニューから、いまの相場をやめる。ほかの画面で別のものが進んでいたら、そちらには触らない */
+export const leaveSession = (i: SessionInit) => { syncSave(); if (!guarded(save.value, i)) { if (i.battle) { if (live(save.value, i)) quitBattle(); } else quitSession(); } };
 /** 中断中の本番の、いまの損益 */
 export const openPnl = (): number => (save.value.active ? openPnlOf(save.value.active) : 0);
 /** 始める直前の条件。中断中の本番を清算し、今日の相場の元手を、いまの口座に合わせる */
@@ -255,7 +267,7 @@ function settleBattle(s: SaveData, x: Session, reward: Reward): BattleOut | null
   return { key: B.key, day: b.day, days: B.days, me, foe, end, first, ...(first && B.prize ? { prize: B.prize } : {}), ...(crown ? { crown } : {}) };
 }
 /** 取引を始めるときの記録。下見してからのやり直しを、本番として数えないため */
-export function beginSession(i: SessionInit) { update(s => { s.last = null; walkOut(s); if (s.active?.init.battle && !i.battle) { drop(s); s.active = null; } if (i.mode === 'daily' && !i.assisted) s.daily = { ...s.daily, started: today(), cfg: { ...i.cfg, env: { ...i.cfg.env, notes: [] } }, how: howNow(i) }; if (i.stageId) s.tries = { ...s.tries, [i.stageId]: (s.tries[i.stageId] ?? 0) + 1 }; }, true); }
+export function beginSession(i: SessionInit) { update(s => { s.last = null; walkOut(s); if (s.active?.init.battle && !i.battle) { drop(s); s.active = null; } if (i.mode === 'daily' && !i.assisted) s.daily = { ...s.daily, started: i.cfg.code.slice(4), cfg: { ...i.cfg, env: { ...i.cfg.env, notes: [] } }, how: howNow(i) }; if (i.stageId) s.tries = { ...s.tries, [i.stageId]: (s.tries[i.stageId] ?? 0) + 1 }; }, true); }
 /** 日誌に残っている一日を、そのまま作り直す */
 export function recordInit(r: SessionRecord): SessionInit | null { const st = r.stage ? stageById(r.stage) : undefined; return r.pats && r.env ? { cfg: { code: r.code, difficulty: r.d, patterns: r.pats, env: r.env, capital: r.cap, ...(r.lesson ? lessonOf(st) : {}) }, mode: 'replay', coach: save.value.settings.coach, assisted: true, ...(r.lev ? howWas(r) : st?.cash ? howOf(save.value, false) : howOf(save.value, true)) } : null; }
 /** 相場コードの書き方のゆれ（全角、小文字、いろいろな横棒、横棒の抜け）をそろえる */
@@ -290,7 +302,7 @@ export function finishSession(x: Session): Outcome {
   const sc = x.result(), I: SessionInit = twice ? { ...x.init, assisted: true, mode: 'replay' } : x.init, rv = x.rivalScores(), reward = sessionReward(sc, I.cfg.difficulty, !!I.assisted), out: Outcome = { reward, goals: null, firstClear: false, proverb: null, stamps: [], xpFrom: save.value.xp, rescued: false, rivals: rv }, main = x.sim.stocks[x.broker.trades[0]?.stock ?? 0]!, multi = x.sim.stocks.length > 1;
   const oni = battleState(save.value, 'oni'); if (twice) notify({ t: 'info', text: 'この日の本番は、ほかの画面で清算ずみです。口座のお金は動きません' });
   update(s => {
-    s.active = null; const T = x.broker.trades;
+    if (!guarded(s, x.init)) s.active = null; const T = x.broker.trades;
     if (I.stageId) {
       const st = stageById(I.stageId)!, prev = s.stages[st.id], now = st.goals.map(g => judgeGoal(g, x)); out.goals = st.goals.map((g, i) => ({ text: !T.length && NEED_TRADE.includes(g.id) ? `${g.text}（売買した日だけ数えます）` : g.text, ok: now[i]!, fresh: now[i]! && !prev?.stars[i] })); out.firstClear = !prev;
       s.stages = { ...s.stages, [st.id]: { stars: st.goals.map((_, i) => now[i]! || !!prev?.stars[i]) as [boolean, boolean, boolean], best: Math.max(prev?.best ?? 0, sc.judgement), plays: (prev?.plays ?? 0) + 1 } };

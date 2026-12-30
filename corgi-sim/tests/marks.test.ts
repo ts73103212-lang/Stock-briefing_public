@@ -28,7 +28,7 @@ describe('口座の節目', () => {
     move(499_999); expect(got()).toEqual([]); move(1); expect(got()).toEqual([350]); expect(save.value.owned).toContain('neck_leaf'); expect(toasts.value.filter(t => t.t === 'mark')).toHaveLength(1);
     move(1_600_000); expect(got()).toEqual([350, 400, 500]); expect(toasts.value.filter(t => t.t === 'mark')).toHaveLength(3); move(-2_000_000); expect(got()).toEqual([350, 400, 500]); move(2_000_000); expect(toasts.value.filter(t => t.t === 'mark')).toHaveLength(3); expect(nextMark(save.value.marks)!.yen).toBe(7_000_000);
   });
-  it('今日の相場を終えた日の損益で、節目に届く', () => { update(s => { s.account = 3_499_000; }); let k = 0; for (; k < 40 && !got().length; k++) { const x = start({ ...freeInit(`MK-${k}`, 2, 1), mode: 'daily' }); playBot('textbook', x); const a = save.value.account, o = finishSession(x); expect(o.acct).toEqual({ from: a, to: save.value.account }); expect(save.value.account).toBe(Math.round(a + x.result().pnl)); } expect(got()[0]).toBe(350); expect(save.value.records).toHaveLength(k); });
+  it('今日の相場を終えた日の損益で、節目に届く', () => { update(s => { s.account = 3_499_000; }); let k = 0; for (; k < 40 && !got().length; k++) { const x = start({ ...freeInit(`DAY-MK${k}`, 2, 1), mode: 'daily' }); playBot('textbook', x); const a = save.value.account, o = finishSession(x); expect(o.acct).toEqual({ from: a, to: save.value.account }); expect(save.value.account).toBe(Math.round(a + x.result().pnl)); } expect(got()[0]).toBe(350); expect(save.value.records).toHaveLength(k); });
 });
 
 describe('口座が動く道', () => {
@@ -90,5 +90,13 @@ describe('称号を選ぶ', () => {
   it('選ばなければ、これまでどおり。選ぶと、持っている称号だけを名のれる', () => {
     expect(myTitle.value.title).toBe(titleNow(1, {}).title); pickTitle('M350'); expect(myTitle.value.title).toBe(titleNow(1, {}).title); move(500_000); expect(myTitle.value).toMatchObject({ title: '種をまく人', gold: true }); pickTitle(''); expect(myTitle.value.title).toBe(titleNow(1, {}).title); pickTitle('L99'); expect(myTitle.value.title).toBe(titleNow(1, {}).title);
     expect(titleNow(5, { daniele: 1 }).king).toBe(true); expect(titleNow(5, { daniele: 1 }, 'L1').king).toBe(false); expect(new Set(titlesOf(99, { daniele: 1 }, Object.fromEntries(MARKS.map(m => [m.yen, 1]))).map(t => t.pick)).size).toBe(titlesOf(99, { daniele: 1 }, Object.fromEntries(MARKS.map(m => [m.yen, 1]))).length);
+  });
+});
+
+describe('見た目の名前', () => {
+  it('表の行の名前を、ほかの部品の見た目が使っていない（1.10.0 で、板の「成行」がつぶれた）', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs'), read = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e: { name: string; isDirectory(): boolean }) => (e.isDirectory() ? read(`${d}/${e.name}`) : [readFileSync(`${d}/${e.name}`, 'utf8')]));
+    const rows = [...new Set(read('src/ui').flatMap(t => [...t.matchAll(/<tr[^>]*? class="([\w -]+)"/g)].flatMap(m => m[1]!.split(' '))))], css = read('src/styles').join('\n'); expect(rows).toContain('mkt');
+    for (const r of rows) expect(css, r).not.toMatch(new RegExp(`(^|[},])\\s*\\.${r}\\s*[{,]`, 'm'));
   });
 });

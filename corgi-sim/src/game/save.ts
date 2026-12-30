@@ -3,7 +3,7 @@ import type { FeatureId, PatternId, StatKey } from '../content/types';
 import type { Slot } from '../content/items';
 import { PATTERN_IDS } from '../content/types';
 import { SEAT_IDS, SEATS, type SeatId } from '../engine/rivals';
-import type { SavedSession } from '../engine/session';
+import type { SavedSession, SessionInit } from '../engine/session';
 import { BATTLES, type BattleKey } from '../content/battles';
 import type { MarkLog } from '../content/marks';
 import type { DayPoints } from '../engine/battle';
@@ -144,5 +144,11 @@ export function wipeSave() { mem = null; try { localStorage.removeItem(KEY); loc
 const sum = (t: string) => { let h = 7; for (let i = 0; i < t.length; i++) h = (Math.imul(h, 31) + t.charCodeAt(i)) >>> 0; return h.toString(36); };
 const b64 = (t: string) => { const b = new TextEncoder().encode(t); let s = ''; for (let i = 0; i < b.length; i += 4096) s += String.fromCharCode(...b.subarray(i, i + 4096)); return btoa(s); };
 const unb64 = (t: string) => new TextDecoder().decode(Uint8Array.from(atob(t), c => c.charCodeAt(0)));
-export function exportCode(s: SaveData): string { const j = JSON.stringify({ ...s, active: null, last: null }); return `CORGI1.${sum(j)}.${b64(j)}`; }
+/** その日の本番を、もう清算したか（終えたか、途中でやめたか）。ほかのタブで終えた相場を、二重に数えないため */
+export const dayShut = (s: SaveData, code: string) => { const t = code.slice(4); return s.daily.days.includes(t) || !!s.daily.quit?.includes(t); };
+/** 損益が口座に残る相場か。今日の相場の本番だけ（フリートレード、復習、授業、バトルは残らない） */
+export const isReal = (i: SessionInit) => !i.assisted && i.mode === 'daily';
+/** 途中の本番を手じまいした形の口座。控えには途中の相場が入らないので、負けている途中の控えで損を消せないようにする */
+export const settledAccount = (s: SaveData) => { const a = s.active; return a && isReal(a.init) && !dayShut(s, a.init.cfg.code) && Number.isFinite(a.pnl) ? Math.max(0, s.account + a.pnl!) : s.account; };
+export function exportCode(s: SaveData): string { const a = s.active, real = !!a && isReal(a.init) && !dayShut(s, a.init.cfg.code), j = JSON.stringify({ ...s, account: settledAccount(s), ...(real ? { daily: { ...s.daily, quit: [...(s.daily.quit ?? []), a.init.cfg.code.slice(4)] } } : {}), active: null, last: null }); return `CORGI1.${sum(j)}.${b64(j)}`; }
 export function importCode(code: string): SaveData | null { try { const [h, c, b] = code.replace(/\s+/g, '').split('.'); if (h !== 'CORGI1' || !c || !b) return null; const j = unb64(b); if (sum(j) !== c) return null; return migrate(JSON.parse(j)); } catch { return null; } }

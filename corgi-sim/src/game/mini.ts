@@ -7,7 +7,7 @@ import { FIRST, STAGES } from '../content/stages';
 import { BOND_STORIES } from '../content/stories';
 import { TITLES } from '../content/titles';
 import { PATTERN_IDS, type FeatureId, type StatKey } from '../content/types';
-import { freshSave, markPaid, openChBefore, openedBefore, type Experience, type SaveData } from './save';
+import { freshSave, markPaid, openChBefore, openedBefore, settledAccount, type Experience, type SaveData } from './save';
 import { tally } from './tally';
 
 /**
@@ -31,7 +31,7 @@ function layout(s: SaveData, p: Port, old = false) {
   p.n(() => Math.round((s.updated - T0) / 60e3), v => { s.updated = T0 + v * 60e3; }, 2 ** 24);
   p.n(() => saveId(s), v => { s.created = v; }, 4096);
   p.n(() => EXP.indexOf(s.exp), v => { s.exp = EXP[v] ?? 'new'; }, 3); p.n(() => EXP.indexOf(s.top), v => { s.top = EXP[v] ?? 'new'; }, 3); p.n(() => Number(s.tutorial), v => { s.tutorial = !!v; }, 2);
-  p.n(() => s.xp, v => { s.xp = v; }, 2 ** 20); p.n(() => s.bones, v => { s.bones = v; }, 2 ** 17); p.n(() => s.bond, v => { s.bond = v; }, 4096); /* 途中の勝負は入らないので、払った挑戦料は戻しておく */ p.n(() => Math.round((s.account + (s.battle.cur ? BATTLES.find(b => b.key === s.battle.cur!.key)?.money?.fee ?? 0 : 0)) / 1000), v => { s.account = v * 1000; }, 2 ** 22); p.n(() => s.restarts, v => { s.restarts = v; }, 16);
+  p.n(() => s.xp, v => { s.xp = v; }, 2 ** 20); p.n(() => s.bones, v => { s.bones = v; }, 2 ** 17); p.n(() => s.bond, v => { s.bond = v; }, 4096); /* 途中の勝負は入らないので、払った挑戦料は戻しておく */ p.n(() => Math.round((settledAccount(s) + (s.battle.cur ? BATTLES.find(b => b.key === s.battle.cur!.key)?.money?.fee ?? 0 : 0)) / 1000), v => { s.account = v * 1000; }, 2 ** 22); p.n(() => s.restarts, v => { s.restarts = v; }, 16);
   p.bits(10, i => s.features.includes(FEAT[i]!), i => { s.features = [...s.features, FEAT[i]!]; });
   const stage = (i: number) => p.n(() => { const x = STAGES[i] && s.stages[STAGES[i]!.id]; return x ? 1 + (x.stars[0] ? 1 : 0) + (x.stars[1] ? 2 : 0) + (x.stars[2] ? 4 : 0) : 0; }, v => { if (v && STAGES[i]) s.stages = { ...s.stages, [STAGES[i]!.id]: { stars: [!!((v - 1) & 1), !!((v - 1) & 2), !!((v - 1) & 4)], best: 0, plays: 1 } }; }, 9);
   for (let i = 0; i < FIRST; i++) stage(i);

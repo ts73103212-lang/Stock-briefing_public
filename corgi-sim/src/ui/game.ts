@@ -8,7 +8,7 @@ import { dueIn, overLunch } from '../engine/scenarios/report';
 import { ENGINE, Session, type SavedSession, type SessionEvent, type SessionInit } from '../engine/session';
 import type { StockSim } from '../engine/stock';
 import { clock, CONT, LOT, roundTick, SUB } from '../engine/tse';
-import { beginSession, finishSession, flush, isReal, keepSession, notify, openPnl, readyInit, save, stageInit, toasts, update } from '../game/store';
+import { beginSession, finishSession, flush, isReal, keepSession, notify, openPnl, openWaits, readyInit, save, stageInit, toasts, update } from '../game/store';
 import { buzz, heat, sfx } from './lib/audio';
 import { coins, pop } from './lib/fx';
 import { pick, signed } from './lib/fmt';
@@ -147,7 +147,7 @@ export const againOf = (i: SessionInit) => () => { const st = i.stageId ? stageB
 /** 読みかけの解説を開き直す */
 export function reopenLast() { const L = save.value.last, x = L && restore(L.s); if (!L || !x) { update(s => { s.last = null; }, true); notify({ t: 'info', text: '更新のため、この日の解説は開けませんでした。成績は残っています' }); return; } play.s = x; play.out = { ...L.out, rivals: x.rivalScores() }; play.again = L.s.init.battle || L.s.init.run ? null : againOf(L.s.init); play.reviewed = false; play.outro = false; if (!toasts.value.length && L.t?.length) toasts.value = L.t; go({ n: 'result' }); }
 /** 中断中の相場があるときは、消してよいか確かめてから始める */
-export const dropText = () => (save.value.active?.init.battle ? '新しく始めると、中断しているバトルは棄権になり、負けとして記録されます。' : save.value.active?.init.run ? '新しく始めると、中断している連続トレードは、ここで終わりになります。' : save.value.active && isReal(save.value.active.init) ? `新しく始めると、中断した相場はその時の値段で手じまいになります。損益${signed(openPnl())}円が口座に入り、続きは遊べません。` : '新しく始めると、中断した相場は消えます。');
+export const dropText = () => (save.value.active?.init.battle ? '新しく始めると、中断しているバトルは棄権になり、負けとして記録されます。' : save.value.active?.init.run ? '新しく始めると、中断している連続トレードは、ここで終わりになります。' : save.value.active && isReal(save.value.active.init) ? `新しく始めると、中断した相場は${openWaits() ? '、まだ値の付いていない銘柄があるので、値が付いたところで手じまいになります。損益が' : `その時の値段で手じまいになります。損益${signed(openPnl())}円が`}口座に入り、続きは遊べません。` : '新しく始めると、中断した相場は消えます。');
 export const askStart = signal<(() => void) | null>(null);
 export const guardStart = (f: () => void) => { if (save.value.active) askStart.value = f; else f(); };
 export function resumeSession(a: SavedSession) {

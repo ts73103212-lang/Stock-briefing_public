@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { STAGES } from '../../content/stages';
 import { embed, keepNote, offer, PLACE_NAME, places, readCode, type Place } from '../../game/keep';
 import { miniCode } from '../../game/mini';
 import { exportCode, storageOk, type SaveData } from '../../game/save';
@@ -24,7 +25,7 @@ export function CopyBtn({ text, name, kind = '', box }: { text: () => string; na
 export function BackupSheet({ close }: { close: () => void }) {
   const [k, setK] = useState<'mini' | 'full'>('mini'), box = useRef<HTMLTextAreaElement>(null), s = save.value, code = k === 'mini' ? miniCode(s) : exportCode(s);
   const file = () => { const b = new Blob([exportCode(save.value)], { type: 'text/plain' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `corgi-sensei-${today()}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
-  return <Sheet label="控えを取る" onClose={close}><h2>控えを取る</h2><Seg label="控えの種類" v={k} opts={[{ v: 'mini', name: '短いコード' }, { v: 'full', name: '全部入り' }]} on={setK} /><p class="sm t2" style={{ margin: '8px 0' }}>{k === 'mini' ? 'レベル、口座、骨コイン、授業の★、図鑑、実績、衣装、バトルの勝敗が入ります。日誌と資産グラフ、途中の勝負と連続トレードは入りません（払った挑戦料は、口座に戻しておきます）。' : '日誌と資産グラフも、すべて入ります。中断中の相場だけは入りません。遊ぶほど長くなるので、メモアプリなどに。'}</p>
+  return <Sheet label="控えを取る" onClose={close}><h2>控えを取る</h2><Seg label="控えの種類" v={k} opts={[{ v: 'mini', name: '短いコード' }, { v: 'full', name: '全部入り' }]} on={setK} /><p class="sm t2" style={{ margin: '8px 0' }}>{k === 'mini' ? 'レベル、口座、骨コイン、授業の★、図鑑、実績、衣装、バトルの勝敗が入ります。日誌と資産グラフ、途中の勝負と連続トレードは入りません（払った挑戦料は口座に戻し、途中の今日の相場は、いまの損益で手じまいした形にします）。' : '日誌と資産グラフも、すべて入ります。中断中の相場だけは入りません（今日の相場は、いまの損益で手じまいした形にします）。遊ぶほど長くなるので、メモアプリなどに。'}</p>
     <textarea ref={box} class="inp num" readOnly rows={4} value={code} aria-label="控えのコード" onFocus={e => e.currentTarget.select()} /><div class="mt"><CopyBtn key={k} text={() => (k === 'mini' ? miniCode(save.value) : exportCode(save.value))} name="コードをコピー" box={box} /></div>{k === 'full' && !embed && <Btn wide kind="sub" icon="save" onClick={file}>ファイルに保存</Btn>}<Btn wide kind="quiet" onClick={close}>閉じる</Btn></Sheet>;
 }
 /** 控えから戻す。まだ遊んでいなければ、確かめずにそのまま始める */
@@ -32,14 +33,14 @@ export function RestoreSheet({ close }: { close: () => void }) {
   const [t, setT] = useState(''), [m, setM] = useState(''), [ask, setAsk] = useState<Ask | null>(null), f = useRef<HTMLInputElement>(null);
   const use = (x: SaveData) => { replaceSave(x); visit(); setVolume(); sfx('level'); close(); go({ n: 'home' }); };
   const run = (v: string) => { const r = readCode(v), c = save.value; if (!r) { setM('読み込めませんでした。コードが途中で切れていないか、確かめてください。'); sfx('warn'); return; } if (!c.onboarded) { use(r.s); return; } setAsk({ title: 'この記録に置き換えますか？', text: `控えの内容（${when(r.s.updated)}・レベル${levelOf(r.s.xp).level}・${r.full ? `日誌${r.s.records.length}件` : '日誌なし'}）に変わります。いまの記録（レベル${levelOf(c.xp).level}・日誌${c.records.length}件）は消えます。`, ok: '復元する', kind: 'sell', on: () => use(r.s) }); };
-  return <Sheet label="続きのコードで再開" onClose={close}><h2>続きのコードで再開</h2><p class="sm t2">取っておいた控えのコードを貼り付けてください。短いコードも、全部入りのコードも使えます。</p><textarea class="inp num" rows={4} value={t} placeholder="k1… か CORGI1.…" aria-label="続きのコード" onInput={e => { setT(e.currentTarget.value); setM(''); }} /><input ref={f} type="file" accept=".txt,text/plain" hidden onChange={async e => { const x = e.currentTarget.files?.[0]; if (x) run(await x.text()); }} />
+  return <Sheet label="続きのコードで再開" onClose={close}><h2>続きのコードで再開</h2><p class="sm t2">取っておいた控えのコードを貼り付けてください。短いコードも、全部入りのコードも使えます。</p><textarea class="inp num" rows={4} value={t} placeholder="k2… か CORGI1.…" aria-label="続きのコード" onInput={e => { setT(e.currentTarget.value); setM(''); }} /><input ref={f} type="file" accept=".txt,text/plain" hidden onChange={async e => { const x = e.currentTarget.files?.[0]; if (x) run(await x.text()); }} />
     <div class="row mt"><Btn cls="grow" disabled={!t.trim()} onClick={() => run(t)}>再開する</Btn><Btn cls="grow" kind="sub" icon="upload" onClick={() => f.current?.click()}>ファイル</Btn></div><p class="sm" role="status" style={{ minHeight: 24, marginTop: 8, color: 'var(--bad)' }}>{m}</p><Btn wide kind="quiet" onClick={close}>閉じる</Btn>{ask && <Confirm a={ask} close={() => setAsk(null)} />}</Sheet>;
 }
 /** アドレスに入っていた記録で続けるか、本人に確かめる */
 export function OfferSheet() {
   const x = offer.value; if (!x) return null; const L = levelOf(x.xp).level, use = () => { offer.value = null; replaceSave(x); visit(); setVolume(); sfx('level'); go({ n: 'home' }); };
   return <Sheet mid label="続きの記録があります"><h2 style={{ fontSize: 20 }}>続きの記録があります</h2><p class="sm t2" style={{ margin: '4px 0 12px' }}>開いたページのアドレスに、遊んだ記録の控えが入っていました。</p>
-    <div class="offer"><div><span class="xs t3">レベル</span><b class="num">{L}</b></div><div><span class="xs t3">口座</span><b class="num">{man(x.account)}</b></div><div><span class="xs t3">授業</span><b class="num">{Object.keys(x.stages).length}<small> / 30</small></b></div><div><span class="xs t3">最後に遊んだ日</span><b class="num">{when(x.updated)}</b></div></div>
+    <div class="offer"><div><span class="xs t3">レベル</span><b class="num">{L}</b></div><div><span class="xs t3">口座</span><b class="num">{man(x.account)}</b></div><div><span class="xs t3">授業</span><b class="num">{Object.keys(x.stages).length}<small> / {STAGES.length}</small></b></div><div><span class="xs t3">最後に遊んだ日</span><b class="num">{when(x.updated)}</b></div></div>
     <Btn wide cls="mt" onClick={use}>この続きから遊ぶ</Btn><Btn wide kind="quiet" onClick={() => { offer.value = null; }}>自分の記録ではない（はじめから）</Btn></Sheet>;
 }
 
