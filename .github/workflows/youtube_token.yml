@@ -1,0 +1,64 @@
+# YouTube に動画を入れるための、1時間で切れる合鍵（アクセストークン）を1つ出す。
+# 長く使える鍵（YT_CLIENT_ID / YT_CLIENT_SECRET / YT_REFRESH_TOKEN）は Secrets の外に出さない。
+# 合鍵は、依頼した側の公開鍵で暗号化して注釈（annotation）に置く。公開ログで見えても、依頼した側にしか読めない。
+# 使うのは video_pipeline/youtube.py。手順は docs/video/youtube-setup.md。
+name: youtube_token
+run-name: youtube_token ${{ inputs.nonce }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      nonce:
+        description: '依頼を見分ける文字'
+        required: true
+        type: string
+      pubkey:
+        description: '公開鍵（RSA 4096、DER を base64 にしたもの）'
+        required: true
+        type: string
+      selftest:
+        description: '鍵を使わず、受け渡しだけを試す'
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  token:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mint and encrypt
+        env:
+          PUBKEY: ${{ inputs.pubkey }}
+          SELFTEST: ${{ inputs.selftest }}
+          CID: ${{ secrets.YT_CLIENT_ID }}
+          SEC: ${{ secrets.YT_CLIENT_SECRET }}
+          REF: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, subprocess, sys, urllib.error, urllib.parse, urllib.request
+          def die(m): print(f"::error title=youtube_token::{m}"); sys.exit(1)
+          e = {k: os.environ[k].strip() for k in ("CID", "SEC", "REF")}
+          if os.environ["SELFTEST"] == "true":
+              tok = "selftest-" + "x" * 900
+          else:
+              miss = [n for k, n in (("CID", "YT_CLIENT_ID"), ("SEC", "YT_CLIENT_SECRET"), ("REF", "YT_REFRESH_TOKEN")) if not e[k]]
+              if miss: die("Secrets not set: " + ", ".join(miss))
+              d = urllib.parse.urlencode(dict(client_id=e["CID"], client_secret=e["SEC"], refresh_token=e["REF"], grant_type="refresh_token")).encode()
+              try:
+                  tok = json.load(urllib.request.urlopen("https://oauth2.googleapis.com/token", d, timeout=30))["access_token"]
+              except urllib.error.HTTPError as x:
+                  try: r = json.load(x); m = f"{r.get('error')}: {r.get('error_description')}"
+                  except Exception: m = f"HTTP {x.code}"
+                  die(f"Google refused the key ({m})")
+              print(f"::add-mask::{tok}")
+          open("k.der", "wb").write(base64.b64decode(os.environ["PUBKEY"], validate=True))
+          out = []
+          for i in range(0, len(tok), 400):
+              r = subprocess.run(["openssl", "pkeyutl", "-encrypt", "-pubin", "-keyform", "DER", "-inkey", "k.der", "-pkeyopt", "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256"], input=tok[i:i+400].encode(), capture_output=True)
+              if r.returncode: die("public key is not usable")
+              out.append(base64.b64encode(r.stdout).decode())
+          print("::notice title=token::" + ".".join(out))
+          PY
