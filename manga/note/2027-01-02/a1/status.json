@@ -1,0 +1,52 @@
+{
+ "date": "2027-01-02",
+ "run_id": "r1",
+ "finished_at": "2027-01-02T17:40:12+09:00",
+ "auth": "ok",
+ "panels": {
+  "1": "ok",
+  "2": "ok",
+  "3": "ok",
+  "4": "ok",
+  "5": "ok",
+  "6": "ok"
+ },
+ "render": {
+  "1": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 120,
+   "images": 1
+  },
+  "2": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 126,
+   "images": 1
+  },
+  "3": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 64,
+   "images": 1
+  },
+  "4": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 130,
+   "images": 1
+  },
+  "5": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 58,
+   "images": 1
+  },
+  "6": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 131,
+   "images": 1
+  }
+ }
+}

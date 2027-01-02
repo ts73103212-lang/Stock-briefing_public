@@ -1,0 +1,66 @@
+{
+ "date": "2027-01-01",
+ "run_id": "r9",
+ "finished_at": "2027-01-01T19:49:54+09:00",
+ "auth": "ok",
+ "panels": {
+  "1": "ok",
+  "2": "failed",
+  "3": "failed",
+  "4": "failed",
+  "5": "failed",
+  "6": "failed",
+  "7": "failed",
+  "8": "failed"
+ },
+ "render": {
+  "1": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 36,
+   "images": 1
+  },
+  "2": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 2,
+   "images": 0
+  },
+  "3": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 2,
+   "images": 0
+  },
+  "4": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 2,
+   "images": 0
+  },
+  "5": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 2,
+   "images": 0
+  },
+  "6": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 2,
+   "images": 0
+  },
+  "7": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 3,
+   "images": 0
+  },
+  "8": {
+   "model": "gpt-6.3-astra",
+   "reasoning_effort": "medium",
+   "secs": 2,
+   "images": 0
+  }
+ }
+}

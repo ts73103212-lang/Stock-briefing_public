@@ -1,0 +1,1 @@
+{"date":"2027-01-03","run_id":"r1","finished_at":"2027-01-03T02:31:00+09:00","auth":"ok","panels":{"1":"ok","2":"ok","3":"ok"},"render":{"1":{"model":"gpt-6.3-astra","reasoning_effort":"low","secs":41,"images":1},"2":{"model":"gpt-6.3-astra","reasoning_effort":"low","secs":49,"images":1},"3":{"model":"gpt-6.3-astra","reasoning_effort":"low","secs":51,"images":1}}}
