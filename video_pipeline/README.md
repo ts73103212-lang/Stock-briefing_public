@@ -41,6 +41,8 @@ cd /tmp/video-work && v/bin/python make.py show.yaml --article 本文.txt --past
 | `auto.js` `figs.js` `eng.js` | 場面の組み立て・図・人物の動き。すべて `render(t)` で時刻から決まるので、分けて同時に書き出せる |
 | `bgm.py` `mix.py` | 曲（題ごとに調・進行・楽器・速さが変わる）と音の混ぜ合わせ。-14 LUFS にそろえる |
 | `check.py` | できた mp4 の検査（コマ数・真っ暗・止まった画面・点滅・音の長さ） |
+| `youtube.py` | できた動画を YouTube に非公開で入れる（`docs/video/youtube-setup.md`） |
+| `images.py` `queue.json` | 足りない背景・小物を Codex で1日3枚ずつ集める（`docs/video/image-task-prompt.md`） |
 | `parts/` `rig.json` | 人物28枚・小物32個・背景。口とまぶたの線 |
 | `key.py` `autorig.py` `faces.json` `cutobj.py` | 新しい絵を部品にする道具（毎日は使わない） |
 | `sample/` | 図の見本（数字は架空） |
