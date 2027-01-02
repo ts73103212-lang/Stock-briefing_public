@@ -11,7 +11,7 @@ tag: 左上に出る短い題
 bg: market              # ふだんの背景。場面ごとに bg: で変えられる。"#FFD98A" なら水玉の無地
 yomi: {掉尾: ちょうび}   # 読みの直し（声だけに効く）
 thumb: {text: "2行まで\n{強調}", sub: 小さい札, face: M.confused, bg: newyear}
-post: {title: 題, lead: 1〜2文, points: [要点,要点], tags: [語,語], ask: コメントでの問いかけ, src: 出典}
+post: {title: 題, lead: 1〜2文, points: [要点,要点], tags: [語を4〜8個。会社名・業種・話題。先頭4つは説明欄の#にもなる], ask: コメントでの問いかけ, src: 出典}
 scenes:
 - {pop: 1, fx: [rays], say: [{D.hype: "大きい文字の{ひとこと}っしょ！"}]}
 - fig: {type: bars, t: 見出し, items: [[A社, 11.9],[B社, 4.2]], u: "%", hi: 0}
