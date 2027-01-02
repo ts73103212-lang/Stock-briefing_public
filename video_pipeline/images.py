@@ -68,9 +68,11 @@ def take(req, src, sheet):
     from PIL import Image
     q = {x["name"]: x for x in load()}
     shown = []
+    st = Path(src) / "status.json"
+    ok = json.loads(st.read_text(encoding="utf-8"))["panels"] if st.exists() else {}
     for p in json.loads(Path(req).read_text(encoding="utf-8"))["what"]:
         x, s, f = q[p["name"]], p["shape"], Path(src) / f"p{p['n']}.png"
-        if not f.exists():
+        if not f.exists() or ok.get(str(p["n"]), "ok") != "ok":
             print(f"{x['name']} {s}: 届いていない（あとの日に回る）")
             continue
         try:
@@ -119,9 +121,18 @@ def done():
     print(f"一覧に足した: {', '.join(x['name'] for x in ok) or 'なし'}／残り {sum(len(lack(x)) for x in q)}枚")
 
 
+def today_done():
+    """今日（日本時間）parts/ に絵を入れたコミットがあるか。同じ日に二重で頼まないため"""
+    d = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=9)).strftime("%Y-%m-%d")
+    r = subprocess.run(["git", "log", "-1", f"--since={d}T00:00:00+09:00", "--format=%h", "--", str(P)], cwd=B, capture_output=True, text=True)
+    return bool(r.stdout.strip())
+
+
 def main(a):
     if a[:1] == ["next"]:
         n, out = int(a[1]) if len(a) > 1 else 3, Path(a[2] if len(a) > 2 else "request.json")
+        if today_done():
+            return print("今日はもう集めた")
         got = pick(load(), min(n, 8))
         if not got:
             return print("残りなし")

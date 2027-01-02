@@ -3,7 +3,7 @@
 Codex の残りが少ないので、**1日3枚まで**。漫画（16:30〜22:00）と Frank English の絵（22:30〜）に重ならない時間に動く。サブエージェントは使わない。リポジトリのルートで作業し、`W` はスクラッチパッドのフォルダ。
 
 1. **GitHub**: `gh api repos/ts73103212-lang/Stock-briefing_public --jq .permissions.push` が `true` でなければ、`mcp__claude-code-remote__add_repo`（owner `ts73103212-lang`、repo `Stock-briefing_public`、access `push`）を試す。だめなら終了
-2. **選ぶ**: `python3 video_pipeline/images.py next 3 $W/req.json`。「残りなし」なら 7 へ
+2. **選ぶ**: `python3 video_pipeline/images.py next 3 $W/req.json`。「残りなし」なら 7 へ。「今日はもう集めた」なら終了
 3. **頼む**: `gh api "repos/ts73103212-lang/Stock-briefing_public/actions/workflows/manga_render.yml/runs?per_page=10" --jq '[.workflow_runs[]|select(.status!="completed")]|length'` が 0 のときだけ頼む（ほかの描画が待っているときに割り込むと、待っている分が取り消される）。0 でなければ10分おきに3回まで見て、だめなら今日は終了
    ```bash
    python3 -c "import json,sys; r=json.load(open(sys.argv[1]))['request']; json.dump({'ref':'main','inputs':{'request':json.dumps(r,ensure_ascii=False)}},open(sys.argv[2],'w'))" $W/req.json $W/disp.json
